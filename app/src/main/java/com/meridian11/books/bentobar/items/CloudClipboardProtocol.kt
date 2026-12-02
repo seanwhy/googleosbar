@@ -159,6 +159,34 @@ internal data class CloudClipboardErrorReply(
     val message: String? = null,
 )
 
+@Serializable
+data class AgentHeartbeatBody(
+    val apiVersion: Int = CloudClipboardProtocol.AGENT_API_VERSION,
+)
+
+@Serializable
+data class AgentHeartbeatReply(
+    val serverTime: String = "",
+)
+
+@Serializable
+data class RemoteKeyboardPollResponse(
+    val events: List<RemoteKeyboardEvent>? = null,
+    val lastSeq: Long = 0L,
+    val sourceDeviceId: String? = null,
+    val sourceDeviceName: String? = null,
+)
+
+@Serializable
+internal data class RemoteKeyboardReceivePrefs(
+    val enabled: Boolean = true,
+)
+
+class AgentHttpException(
+    val statusCode: Int,
+    message: String,
+) : IllegalStateException(message)
+
 /**
  * Pure RFC 8032 Ed25519 implementation so 64-byte NetTransfer keys (`seed32 || pub32`)
  * work identically on Android and JVM unit tests with zero external dependencies.
@@ -382,6 +410,7 @@ object CloudClipboardProtocol {
         ignoreUnknownKeys = true
         encodeDefaults = true
         explicitNulls = false
+        coerceInputValues = true
     }
 
     private val random = SecureRandom()
@@ -643,6 +672,16 @@ object CloudClipboardProtocol {
             runes++
         }
         return if (idx >= value.length) value else value.substring(0, idx)
+    }
+
+    fun validateExternalWebUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        if (uri.host.isNullOrBlank()) return null
+        return uri.toASCIIString()
     }
 
     fun readErrorDetail(body: String, statusCode: Int, reasonPhrase: String = ""): String {
@@ -1891,6 +1930,56 @@ object CloudClipboardClient {
         }
         return parseTailnetSummary(resp.bodyText)
     }
+
+    fun heartbeat(identity: NetTransferIdentity): AgentHeartbeatReply {
+        val cleanUrl = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val bodyBytes = CloudClipboardProtocol.json
+            .encodeToString(AgentHeartbeatBody(apiVersion = CloudClipboardProtocol.AGENT_API_VERSION))
+            .toByteArray(StandardCharsets.UTF_8)
+        val headers = LinkedHashMap<String, String>()
+        headers["Content-Type"] = "application/json; charset=utf-8"
+        headers.putAll(CloudClipboardProtocol.buildAgentHeaders(identity, "POST", bodyBytes))
+        val resp = request(
+            url = "$cleanUrl/api/agent/v1/heartbeat",
+            method = "POST",
+            headers = headers,
+            body = bodyBytes,
+        )
+        if (resp.statusCode !in 200..299) {
+            val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
+            throw AgentHttpException(resp.statusCode, "心跳上报失败：$detail")
+        }
+        return runCatching {
+            CloudClipboardProtocol.json.decodeFromString<AgentHeartbeatReply>(resp.bodyText)
+        }.getOrDefault(AgentHeartbeatReply())
+    }
+
+    fun pollKeyboard(
+        identity: NetTransferIdentity,
+        afterSeq: Long = 0L,
+        waitSec: Int = 25,
+        gestures: List<String> = listOf("clipboard", "open-url", "paste"),
+        textSupported: Boolean = true,
+    ): RemoteKeyboardPollResponse {
+        val cleanUrl = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val safeWait = waitSec.coerceIn(0, 55)
+        val gesturesParam = gestures.joinToString(",") { it.trim() }.ifBlank { "clipboard" }
+        val url = "$cleanUrl/api/agent/v1/keyboard/poll?wait=${safeWait}s&after=${afterSeq}&port=0&gestures=$gesturesParam&text=$textSupported"
+        val headers = CloudClipboardProtocol.buildAgentHeaders(identity, "GET", ByteArray(0))
+        val resp = requestStream(
+            url = url,
+            method = "GET",
+            headers = headers,
+            readTimeoutMs = (safeWait + 10) * 1_000,
+        )
+        if (resp.statusCode !in 200..299) {
+            val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
+            throw AgentHttpException(resp.statusCode, "远程输入轮询失败：$detail")
+        }
+        val trimmed = resp.bodyText.trim()
+        if (trimmed.isEmpty()) return RemoteKeyboardPollResponse()
+        return CloudClipboardProtocol.json.decodeFromString<RemoteKeyboardPollResponse>(trimmed)
+    }
 }
 
 /**
@@ -1901,6 +1990,7 @@ object CloudClipboardClient {
 object CloudClipboardStore {
     private const val IDENTITY_FILE = "cloud_clipboard_agent.json"
     private const val HISTORY_FILE = "cloud_clipboard_items.json"
+    private const val RECEIVE_PREFS_FILE = "remote_keyboard_receive.json"
     private const val MAX_HISTORY = 25
 
     private val externalIdentityPaths = listOf(
@@ -1925,6 +2015,23 @@ object CloudClipboardStore {
 
     private fun historyFile(): File? =
         runCatching { File(Env.app.noBackupFilesDir, HISTORY_FILE) }.getOrNull()
+
+    private fun receivePrefsFile(): File? =
+        runCatching { File(Env.app.noBackupFilesDir, RECEIVE_PREFS_FILE) }.getOrNull()
+
+    fun loadReceiveEnabled(): Boolean {
+        val file = receivePrefsFile() ?: return true
+        if (!file.exists() || !file.canRead()) return true
+        return runCatching {
+            CloudClipboardProtocol.json.decodeFromString<RemoteKeyboardReceivePrefs>(file.readText()).enabled
+        }.getOrDefault(true)
+    }
+
+    fun saveReceiveEnabled(enabled: Boolean): Boolean {
+        val file = receivePrefsFile() ?: return false
+        val raw = CloudClipboardProtocol.json.encodeToString(RemoteKeyboardReceivePrefs(enabled))
+        return writeAtomicJson(file, raw)
+    }
 
     private fun parseIdentityFile(file: File): NetTransferIdentity? {
         if (!file.exists() || !file.canRead()) return null

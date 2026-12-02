@@ -1813,6 +1813,36 @@ object RemoteKeyboardItem : ItemType(
 
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            val receiveEnabled by RemoteKeyboardReceiver.receiveEnabledState.collectAsState()
+            val receiveStatus by RemoteKeyboardReceiver.statusState.collectAsState()
+            val lastReceived by RemoteKeyboardReceiver.lastEventSummaryState.collectAsState()
+            Text("本机接收远程文字与链接", style = MaterialTheme.typography.labelLarge)
+            SwitchRow(
+                label = "允许本机接收远程文字与链接",
+                checked = receiveEnabled,
+                help = "开启后可从其他设备右键直接输入、粘贴或打开链接到当前屏幕（锁屏或息屏时自动暂停）",
+            ) { enabled ->
+                RemoteKeyboardReceiver.setReceiveEnabled(enabled)
+            }
+            InfoRow(
+                label = "本机接收状态",
+                value = RemoteKeyboardReceiver.statusLabel(receiveStatus),
+                valueColor = when (receiveStatus) {
+                    ReceiveStatus.RECEIVING -> MaterialTheme.colorScheme.primary
+                    ReceiveStatus.ERROR -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (!lastReceived.isNullOrBlank()) {
+                InfoRow(
+                    label = "最近收到",
+                    value = lastReceived!!,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Text("云服务器与设备列表状态 (共享 NetTransfer 凭证)", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             val bridgeReady = bridgeInfo?.identityReady == true

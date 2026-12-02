@@ -58,6 +58,8 @@ import com.meridian11.books.bentobar.items.CloudClipboardItem
 import com.meridian11.books.bentobar.items.DisplaysItem
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.RemoteKeyboardItem
+import com.meridian11.books.bentobar.items.RemoteKeyboardReceiver
+import com.meridian11.books.bentobar.items.RemoteKeyboardTextRules
 import com.meridian11.books.bentobar.items.Items
 import com.meridian11.books.bentobar.items.Settle
 import com.meridian11.books.bentobar.items.Ticker
@@ -96,13 +98,45 @@ class BarService : AccessibilityService() {
             }.getOrDefault(false)
         }
 
+        fun isUnlockedAndInteractive(): Boolean {
+            val svc = current ?: return false
+            val pm = svc.getSystemService(PowerManager::class.java)
+            val km = svc.getSystemService(KeyguardManager::class.java)
+            return pm?.isInteractive == true && km?.isKeyguardLocked != true
+        }
+
+        fun insertTextAtFocus(text: CharSequence): Boolean {
+            val node = current?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            if (!node.isEditable) return false
+            val supportsSetText = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+            if (!supportsSetText) return false
+            val existing = node.text?.toString().orEmpty()
+            val (updated, cursor) = RemoteKeyboardTextRules.spliceAtSelection(
+                existing = existing,
+                insertion = text.toString(),
+                selectionStart = node.textSelectionStart,
+                selectionEnd = node.textSelectionEnd,
+            )
+            val args = android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
+            }
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+            val selArgs = android.os.Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+            }
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+            return true
+        }
+
+        fun pasteClipboardIntoFocus(): Boolean {
+            val node = current?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        }
+
         fun pasteIntoFocus(text: CharSequence) {
-            val node = current?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
-            if (!node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
-                val args = android.os.Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-                }
-                node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            if (!pasteClipboardIntoFocus()) {
+                insertTextAtFocus(text)
             }
         }
     }
@@ -352,6 +386,7 @@ class BarController(private val service: AccessibilityService) {
                     }, 800L)
                 }
             }
+            RemoteKeyboardReceiver.onScreenOrLockChanged()
         }
     }
     fun start() {
@@ -366,6 +401,7 @@ class BarController(private val service: AccessibilityService) {
         awake.start()
         scan()
         main.postDelayed(poll, 2_000)
+        RemoteKeyboardReceiver.onServiceStarted()
         // Last: what a type left behind when the service last ended, or the process with it (a mute of its own with no such
         // item placed any more, a Focus session past its end), it gives back now.
         for (t in Items.all) Ticker.guarded(t, "settle") { t.settle(Settle.SERVICE_STARTED) }
@@ -395,6 +431,7 @@ class BarController(private val service: AccessibilityService) {
         runCatching { service.unregisterReceiver(screen) }
         colors.stop()
         // Before the strip goes, which would ask keep awake for a wake lock in its place.
+        RemoteKeyboardReceiver.onServiceStopped()
         awake.stop()
         DisplaysItem.follow(false)
         leaveScreen()

@@ -1219,6 +1219,7 @@ object CloudClipboardItem : ItemType(
                 val enrolled = CloudClipboardClient.enroll(vpsUrl, displayName, registrationCode, sessionCookie)
                 CloudClipboardStore.saveIdentity(enrolled)
                 identityState.value = enrolled
+                RemoteKeyboardReceiver.onIdentityUpdated()
                 enrolled
             }
             syncingState.value = false
@@ -1910,6 +1911,25 @@ object CloudClipboardItem : ItemType(
                 valueColor = if (id.isRegistered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            val receiveEnabled by RemoteKeyboardReceiver.receiveEnabledState.collectAsState()
+            val receiveStatus by RemoteKeyboardReceiver.statusState.collectAsState()
+            SwitchRow(
+                label = "允许本机接收远程文字与链接",
+                checked = receiveEnabled,
+                help = "开启后可直接接收其他设备发来的文字、粘贴与打开链接指令（锁屏或息屏时自动暂停）",
+            ) { enabled ->
+                RemoteKeyboardReceiver.setReceiveEnabled(enabled)
+            }
+            InfoRow(
+                label = "远程接收状态",
+                value = RemoteKeyboardReceiver.statusLabel(receiveStatus),
+                valueColor = when (receiveStatus) {
+                    ReceiveStatus.RECEIVING -> MaterialTheme.colorScheme.primary
+                    ReceiveStatus.ERROR -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+
             var vpsUrlInput by remember(id.vpsUrl) { mutableStateOf(id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }) }
             var displayNameInput by remember(id.displayName) { mutableStateOf(id.displayName) }
             var sessionCookieInput by remember(id.sessionCookie) { mutableStateOf(id.sessionCookie) }
@@ -2017,6 +2037,7 @@ object CloudClipboardItem : ItemType(
                             runCatching {
                                 val imported = CloudClipboardStore.importIdentityJson(raw)
                                 identityState.value = imported
+                                RemoteKeyboardReceiver.onIdentityUpdated()
                                 statusMessageState.value = "已导入设备凭证：${imported.displayName} (${imported.deviceId})"
                                 errorMessageState.value = null
                                 Ticker.refresh(type)
@@ -2037,6 +2058,7 @@ object CloudClipboardItem : ItemType(
                             )
                             identityState.value = cleared
                             CloudClipboardStore.saveIdentity(cleared, clearExternalOnUnregister = true)
+                            RemoteKeyboardReceiver.onIdentityUpdated()
                             statusMessageState.value = "已清除本机设备注册凭证"
                             Ticker.refresh(type)
                         },
