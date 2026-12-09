@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
+import com.meridian11.books.bentobar.bar.BarRules
 import com.meridian11.books.bentobar.data.Kept
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -337,7 +338,7 @@ object ChargeOptimizationRules {
     private val WHITESPACE_RE = Regex("\\s+")
 
     fun isSettingsPackage(pkg: String, ownPackage: String): Boolean {
-        if (pkg.isEmpty() || pkg == ownPackage || pkg == "com.android.systemui") return false
+        if (pkg.isEmpty() || pkg == ownPackage || BarRules.isStatusBarPackage(pkg)) return false
         return pkg == "com.android.settings" ||
             pkg.startsWith("com.android.settings.") ||
             pkg.startsWith("com.google.android.settings") ||
@@ -347,7 +348,7 @@ object ChargeOptimizationRules {
     }
 
     fun isCandidateWindow(pkg: String, ownPackage: String, isNewWindow: Boolean): Boolean {
-        if (pkg.isEmpty() || pkg == ownPackage || pkg == "com.android.systemui") return false
+        if (pkg.isEmpty() || pkg == ownPackage || BarRules.isStatusBarPackage(pkg)) return false
         if (isSettingsPackage(pkg, ownPackage)) return true
         if (!isNewWindow) return false
         val low = pkg.lowercase()
