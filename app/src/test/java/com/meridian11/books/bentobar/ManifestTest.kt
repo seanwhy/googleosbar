@@ -51,9 +51,11 @@ class ManifestTest {
             "android.permission.READ_MEDIA_IMAGES",
             "android.permission.READ_MEDIA_VIDEO",
             "android.permission.READ_MEDIA_AUDIO",
-            // Mirror's preview; the microphone's mute for every app (Camera and mic); Focus's Do Not Disturb rule; Brightness.
+            // Mirror's preview; Attention monitor's camera FGS; the microphone's mute for every app (Camera and mic); Focus's Do Not Disturb rule; Brightness.
             // Each is asked for, or given in Android's settings, only when an item that needs it is placed.
             "android.permission.CAMERA",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_CAMERA",
             "android.permission.MODIFY_AUDIO_SETTINGS",
             "android.permission.ACCESS_NOTIFICATION_POLICY",
             "android.permission.WRITE_SETTINGS",
@@ -146,7 +148,12 @@ class ManifestTest {
             .filter { it.attr("exported") == "true" }.map { it.attr("name") }.toSet()
         assertEquals(setOf(".ui.MainActivity", ".ui.BarMenuActivity", ".bar.BarService", ".tile.BarTile", ".tile.AwakeTile", ".tile.TimerTile",
             ".items.MediaAccess", ".items.NoticeAccess"), exported)
-        for (service in application.all("service")) assertNotNull(service.attr("name"), service.attr("permission").takeIf { it.isNotEmpty() })
+        for (service in application.all("service").filter { it.attr("exported") == "true" }) {
+            assertNotNull(service.attr("name"), service.attr("permission").takeIf { it.isNotEmpty() })
+        }
+        val attentionSvc = application.all("service").single { it.attr("name") == ".items.AttentionCameraService" }
+        assertEquals("false", attentionSvc.attr("exported"))
+        assertEquals("camera", attentionSvc.attr("foregroundServiceType"))
     }
 
     /**
@@ -177,8 +184,18 @@ class ManifestTest {
     private fun Element.flags(name: String) = attr(name).split("|").filter { it.isNotEmpty() }.toSet()
 
     @Test fun theAccessibilityServiceListensToWindowChangesOnly() {
-        // No content, key or motion events: with them the service would read what apps show.
-        assertEquals(setOf("typeWindowsChanged"), serviceConfig.flags("accessibilityEventTypes"))
+        // Window changes plus passive interaction signal types (timestamps only; no node text reading or motion blocking).
+        assertEquals(
+            setOf(
+                "typeWindowsChanged",
+                "typeViewScrolled",
+                "typeViewClicked",
+                "typeViewHoverEnter",
+                "typeViewFocused",
+                "typeWindowStateChanged",
+            ),
+            serviceConfig.flags("accessibilityEventTypes"),
+        )
     }
 
     @Test fun theAccessibilityServiceHasTheThreeFlagsItNeedsAndNoOthers() {

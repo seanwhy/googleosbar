@@ -61,6 +61,7 @@ object Items {
         SpacerItem,
         PrompterItem,
         MirrorItem,
+        AttentionItem,
         // Online
         WeatherItem,
         AirItem,

@@ -136,7 +136,7 @@ object InUseItem : ItemType("inuse", R.string.item_inuse_title, Sym.VIDEOCAM, R.
     private fun step(now: Long) {
         val muted = mute.muted
         mute.seen(muted)
-        current = InUseRules.step(current.copy(ours = mute.ours), busy.size, MirrorOpen.now, recordings, muted, now)
+        current = InUseRules.step(current.copy(ours = mute.ours), busy.size, MirrorOpen.now || AttentionOpen.now, recordings, muted, now)
     }
 
     /** What the bar and the menu show: the staged look in a debug build, else the last sampled one. */

@@ -1708,4 +1708,79 @@ class CloudClipboardTest {
             }
         }
     }
+
+    @Test
+    fun headlessLinuxChromeAndAndroidAreExcludedFromKeyboardTargetsEvenWhenKeyboardActiveTrue() {
+        val devices = listOf(
+            RemoteDeviceSummary(
+                id = "win-desktop-1",
+                tailscaleName = "Desktop-Win-A",
+                platform = "windows",
+                os = "Windows 11 Pro",
+                online = true,
+                keyboardSupported = true,
+                keyboardActive = true,
+            ),
+            RemoteDeviceSummary(
+                id = "win-desktop-2",
+                tailscaleName = "Desktop-Win-B",
+                platform = "windows",
+                os = "Windows 11 Pro",
+                online = false,
+                keyboardSupported = true,
+                keyboardActive = false,
+            ),
+            RemoteDeviceSummary(
+                id = "mac-desktop-1",
+                tailscaleName = "Desktop-Mac",
+                platform = "darwin",
+                os = "macOS",
+                online = true,
+                keyboardSupported = true,
+                keyboardActive = true,
+            ),
+            RemoteDeviceSummary(
+                id = "linux-headless-1",
+                tailscaleName = "Host-Linux-1",
+                platform = "linux",
+                os = "Ubuntu",
+                online = true,
+                keyboardSupported = false,
+                keyboardActive = true,
+            ),
+            RemoteDeviceSummary(
+                id = "linux-headless-2",
+                tailscaleName = "Host-Linux-2",
+                platform = "linux",
+                os = "Debian GNU/Linux",
+                online = true,
+                keyboardSupported = true,
+                keyboardActive = true,
+            ),
+            RemoteDeviceSummary(
+                id = "android-phone",
+                tailscaleName = "Host-Android",
+                platform = "android",
+                os = "Android",
+                online = true,
+                keyboardSupported = true,
+                keyboardActive = true,
+            ),
+            RemoteDeviceSummary(
+                id = "chrome-ext",
+                tailscaleName = "Chrome-Ext",
+                platform = "chrome",
+                os = "chrome",
+                online = true,
+                keyboardSupported = false,
+                keyboardActive = true,
+            ),
+        )
+
+        val menuVisible = RemoteKeyboardItem.menuTargetsFor(devices).map { it.id }.toSet()
+        assertEquals(setOf("win-desktop-1", "mac-desktop-1"), menuVisible)
+
+        val shortcutEligible = RemoteKeyboardItem.shortcutEligibleTargetsFor(null, devices).map { it.id }.toSet()
+        assertEquals(setOf("win-desktop-1", "win-desktop-2", "mac-desktop-1"), shortcutEligible)
+    }
 }

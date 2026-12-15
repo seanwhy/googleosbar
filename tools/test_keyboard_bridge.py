@@ -382,5 +382,121 @@ class TestKeyboardBridge(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_activity_batch_parallel_partial_and_fallback_port(self):
+        def start_activity_target(payload_obj):
+            class ActHandler(http.server.BaseHTTPRequestHandler):
+                protocol_version = "HTTP/1.1"
+
+                def do_GET(self):
+                    if self.path == "/api/input/activity":
+                        body = json.dumps(payload_obj).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.send_header("Connection", "keep-alive")
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+
+                def log_message(self, format, *args):
+                    pass
+
+            srv = _CountingHTTPServer(("127.0.0.1", 0), ActHandler)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            return srv
+
+        # Reserve an unreachable closed port
+        closed_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        closed_sock.bind(("127.0.0.1", 0))
+        closed_port = closed_sock.getsockname()[1]
+        closed_sock.close()
+
+        mac_srv = start_activity_target({
+            "ok": True,
+            "deviceId": "host-1",
+            "platform": "darwin",
+            "cursorMoveAgeMs": 95,
+            "trackpadAgeMs": 120,
+            "clickAgeMs": 999999,
+            "scrollAgeMs": 120,
+            "cursorDeltaPx": 32,
+            "trackpadGesture": True,
+            "permissionMode": "event_tap",
+        })
+        win_srv = start_activity_target({
+            "ok": True,
+            "deviceId": "child-1",
+            "platform": "windows",
+            "cursorMoveAgeMs": 140,
+            "trackpadAgeMs": 999999,
+            "clickAgeMs": 400,
+            "scrollAgeMs": 999999,
+            "cursorDeltaPx": 64,
+            "trackpadGesture": False,
+            "permissionMode": "user32_poll",
+        })
+
+        svc = keyboard_bridge.KeyboardBridgeService(
+            peer_cache=keyboard_bridge.TailscalePeerCache(status_fetcher=lambda: {"nodes": []}),
+        )
+        srv, _ = keyboard_bridge.start_keyboard_bridge_thread(port=0, bind_host="127.0.0.1", service=svc)
+        bridge_port = srv.server_address[1]
+        try:
+            st_bad, bad_res = self._post_json(bridge_port, "/keyboard/activity", {"targets": []})
+            self.assertEqual(st_bad, 400)
+            self.assertFalse(bad_res["ok"])
+
+            st, res = self._post_json(
+                bridge_port,
+                "/keyboard/activity",
+                {
+                    "timeoutMs": 500,
+                    "targets": [
+                        {
+                            "deviceId": "host-1",
+                            "host": "127.0.0.1",
+                            "port": mac_srv.server_address[1],
+                            "fallbackPort": closed_port,
+                        },
+                        {
+                            "deviceId": "child-1",
+                            "host": "127.0.0.1",
+                            "port": closed_port,
+                            "fallbackPort": win_srv.server_address[1],
+                        },
+                        {
+                            "deviceId": "offline-1",
+                            "host": "127.0.0.1",
+                            "port": closed_port,
+                            "fallbackPort": closed_port,
+                        },
+                    ],
+                },
+            )
+            self.assertEqual(st, 200)
+            self.assertTrue(res["ok"])
+            by_id = {item["deviceId"]: item for item in res["results"]}
+            self.assertTrue(by_id["host-1"]["ok"])
+            self.assertEqual(by_id["host-1"]["trackpadAgeMs"], 120)
+            self.assertTrue(by_id["host-1"]["trackpadGesture"])
+            self.assertTrue(by_id["child-1"]["ok"])
+            self.assertEqual(by_id["child-1"]["port"], win_srv.server_address[1])
+            self.assertEqual(by_id["child-1"]["cursorMoveAgeMs"], 140)
+            self.assertFalse(by_id["offline-1"]["ok"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            mac_srv.shutdown()
+            mac_srv.server_close()
+            win_srv.shutdown()
+            win_srv.server_close()
+            svc.pool.close_all()
+            svc.activity_pool.close_all()
+
+
 if __name__ == "__main__":
     unittest.main()

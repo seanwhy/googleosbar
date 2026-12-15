@@ -107,6 +107,17 @@ object RemoteKeyboardItem : ItemType(
 
     internal const val REPROBE_INTERVAL_MS = 6_000L
     internal const val MAX_DIRECT_CANDIDATES = 8
+    private const val CHANNEL_CACHE_TTL_MS = 60_000L
+    private const val CHANNEL_PREWARM_FRESH_MS = 20_000L
+
+    private data class CachedChannel(
+        val tailscaleBridge: VerifiedTailscaleBridge? = null,
+        val directEndpoint: DirectTargetEndpoint? = null,
+        val rttMs: Int = 0,
+        val verifiedAtMs: Long = 0L,
+    )
+
+    private val channelCache = ConcurrentHashMap<String, CachedChannel>()
 
     private val deviceExecutor = Executors.newSingleThreadExecutor()
     private val sendExecutor = Executors.newSingleThreadExecutor()
@@ -148,17 +159,29 @@ object RemoteKeyboardItem : ItemType(
         ensureInitialized()
         refreshIdentityFromStore()
         refreshDevices(quiet = true)
+        SmartKeyboardRouter.onBarLive()
     }
 
     override fun onIdle() {
+        SmartKeyboardRouter.onBarIdle()
         if (activeSessionState.value != null) {
-            stopMapping(reason = "状态栏已隐藏，自动结束远程键盘映射")
+            stopMapping(reason = "状态栏已隐藏，自动结束远程键盘映射", keepConnections = false, fromSmartRouter = true)
+        }
+    }
+
+    override fun settle(why: Settle) {
+        if (why == Settle.LEFT_LAYOUT || why == Settle.SERVICE_ENDING) {
+            SmartKeyboardRouter.onBarIdle()
+            if (activeSessionState.value != null) {
+                stopMapping(reason = null, silent = true, fromSmartRouter = true, keepConnections = false)
+            }
         }
     }
 
     override fun sample(now: Long) {
         ensureInitialized()
         refreshIdentityFromStore()
+        SmartKeyboardRouter.onConfigChanged()
         val interval = if (activeSessionState.value != null) 15_000L else 45_000L
         if (now - lastDeviceSyncMs >= interval) {
             lastDeviceSyncMs = now
@@ -272,23 +295,31 @@ object RemoteKeyboardItem : ItemType(
      */
     fun onKeyEvent(event: KeyEvent): Boolean {
         val session = activeSessionState.value
-        if (session == null) {
-            // When mapping is inactive, check if any desktop target's configured shortcut was pressed
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val cfg = activeConfig()
-                val devices = devicesState.value
-                for (dev in devices) {
-                    if (!dev.isKeyboardCapable) continue
-                    val sc = deviceShortcutOf(cfg, dev.id) ?: continue
-                    if (sc.matches(event)) {
-                        if (!dev.online) {
-                            toastOnMain("${dev.displayTitle} 当前离线，无法开启键盘映射")
-                            return true
-                        }
-                        startMapping(dev, cfg?.with("targetDeviceId", dev.id))
+        val cfg = activeConfig()
+
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val devices = devicesState.value
+            for (dev in devices) {
+                if (!dev.isKeyboardCapable) continue
+                val sc = deviceShortcutOf(cfg, dev.id) ?: continue
+                if (sc.matches(event)) {
+                    if (!dev.online) {
+                        toastOnMain("${dev.displayTitle} 当前离线，无法开启键盘映射")
                         return true
                     }
+                    if (session?.target?.id == dev.id) {
+                        SmartKeyboardRouter.onManualOverride(SmartRouteTarget.remote(dev.id))
+                        return true
+                    }
+                    startMapping(dev, cfg?.with("targetDeviceId", dev.id))
+                    return true
                 }
+            }
+        }
+
+        if (session == null) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                SmartKeyboardRouter.onKeystroke(isMappedRemote = false)
             }
             return false
         }
@@ -298,10 +329,10 @@ object RemoteKeyboardItem : ItemType(
             if (dedupKey == lastHandledEventKey) return true
             lastHandledEventKey = dedupKey
         }
-        val cfg = activeConfig()
         val exitShortcut = exitShortcutOf(cfg)
 
         if (event.action == KeyEvent.ACTION_DOWN) {
+            SmartKeyboardRouter.onKeystroke(isMappedRemote = true)
             // 1. Check primary exit shortcut (e.g. Ctrl + Alt + Q)
             if (exitShortcut.matches(event)) {
                 val label = exitShortcut.format()
@@ -367,7 +398,12 @@ object RemoteKeyboardItem : ItemType(
         return true
     }
 
-    fun startMapping(target: RemoteDeviceSummary, item: ItemConfig? = activeConfig()) {
+    fun startMapping(
+        target: RemoteDeviceSummary,
+        item: ItemConfig? = activeConfig(),
+        fromSmartRouter: Boolean = false,
+        showToast: Boolean = true,
+    ) {
         ensureInitialized()
         refreshIdentityFromStore()
         val id = identityState.value
@@ -382,27 +418,59 @@ object RemoteKeyboardItem : ItemType(
             !bridgeReady
         ) {
             errorMessageState.value = "请先在设置或云剪切板中完成 VPS 设备注册，或确认 Debian VM 桥接在线。"
-            toastOnMain("请先注册 VPS 设备凭证")
+            if (!fromSmartRouter) toastOnMain("请先注册 VPS 设备凭证")
             return
         }
 
-        // If switching targets while active, release keys on the previous target first
+        // If switching targets while active, release keys on the previous target first (keep connections warm)
         if (activeSessionState.value != null) {
-            stopMapping(reason = null, silent = true)
+            stopMapping(reason = null, silent = true, fromSmartRouter = fromSmartRouter, keepConnections = true)
         }
 
         pressedAndroidKeys.clear()
         pendingEvents.clear()
         consecutiveEscCount = 0
 
-        val (initialKind, initialChannel) = when (mode) {
-            RemoteKeyboardProtocol.MODE_TAILSCALE -> ChannelKind.PROBING to "Tailscale 探测中…"
-            RemoteKeyboardProtocol.MODE_DIRECT -> ChannelKind.PROBING to "LAN 直连探测中…"
-            RemoteKeyboardProtocol.MODE_RELAY -> ChannelKind.RELAY to "VPS 中转"
-            else -> ChannelKind.PROBING to "TS 优先探测中…"
+        val nowMs = System.currentTimeMillis()
+        val cached = channelCache[target.id]?.takeIf { nowMs - it.verifiedAtMs <= CHANNEL_CACHE_TTL_MS }
+        val usableBridge = if (mode == RemoteKeyboardProtocol.MODE_AUTO || mode == RemoteKeyboardProtocol.MODE_TAILSCALE) {
+            cached?.tailscaleBridge
+        } else null
+        val usableDirect = if (mode == RemoteKeyboardProtocol.MODE_AUTO || mode == RemoteKeyboardProtocol.MODE_DIRECT ||
+            (mode == RemoteKeyboardProtocol.MODE_TAILSCALE && usableBridge == null && cached?.directEndpoint != null && RemoteKeyboardProtocol.isTailscaleIpv4(cached.directEndpoint.host))
+        ) {
+            cached?.directEndpoint
+        } else null
+
+        val initialKind: ChannelKind
+        val initialChannel: String
+        when {
+            usableBridge != null -> {
+                initialKind = ChannelKind.TAILSCALE
+                initialChannel = formatTailscaleChannelLabel(usableBridge)
+            }
+            usableDirect != null -> {
+                initialKind = if (RemoteKeyboardProtocol.isTailscaleIpv4(usableDirect.host)) ChannelKind.TAILSCALE else ChannelKind.DIRECT
+                initialChannel = formatDirectChannelLabel(usableDirect, cached?.rttMs ?: 0)
+            }
+            mode == RemoteKeyboardProtocol.MODE_TAILSCALE -> {
+                initialKind = ChannelKind.PROBING
+                initialChannel = "Tailscale 探测中…"
+            }
+            mode == RemoteKeyboardProtocol.MODE_DIRECT -> {
+                initialKind = ChannelKind.PROBING
+                initialChannel = "LAN 直连探测中…"
+            }
+            mode == RemoteKeyboardProtocol.MODE_RELAY -> {
+                initialKind = ChannelKind.RELAY
+                initialChannel = "VPS 中转"
+            }
+            else -> {
+                initialKind = ChannelKind.PROBING
+                initialChannel = "TS 优先探测中…"
+            }
         }
 
-        val nowMs = System.currentTimeMillis()
         val session = ActiveSession(
             target = target,
             transportMode = mode,
@@ -410,9 +478,12 @@ object RemoteKeyboardItem : ItemType(
             startedAtMs = nowMs,
             activeChannelLabel = initialChannel,
             channelKind = initialKind,
+            verifiedTailscaleBridge = usableBridge,
+            verifiedDirectEndpoint = usableDirect,
+            lastRttMs = if (usableBridge != null || usableDirect != null) (cached?.rttMs ?: 0) else 0,
             lastTailscaleProbeMs = nowMs,
             lastDirectProbeMs = nowMs,
-            targetReceiverReady = target.keyboardActive,
+            targetReceiverReady = target.keyboardActive || usableBridge != null || usableDirect != null,
         )
         activeSessionState.value = session
         errorMessageState.value = null
@@ -420,16 +491,39 @@ object RemoteKeyboardItem : ItemType(
         statusMessageState.value = "正在控制 ${target.displayTitle} · 按 $exitHint 退出"
         Ticker.refresh(type)
 
-        // Probe Tailscale VM bridge & direct LAN endpoints in background unless forced RELAY
-        if (mode != RemoteKeyboardProtocol.MODE_RELAY) {
+        if (!fromSmartRouter) {
+            SmartKeyboardRouter.onManualOverride(SmartRouteTarget.remote(target.id))
+        }
+
+        // Probe unless forced RELAY or recently verified (<20s)
+        val cacheFresh = cached != null && (usableBridge != null || usableDirect != null) && (nowMs - cached.verifiedAtMs <= CHANNEL_PREWARM_FRESH_MS)
+        if (mode != RemoteKeyboardProtocol.MODE_RELAY && !cacheFresh) {
             probeDirectEndpointsAsync(session)
         }
 
-        toastOnMain("已开启远程键盘映射 → ${target.displayTitle} (按 $exitHint 或点状态栏退出)")
+        if (showToast) {
+            val toastText = if (fromSmartRouter) {
+                "智能切换键盘 → ${target.displayTitle}"
+            } else {
+                "已开启远程键盘映射 → ${target.displayTitle} (按 $exitHint 或点状态栏退出)"
+            }
+            toastOnMain(toastText)
+        }
     }
 
-    fun stopMapping(reason: String? = "已停止远程键盘映射", silent: Boolean = false) {
-        val prev = activeSessionState.value ?: return
+    fun stopMapping(
+        reason: String? = "已停止远程键盘映射",
+        silent: Boolean = false,
+        fromSmartRouter: Boolean = false,
+        keepConnections: Boolean = false,
+    ) {
+        val prev = activeSessionState.value
+        if (prev == null) {
+            if (!fromSmartRouter && !silent) {
+                SmartKeyboardRouter.onManualOverride(SmartRouteTarget.LOCAL)
+            }
+            return
+        }
         activeSessionState.value = null
         pressedAndroidKeys.clear()
         pendingEvents.clear()
@@ -443,14 +537,107 @@ object RemoteKeyboardItem : ItemType(
         }
         Ticker.refresh(type)
 
+        if (!fromSmartRouter && !silent) {
+            SmartKeyboardRouter.onManualOverride(SmartRouteTarget.LOCAL)
+        }
+
         // Always send a release_all event so the remote PC never keeps Ctrl/Alt/Shift stuck down
         val releaseEvent = RemoteKeyboardKeyMapper.createReleaseAllEvent(eventSeq.getAndIncrement())
         sendExecutor.execute {
             runCatching {
                 dispatchBatch(prev, listOf(releaseEvent))
             }
-            RemoteKeyboardClient.closeConnections()
-            VmKeyboardBridgeClient.closeConnections()
+            if (!keepConnections && !SmartKeyboardRouter.isEnabled) {
+                RemoteKeyboardClient.closeConnections()
+                VmKeyboardBridgeClient.closeConnections()
+            }
+        }
+    }
+
+    internal fun applySmartRoute(
+        target: SmartRouteTarget,
+        decision: SmartRoutingDecision,
+        showToast: Boolean = false,
+    ) {
+        ensureInitialized()
+        val cfg = activeConfig()
+        when (target.kind) {
+            SmartTargetKind.LOCAL -> {
+                if (activeSessionState.value != null) {
+                    stopMapping(
+                        reason = decision.detail,
+                        silent = !showToast,
+                        fromSmartRouter = true,
+                        keepConnections = true,
+                    )
+                }
+            }
+            SmartTargetKind.REMOTE -> {
+                if (activeSessionState.value?.target?.id == target.deviceId) return
+                val dev = devicesState.value.firstOrNull { it.id == target.deviceId && it.online } ?: return
+                startMapping(
+                    target = dev,
+                    item = cfg?.with("targetDeviceId", dev.id),
+                    fromSmartRouter = true,
+                    showToast = showToast,
+                )
+            }
+        }
+    }
+
+    internal fun prewarmTargets(targets: List<RemoteDeviceSummary>, item: ItemConfig? = activeConfig()) {
+        if (targets.isEmpty()) return
+        val mode = transportModeOf(item)
+        if (mode == RemoteKeyboardProtocol.MODE_RELAY) return
+        val customAddr = customDirectAddressOf(item)
+        val localSubnets = RemoteKeyboardProtocol.currentLocalLanSubnets()
+        probeExecutor.execute {
+            val nowMs = System.currentTimeMillis()
+            for (dev in targets) {
+                if (!dev.online) continue
+                val existing = channelCache[dev.id]
+                if (existing != null && nowMs - existing.verifiedAtMs < CHANNEL_PREWARM_FRESH_MS) continue
+                val fakeSession = ActiveSession(
+                    target = dev,
+                    transportMode = mode,
+                    customDirectAddress = customAddr,
+                )
+                if (mode == RemoteKeyboardProtocol.MODE_AUTO || mode == RemoteKeyboardProtocol.MODE_TAILSCALE) {
+                    val tsCandidates = tailscaleCandidatesFor(fakeSession)
+                    if (tsCandidates.isNotEmpty()) {
+                        val outcome = VmKeyboardBridgeClient.probeTailscaleCandidates(
+                            candidates = tsCandidates,
+                            executor = probeWorkers,
+                            expectedDeviceId = dev.id,
+                        )
+                        if (outcome is TailscaleBridgeProbeOutcome.Connected) {
+                            channelCache[dev.id] = CachedChannel(
+                                tailscaleBridge = outcome.bridge,
+                                rttMs = outcome.bridge.rttMs,
+                                verifiedAtMs = System.currentTimeMillis(),
+                            )
+                            continue
+                        }
+                    }
+                }
+                if (mode != RemoteKeyboardProtocol.MODE_TAILSCALE) {
+                    val directCands = dev.candidateDirectEndpointsFor(localSubnets).take(MAX_DIRECT_CANDIDATES)
+                    val t0 = System.nanoTime()
+                    val ep = RemoteKeyboardClient.probeBestDirectEndpoint(
+                        candidates = directCands,
+                        executor = probeWorkers,
+                        expectedDeviceId = dev.id,
+                    )
+                    if (ep != null) {
+                        val rtt = ((System.nanoTime() - t0) / 1_000_000L).toInt().coerceAtLeast(1)
+                        channelCache[dev.id] = CachedChannel(
+                            directEndpoint = ep,
+                            rttMs = rtt,
+                            verifiedAtMs = System.currentTimeMillis(),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -565,6 +752,11 @@ object RemoteKeyboardItem : ItemType(
                     when (outcome) {
                         is TailscaleBridgeProbeOutcome.Connected -> {
                             val bridge = outcome.bridge
+                            channelCache[session.target.id] = CachedChannel(
+                                tailscaleBridge = bridge,
+                                rttMs = bridge.rttMs,
+                                verifiedAtMs = System.currentTimeMillis(),
+                            )
                             updateActiveSession(sessionId) { cur ->
                                 cur.copy(
                                     verifiedTailscaleBridge = bridge,
@@ -651,6 +843,11 @@ object RemoteKeyboardItem : ItemType(
             if (activeSessionState.value?.startedAtMs != sessionId) return@execute
             if (matched != null) {
                 val rtt = ((System.nanoTime() - directT0) / 1_000_000L).toInt().coerceAtLeast(1)
+                channelCache[session.target.id] = CachedChannel(
+                    directEndpoint = matched,
+                    rttMs = rtt,
+                    verifiedAtMs = System.currentTimeMillis(),
+                )
                 val kind = if (RemoteKeyboardProtocol.isTailscaleIpv4(matched.host)) {
                     ChannelKind.TAILSCALE
                 } else {
@@ -1189,6 +1386,8 @@ object RemoteKeyboardItem : ItemType(
         }
     }
 
+    internal fun toast(message: String) = toastOnMain(message)
+
     private fun toastOnMain(message: String) {
         mainHandler.post {
             runCatching {
@@ -1210,13 +1409,18 @@ object RemoteKeyboardItem : ItemType(
         val error = errorMessageState.value
         val exitShortcut = exitShortcutOf(item)
         val showTextInBar = item.optBool("showActiveText", true)
+        val smartEnabled = SmartKeyboardRouter.isEnabledOf(item)
+        val smartSnap = SmartKeyboardRouter.snapshotState.value
         val iconName = iconNameForSession(session)
 
-        val barText = if (session != null && showTextInBar) {
-            val badge = shortChannelBadge(session)
-            "${session.target.displayTitle.take(7)} · $badge"
-        } else {
-            null
+        val barText = when {
+            session != null && showTextInBar -> {
+                val badge = shortChannelBadge(session)
+                val prefix = if (smartEnabled) "✦ " else ""
+                "$prefix${session.target.displayTitle.take(7)} · $badge"
+            }
+            session == null && smartEnabled && showTextInBar -> "✦ 本机"
+            else -> null
         }
 
         val channelIp = session?.verifiedTailscaleBridge?.targetEndpoint?.host
@@ -1225,6 +1429,7 @@ object RemoteKeyboardItem : ItemType(
 
         val statusSummary = when {
             session != null -> buildString {
+                if (smartEnabled) append("[智能:${smartSnap.reason.label}] ")
                 append(session.target.displayTitle)
                 append(" [")
                 append(shortChannelBadge(session))
@@ -1241,6 +1446,7 @@ object RemoteKeyboardItem : ItemType(
                 append(exitShortcut.format())
                 append("退出")
             }
+            smartEnabled -> "智能联动 (${smartSnap.reason.label}) · ${smartSnap.detail}"
             error != null -> error
             devices.any { it.isKeyboardMenuVisible } -> {
                 val onlineCount = devices.count { it.isKeyboardMenuVisible }
@@ -1450,6 +1656,8 @@ object RemoteKeyboardItem : ItemType(
                 }
                 MenuDivider()
             }
+
+            SmartKeyboardMenuCard(item = item, devices = devices, host = host)
 
             // 2. Transport mode selector
             SectionLabel("传输通道模式")
@@ -1886,6 +2094,8 @@ object RemoteKeyboardItem : ItemType(
                 }
             }
         }
+
+        SmartKeyboardOptionsSection(item = item, devices = devices, set = set)
     }
 
     override fun debug(args: List<String>): String? {

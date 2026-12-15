@@ -38,6 +38,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <!-- Mirror's preview, asked for when a Mirror item first shows: on screen in its popup, never recorded or sent. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Attention monitor: camera foreground service while active so Android allows capture across apps. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <!-- Camera and mic's mute of the microphone for every app, made and undone only by the user's press (normal permission). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Focus's Do Not Disturb rule: off until the user gives Do Not Disturb access in Android's settings. -->
@@ -203,6 +206,11 @@
         <receiver android:name=".items.ChipAction" android:exported="false" />
         <!-- A Focus session's end at its time: BentoBar's own alarm, nothing else may send it. -->
         <receiver android:name=".items.FocusEnd" android:exported="false" />
+        <!-- Attention monitor's camera foreground service: active only while monitoring is turned on. -->
+        <service
+            android:name=".items.AttentionCameraService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
 
     </application>
 </manifest>

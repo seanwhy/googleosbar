@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Attention monitor. Every name here starts with attention_, item_attention_ or trigger_attention. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="item_attention_title">Attention</string>
+    <string name="item_attention_desc">On-device camera attention &amp; gaze direction monitor</string>
+    <string name="trigger_attention">Show when looking away or absent</string>
+    <string name="trigger_attention_short">shows when away</string>
+
+    <string name="attention_channel_name">Attention monitor</string>
+    <string name="attention_channel_desc">Silent service notice while the camera monitors attention on device</string>
+    <string name="attention_notif_title">注意力监测运行中</string>
+    <string name="attention_notif_pause">暂停</string>
+
+    <string name="attention_menu_title">注意力监测</string>
+    <string name="attention_menu_close">关闭</string>
+    <string name="attention_menu_privacy">本地离线识别，画面仅在内存中处理，不录像也不上传。</string>
+    <string name="attention_menu_start">开始监测</string>
+    <string name="attention_menu_pause">暂停监测</string>
+    <string name="attention_menu_calibrate">校准当前坐姿</string>
+    <string name="attention_menu_reset_cal">重置校准</string>
+    <string name="attention_menu_calibrated">已使用自定义坐姿基准</string>
+    <string name="attention_menu_default_cal">使用默认坐姿基准</string>
+    <string name="attention_menu_status">当前状态</string>
+    <string name="attention_menu_head_pose">头部姿态</string>
+    <string name="attention_menu_eye_gaze">视线偏移</string>
+    <string name="attention_menu_rate">采样速率</string>
+    <string name="attention_menu_preview_toggle">实时画面调试预览</string>
+    <string name="attention_menu_preview_show">展开</string>
+    <string name="attention_menu_preview_hide">收起</string>
+    <string name="attention_menu_preview_desc">摄像头实时调试画面（镜像）</string>
+    <string name="attention_menu_preview_waiting">等待摄像头画面…</string>
+    <string name="attention_menu_stats">本次会话统计</string>
+    <string name="attention_menu_focus_rate">专注率</string>
+    <string name="attention_menu_total_time">累计监测</string>
+    <string name="attention_menu_reset_stats">清零统计</string>
+    <string name="attention_menu_alert_badge">持续偏离提醒</string>
+    <string name="attention_menu_warn_badge">已偏离</string>
+    <string name="attention_menu_off_hint">点击「开始监测」后启动本机摄像头实时识别。</string>
+    <string name="attention_menu_hidden_hint">状态栏隐藏时自动暂停，显示后恢复。</string>
+    <string name="attention_menu_busy_hint">摄像头正被其他应用或 Mirror 占用，空闲后将自动恢复。</string>
+
+    <string name="attention_opt_sensitivity">灵敏度预设</string>
+    <string name="attention_opt_sensitivity_help">实时：约 0.5 秒切换；平衡：约 1.5 秒偏离警告、15 秒胶囊提醒；宽松：约 3 秒切换、30 秒提醒。</string>
+    <string name="attention_opt_fast">实时</string>
+    <string name="attention_opt_balanced">平衡</string>
+    <string name="attention_opt_relaxed">宽松</string>
+    <string name="attention_opt_duration">状态栏显示持续时长</string>
+    <string name="attention_opt_duration_help">在状态栏状态词后附带当前状态已持续的时间。</string>
+</resources>

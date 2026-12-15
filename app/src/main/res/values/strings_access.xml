@@ -6,7 +6,7 @@
     <string name="access_notices_label">BentoBar notification icons</string>
 
     <string name="access_camera_title">Camera</string>
-    <string name="access_camera_explain">For Mirror: you, from the camera, in its popup. Nothing is recorded or sent.</string>
+    <string name="access_camera_explain">For Mirror and Attention: processed on device only. Nothing is recorded or sent.</string>
     <string name="access_camera_allow">Allow the camera</string>
 
     <string name="access_notices_title">Other apps\' notifications</string>

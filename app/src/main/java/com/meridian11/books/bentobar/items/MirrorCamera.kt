@@ -50,12 +50,26 @@ object MirrorOpen {
     @Volatile var now = false
         private set
     private var holder = 0
+    @Volatile internal var onTake: (() -> Unit)? = null
+    @Volatile internal var onLeave: (() -> Unit)? = null
 
     /** The Mirror is about to open a camera: the token to [leave] with. */
-    @Synchronized internal fun take(): Int { holder++; now = true; return holder }
+    internal fun take(): Int {
+        val t = synchronized(this) { holder++; now = true; holder }
+        onTake?.invoke()
+        return t
+    }
 
     /** The Mirror that took [token] has let go; a newer one that took it since still holds. */
-    @Synchronized internal fun leave(token: Int) { if (token == holder) now = false }
+    internal fun leave(token: Int) {
+        val released = synchronized(this) {
+            if (token == holder && now) {
+                now = false
+                true
+            } else false
+        }
+        if (released) onLeave?.invoke()
+    }
 }
 
 /**

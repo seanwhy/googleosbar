@@ -60,6 +60,8 @@ import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.RemoteKeyboardItem
 import com.meridian11.books.bentobar.items.RemoteKeyboardReceiver
 import com.meridian11.books.bentobar.items.RemoteKeyboardTextRules
+import com.meridian11.books.bentobar.items.SmartKeyboardRouter
+import com.meridian11.books.bentobar.items.LocalPointerKind
 import com.meridian11.books.bentobar.items.Items
 import com.meridian11.books.bentobar.items.Settle
 import com.meridian11.books.bentobar.items.Ticker
@@ -89,6 +91,10 @@ class BarService : AccessibilityService() {
 
         fun minimizeTerminalWindow(): Boolean =
             current?.controller()?.scheduleTerminalMinimize() ?: false
+
+        fun refreshSmartOutsideWatch() {
+            current?.controller()?.refreshOutsideWatch()
+        }
 
         fun launchActivity(intent: Intent): Boolean {
             val svc = current ?: return false
@@ -257,7 +263,12 @@ class BarController(private val service: AccessibilityService) {
      */
     private fun watchOutside() {
         val watching = PopupRules.watchingArea(onView.value, carrier)
-        for (strip in strips) strip.watchOutside(expanded.value && strip.area == watching)
+        val needOutside = expanded.value || SmartKeyboardRouter.wantsLocalOutsideWatch
+        for (strip in strips) strip.watchOutside(needOutside && strip.area == watching)
+    }
+
+    fun refreshOutsideWatch() {
+        main.post { watchOutside() }
     }
 
     /**
@@ -276,6 +287,7 @@ class BarController(private val service: AccessibilityService) {
      * the window that hears it a press on another strip is outside too: that one is on the bar, and is that strip's own.
      */
     private fun outsideClick(ev: MotionEvent) {
+        SmartKeyboardRouter.onLocalPointerEvent(LocalPointerKind.CLICK)
         if (menus.menuKey != null || !expanded.value) return
         if (stripAt(ev.rawX, ev.rawY) != null) return
         fold()
@@ -553,6 +565,23 @@ class BarController(private val service: AccessibilityService) {
                 // The status bar animates in and out: look again as the animation settles.
                 main.removeCallbacks(quickCheck)
                 for (delay in longArrayOf(100, 450, 900)) main.postDelayed(quickCheck, delay)
+            }
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> if (SmartKeyboardRouter.isEnabled) {
+                SmartKeyboardRouter.onLocalPointerEvent(LocalPointerKind.SCROLL)
+            }
+            AccessibilityEvent.TYPE_VIEW_HOVER_ENTER -> if (SmartKeyboardRouter.isEnabled) {
+                SmartKeyboardRouter.onLocalPointerEvent(LocalPointerKind.HOVER)
+            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> if (SmartKeyboardRouter.isEnabled) {
+                SmartKeyboardRouter.onLocalPointerEvent(LocalPointerKind.CLICK)
+            }
+            AccessibilityEvent.TYPE_VIEW_FOCUSED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            -> if (SmartKeyboardRouter.isEnabled &&
+                e.windowId !in overlayIds &&
+                !BarRules.isSystemUiPackage(e.packageName?.toString())
+            ) {
+                SmartKeyboardRouter.onLocalPointerEvent(LocalPointerKind.FOCUS)
             }
         }
     }
@@ -970,6 +999,7 @@ class BarController(private val service: AccessibilityService) {
         override fun itemHover(item: ItemConfig, at: Rect, inside: Boolean) = menus.itemHover(strip, item, at, inside, sliding)
 
         override fun hover(inside: Boolean) {
+            if (inside) SmartKeyboardRouter.onLocalPointerEvent(LocalPointerKind.HOVER)
             trace("hover $inside ${word(strip.area)}")
             val (areas, bar) = PopupRules.hoverChanged(hoverAreas, strip.area, inside)
             hoverAreas = areas

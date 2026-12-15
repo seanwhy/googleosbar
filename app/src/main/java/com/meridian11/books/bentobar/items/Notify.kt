@@ -42,8 +42,10 @@ object Notify {
 
     const val ALERTS = "alerts"
     const val LIVE = "live"
+    const val ATTENTION = "attention"
     const val ID_DONE = 10
     const val ID_CHIP = 20
+    const val ID_ATTENTION = 30
 
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -59,6 +61,28 @@ object Notify {
             enableVibration(false)
             setShowBadge(false)
         })
+        nm.createNotificationChannel(NotificationChannel(ATTENTION, context.getString(R.string.attention_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+            description = context.getString(R.string.attention_channel_desc)
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        })
+    }
+
+    fun attentionNotification(context: Context, statusText: String, pauseIntent: PendingIntent): Notification {
+        channels(context)
+        return Notification.Builder(context, ATTENTION)
+            .setSmallIcon(Glyphs.icon(Sym.VISIBILITY))
+            .setContentTitle(context.getString(R.string.attention_notif_title))
+            .setContentText(statusText)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(PendingIntent.getActivity(context, 4, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE))
+            .addAction(Notification.Action.Builder(Glyphs.icon(Sym.PAUSE),
+                context.getString(R.string.attention_notif_pause), pauseIntent).build())
+            .build()
     }
 
     fun allowed(context: Context) =

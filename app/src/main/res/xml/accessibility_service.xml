@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Least privilege: BentoBar subscribes only to "windows changed" (which windows exist and where; no
-  app content), reads only the status bar window (re-reading it every 2 s while shown, for icons that
-  come and go), and never filters keys or observes motion events. canTakeScreenshot is used for one
-  thing: a screenshot of the status bar WINDOW (not the screen) to copy its text colour.
+  Least privilege: BentoBar subscribes to window changes (which windows exist and where; no app
+  content) plus passive interaction signal types (click/scroll/hover/focus timestamps only for smart
+  local activity detection; never reading event.source or event.text), reads only the status bar
+  window, and never intercepts motion events. canTakeScreenshot is used for one thing: a screenshot
+  of the status bar WINDOW (not the screen) to copy its text colour.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowsChanged"
+    android:accessibilityEventTypes="typeWindowsChanged|typeViewScrolled|typeViewClicked|typeViewHoverEnter|typeViewFocused|typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews|flagRequestFilterKeyEvents|flagRequestMultiFingerGestures"
     android:canRetrieveWindowContent="true"

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import http.server
@@ -25,9 +26,14 @@ import nettransfer_bridge
 
 BRIDGE_PORT = 19879
 DEFAULT_TARGET_PORT = 19878
+DEFAULT_ACTIVITY_PORT = 19878
+FALLBACK_ACTIVITY_PORT = 19880
 TAILSCALE_CACHE_TTL_SEC = 15.0
 CONNECT_TIMEOUT_SEC = 0.5
 READ_TIMEOUT_SEC = 1.5
+ACTIVITY_CONNECT_TIMEOUT_SEC = 0.25
+ACTIVITY_READ_TIMEOUT_SEC = 0.35
+ACTIVITY_PORT_CACHE_TTL_SEC = 30.0
 VPS_READ_TIMEOUT_SEC = 6.0
 POOL_MAX_IDLE_SEC = 60.0
 POOL_MAX_PER_TARGET = 4
@@ -449,7 +455,7 @@ class TargetConnectionPool:
 
 
 class KeyboardBridgeService:
-    """Implements /health, /keyboard/ping, /keyboard/forward, /keyboard/devices, and /keyboard/relay."""
+    """Implements /health, /keyboard/ping, /keyboard/forward, /keyboard/activity, /keyboard/devices, and /keyboard/relay."""
 
     def __init__(
         self,
@@ -458,13 +464,22 @@ class KeyboardBridgeService:
         peer_cache: TailscalePeerCache | None = None,
         identity_paths: tuple[str, ...] | list[str] = DEFAULT_IDENTITY_PATHS,
         vps_request: Callable[[str, str, dict[str, str], bytes | None], tuple[int, bytes]] | None = None,
+        activity_pool: TargetConnectionPool | None = None,
     ):
         self.port = port
         self.pool = pool or TargetConnectionPool()
+        self.activity_pool = activity_pool or TargetConnectionPool(
+            connect_timeout=ACTIVITY_CONNECT_TIMEOUT_SEC,
+            read_timeout=ACTIVITY_READ_TIMEOUT_SEC,
+            max_per_target=2,
+        )
         self.peer_cache = peer_cache or TailscalePeerCache()
         self.identity_paths = tuple(identity_paths)
         self.vps_pool = VpsConnectionPool()
         self._vps_request = vps_request or self.vps_pool.request
+        self._activity_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="kb-activity")
+        self._activity_port_lock = threading.Lock()
+        self._activity_port_cache: dict[str, tuple[int, float]] = {}
 
     def _require_identity(self) -> dict[str, Any]:
         ident = load_vm_identity(self.identity_paths)
@@ -714,6 +729,163 @@ class KeyboardBridgeService:
             "error": str(ack.get("error") or f"HTTP {status}"),
         }
 
+    def _query_activity_port(self, host: str, port: int) -> tuple[dict[str, Any] | None, int, str]:
+        t0 = time.monotonic()
+        try:
+            status, body = self.activity_pool.request(
+                "GET",
+                host,
+                port,
+                "/api/input/activity",
+                headers={"Accept": "application/json"},
+            )
+            rtt_ms = max(1, int(round((time.monotonic() - t0) * 1000.0)))
+        except Exception as exc:
+            rtt_ms = max(1, int(round((time.monotonic() - t0) * 1000.0)))
+            return None, rtt_ms, str(exc) or exc.__class__.__name__
+
+        if not (200 <= status < 300):
+            return None, rtt_ms, f"HTTP {status}"
+
+        try:
+            data = json.loads(body.decode("utf-8", "replace")) if body else {}
+        except Exception:
+            return None, rtt_ms, "invalid activity JSON"
+
+        if not isinstance(data, dict) or not bool(data.get("ok")):
+            return None, rtt_ms, str(data.get("error") or "activity ok=false") if isinstance(data, dict) else "invalid reply"
+
+        return data, rtt_ms, ""
+
+    def _fetch_single_activity(
+        self,
+        device_id: str,
+        host: str,
+        primary_port: int,
+        fallback_port: int | None,
+    ) -> dict[str, Any]:
+        cache_key = f"{device_id}|{host}"
+        now = time.monotonic()
+        cached_port: int | None = None
+        with self._activity_port_lock:
+            entry = self._activity_port_cache.get(cache_key)
+            if entry is not None and (now - entry[1]) < ACTIVITY_PORT_CACHE_TTL_SEC:
+                cached_port = entry[0]
+
+        ports_to_try: list[int] = []
+        for p in (cached_port, primary_port, fallback_port):
+            if p is not None and p not in ports_to_try:
+                ports_to_try.append(p)
+
+        last_rtt = 0
+        last_err = "unreachable"
+        for p in ports_to_try:
+            data, rtt_ms, err = self._query_activity_port(host, p)
+            last_rtt = rtt_ms
+            if data is not None:
+                with self._activity_port_lock:
+                    self._activity_port_cache[cache_key] = (p, time.monotonic())
+                return {
+                    "deviceId": device_id or str(data.get("deviceId") or "").strip(),
+                    "host": host,
+                    "port": p,
+                    "ok": True,
+                    "rttMs": rtt_ms,
+                    "cursorMoveAgeMs": int(data.get("cursorMoveAgeMs", 999999)),
+                    "trackpadAgeMs": int(data.get("trackpadAgeMs", 999999)),
+                    "clickAgeMs": int(data.get("clickAgeMs", 999999)),
+                    "scrollAgeMs": int(data.get("scrollAgeMs", 999999)),
+                    "cursorDeltaPx": int(data.get("cursorDeltaPx", 0)),
+                    "trackpadGesture": bool(data.get("trackpadGesture", False)),
+                    "permissionMode": str(data.get("permissionMode") or ""),
+                    "error": "",
+                }
+            last_err = err
+
+        with self._activity_port_lock:
+            self._activity_port_cache.pop(cache_key, None)
+
+        return {
+            "deviceId": device_id,
+            "host": host,
+            "port": primary_port,
+            "ok": False,
+            "rttMs": last_rtt,
+            "cursorMoveAgeMs": 999999,
+            "trackpadAgeMs": 999999,
+            "clickAgeMs": 999999,
+            "scrollAgeMs": 999999,
+            "cursorDeltaPx": 0,
+            "trackpadGesture": False,
+            "permissionMode": "",
+            "error": last_err,
+        }
+
+    def fetch_activity_batch(self, targets: Any, timeout_ms: Any = 350) -> dict[str, Any]:
+        if not isinstance(targets, list) or len(targets) == 0:
+            raise ValueError("targets must be a non-empty list")
+        if len(targets) > 16:
+            raise ValueError("too many targets (max 16)")
+
+        try:
+            clean_timeout_ms = max(120, min(2000, int(timeout_ms if timeout_ms is not None else 350)))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid timeoutMs: {timeout_ms}") from exc
+
+        validated: list[tuple[str, str, int, int | None]] = []
+        for item in targets:
+            if not isinstance(item, dict):
+                raise ValueError("each target must be JSON object")
+            device_id = str(item.get("deviceId") or "").strip()
+            clean_host, primary_port = validate_target_host_port(
+                item.get("host"),
+                item.get("port", DEFAULT_ACTIVITY_PORT),
+            )
+            default_fb = FALLBACK_ACTIVITY_PORT if primary_port == DEFAULT_ACTIVITY_PORT else DEFAULT_ACTIVITY_PORT
+            raw_fb = item.get("fallbackPort", default_fb)
+            fallback_port: int | None = None
+            if raw_fb not in (None, "", 0):
+                _, fb_clean = validate_target_host_port(clean_host, raw_fb)
+                if fb_clean != primary_port:
+                    fallback_port = fb_clean
+            validated.append((device_id, clean_host, primary_port, fallback_port))
+
+        futures = [
+            self._activity_executor.submit(
+                self._fetch_single_activity,
+                dev_id,
+                host,
+                p_port,
+                fb_port,
+            )
+            for dev_id, host, p_port, fb_port in validated
+        ]
+        deadline = time.monotonic() + (clean_timeout_ms / 1000.0) + 0.15
+        results: list[dict[str, Any]] = []
+        for (dev_id, host, p_port, _), fut in zip(validated, futures):
+            remaining = max(0.01, deadline - time.monotonic())
+            try:
+                results.append(fut.result(timeout=remaining))
+            except Exception as exc:
+                results.append(
+                    {
+                        "deviceId": dev_id,
+                        "host": host,
+                        "port": p_port,
+                        "ok": False,
+                        "rttMs": clean_timeout_ms,
+                        "cursorMoveAgeMs": 999999,
+                        "trackpadAgeMs": 999999,
+                        "clickAgeMs": 999999,
+                        "scrollAgeMs": 999999,
+                        "cursorDeltaPx": 0,
+                        "trackpadGesture": False,
+                        "permissionMode": "",
+                        "error": str(exc) or "activity timeout",
+                    }
+                )
+        return {"ok": True, "results": results}
+
 
 class ThreadingKeyboardBridgeServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = True
@@ -805,7 +977,7 @@ def make_handler_class(
             if not self._authorize():
                 return
             path = urllib.parse.urlparse(self.path).path
-            if path not in ("/keyboard/ping", "/keyboard/forward", "/keyboard/relay"):
+            if path not in ("/keyboard/ping", "/keyboard/forward", "/keyboard/relay", "/keyboard/activity"):
                 self._send_json(404, {"ok": False, "error": "not found"})
                 return
             try:
@@ -826,6 +998,11 @@ def make_handler_class(
                         req.get("host"),
                         req.get("port", DEFAULT_TARGET_PORT),
                         req.get("payload"),
+                    )
+                elif path == "/keyboard/activity":
+                    res = service.fetch_activity_batch(
+                        req.get("targets"),
+                        req.get("timeoutMs", 350),
                     )
                 else:
                     res = service.relay_keyboard(req)

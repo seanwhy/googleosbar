@@ -2250,14 +2250,11 @@ data class RemoteDeviceSummary(
             }
         }
 
+    val isDesktopGuiTarget: Boolean
+        get() = !revoked && (platformLabel == "Windows" || platformLabel == "macOS")
+
     val isKeyboardCapable: Boolean
-        get() {
-            if (revoked) return false
-            if (keyboardActive) return true
-            if (keyboardSupported != null) return keyboardSupported
-            val lbl = platformLabel
-            return lbl == "Windows" || lbl == "macOS"
-        }
+        get() = isDesktopGuiTarget && keyboardSupported != false
 
     val isKeyboardMenuVisible: Boolean
         get() = online && isKeyboardCapable
@@ -2425,8 +2422,25 @@ data class RemoteKeyboardSendResponse(
     val targetDirectPort: Int = RemoteKeyboardProtocol.DEFAULT_DIRECT_PORT,
 )
 
+@Serializable
+data class RemoteInputActivityReply(
+    val ok: Boolean = false,
+    val deviceId: String = "",
+    val platform: String = "",
+    val cursorMoveAgeMs: Long = 999_999L,
+    val trackpadAgeMs: Long = 999_999L,
+    val clickAgeMs: Long = 999_999L,
+    val scrollAgeMs: Long = 999_999L,
+    val cursorDeltaPx: Int = 0,
+    val trackpadGesture: Boolean = false,
+    val permissionMode: String = "",
+    val error: String = "",
+)
+
 object RemoteKeyboardProtocol {
     const val DEFAULT_DIRECT_PORT = 19878
+    const val DEFAULT_ACTIVITY_PORT = 19878
+    const val COMPANION_ACTIVITY_PORT = 19880
     const val MODE_AUTO = "auto"
     const val MODE_TAILSCALE = "tailscale"
     const val MODE_RELAY = "relay"
@@ -3061,6 +3075,29 @@ object RemoteKeyboardClient {
         val detail = CloudClipboardProtocol.readErrorDetail(panelResp.bodyText, panelResp.statusCode, panelResp.reasonPhrase)
         throw IllegalStateException("VPS 转发失败：$detail")
     }
+
+    fun fetchDirectActivity(
+        host: String,
+        port: Int = RemoteKeyboardProtocol.DEFAULT_ACTIVITY_PORT,
+        timeoutMs: Int = 300,
+    ): RemoteInputActivityReply? {
+        return try {
+            val resp = CloudClipboardClient.requestStream(
+                url = "http://$host:$port/api/input/activity",
+                method = "GET",
+                splitTlsFirstByte = false,
+                connectTimeoutMs = timeoutMs,
+                readTimeoutMs = timeoutMs,
+            )
+            if (resp.statusCode !in 200..299) return null
+            val parsed = runCatching {
+                CloudClipboardProtocol.json.decodeFromString<RemoteInputActivityReply>(resp.bodyText)
+            }.getOrNull() ?: return null
+            if (parsed.ok) parsed else null
+        } catch (_: Exception) {
+            null
+        }
+    }
 }
 // ============================================================================
 // Debian VM Tailscale Keyboard Bridge Client (HTTP/1.1 Keep-Alive on port 19879)
@@ -3139,6 +3176,44 @@ data class VmKeyboardBridgeForwardResponse(
     val error: String = "",
 )
 
+@Serializable
+data class VmBridgeActivityTarget(
+    val deviceId: String,
+    val host: String,
+    val port: Int = RemoteKeyboardProtocol.DEFAULT_ACTIVITY_PORT,
+    val fallbackPort: Int = RemoteKeyboardProtocol.COMPANION_ACTIVITY_PORT,
+)
+
+@Serializable
+data class VmBridgeActivityRequest(
+    val targets: List<VmBridgeActivityTarget>,
+    val timeoutMs: Int = 350,
+)
+
+@Serializable
+data class VmBridgeActivityItem(
+    val deviceId: String = "",
+    val host: String = "",
+    val port: Int = 0,
+    val ok: Boolean = false,
+    val rttMs: Int = 0,
+    val cursorMoveAgeMs: Long = 999_999L,
+    val trackpadAgeMs: Long = 999_999L,
+    val clickAgeMs: Long = 999_999L,
+    val scrollAgeMs: Long = 999_999L,
+    val cursorDeltaPx: Int = 0,
+    val trackpadGesture: Boolean = false,
+    val permissionMode: String = "",
+    val error: String = "",
+)
+
+@Serializable
+data class VmBridgeActivityResponse(
+    val ok: Boolean = false,
+    val results: List<VmBridgeActivityItem> = emptyList(),
+    val error: String = "",
+)
+
 data class VerifiedTailscaleBridge(
     val bridgeHost: String,
     val bridgePort: Int = VmKeyboardBridgeClient.BRIDGE_PORT,
@@ -3189,8 +3264,16 @@ object VmKeyboardBridgeClient {
         maxIdleMs = 60_000L,
     )
 
+    private val persistentActivityBridgeConnection = CloudClipboardClient.PersistentHttpConnection(
+        connectTimeoutMs = 300,
+        readTimeoutMs = 900,
+        splitTlsFirstByte = false,
+        maxIdleMs = 60_000L,
+    )
+
     fun closeConnections() {
         persistentBridgeConnection.close()
+        persistentActivityBridgeConnection.close()
     }
 
     internal fun candidateBridgeHosts(preferredHosts: List<String> = DEFAULT_BRIDGE_HOSTS): List<String> {
@@ -3496,5 +3579,45 @@ object VmKeyboardBridgeClient {
             accepted = parsed.accepted.takeIf { it > 0 } ?: request.events.size,
             targetOnline = parsed.targetOnline,
         )
+    }
+
+    fun fetchActivityBatchViaBridge(
+        targets: List<VmBridgeActivityTarget>,
+        timeoutMs: Int = 350,
+        executor: ExecutorService? = null,
+        bridgePort: Int = BRIDGE_PORT,
+        bridgeHosts: List<String> = candidateBridgeHosts(),
+    ): VmBridgeActivityResponse? {
+        if (targets.isEmpty()) return null
+        val discoveredHost = cachedBridgeHost?.takeIf { it in bridgeHosts }
+            ?: if (executor != null) {
+                discoverBridgeHost(executor = executor, bridgePort = bridgePort, hosts = bridgeHosts)
+            } else {
+                bridgeHosts.firstOrNull { isBridgeHealthy(it, bridgePort) }?.also { cachedBridgeHost = it }
+            }
+            ?: return null
+
+        val reqBytes = CloudClipboardProtocol.json
+            .encodeToString(VmBridgeActivityRequest(targets = targets, timeoutMs = timeoutMs))
+            .toByteArray(StandardCharsets.UTF_8)
+        return try {
+            val resp = persistentActivityBridgeConnection.postJson(
+                url = "http://$discoveredHost:$bridgePort/keyboard/activity",
+                bodyBytes = reqBytes,
+                headersFactory = {
+                    mapOf("Content-Type" to "application/json; charset=utf-8")
+                },
+            )
+            if (resp.statusCode !in 200..299) {
+                if (resp.statusCode == 0 || resp.statusCode >= 502) {
+                    cachedBridgeHost = null
+                }
+                return null
+            }
+            CloudClipboardProtocol.json.decodeFromString<VmBridgeActivityResponse>(resp.bodyText)
+        } catch (_: Exception) {
+            cachedBridgeHost = null
+            null
+        }
     }
 }

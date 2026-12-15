@@ -163,6 +163,9 @@ internal object BarRules {
      */
     fun isStatusBarPackage(packageName: String?) = packageName == null || packageName == SYSTEM_UI
 
+    /** Whether [packageName] is SystemUI itself (not null / another app). */
+    fun isSystemUiPackage(packageName: String?) = packageName == SYSTEM_UI
+
     /**
      * The status bar window: a system window along the top edge, shorter than [maxHeight]. [notBar] are the windows of that
      * shape whose root was found not to be SystemUI's ([isStatusBarPackage]): they are passed over.

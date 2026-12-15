@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -12,8 +14,12 @@ android {
         applicationId = "com.meridian11.books.bentobar"
         minSdk = 34
         targetSdk = 37
-        versionCode = 35
-        versionName = "2.3.4"
+        versionCode = 42
+        versionName = "2.4.1"
+    }
+
+    androidResources {
+        noCompress += "task"
     }
 
     // Release signing from ~/.config/bentobar (never committed). Absent -> unsigned release build.
@@ -80,6 +86,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.mediapipe.tasks.vision)
     testImplementation(libs.junit)
     // The Compose tests alone (see the build type): Robolectric hosts the composables on the JVM, ui-test drives them, and
     // ui-test-manifest declares the empty activity they are set into.
@@ -147,4 +154,23 @@ tasks.matching { it.name == "assembleDebug" || it.name == "packageDebug" }.confi
 
 tasks.matching { it.name == "assembleRelease" || it.name == "packageRelease" }.configureEach {
     finalizedBy(copyReleaseApkToDownload)
+}
+
+val downloadFaceLandmarkerModel by tasks.registering {
+    val modelFile = layout.projectDirectory.file("src/main/assets/face_landmarker.task").asFile
+    outputs.file(modelFile)
+    doLast {
+        if (!modelFile.exists() || modelFile.length() < 1_000_000L) {
+            modelFile.parentFile.mkdirs()
+            val url = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+            val tmp = File(modelFile.parentFile, modelFile.name + ".part")
+            URI(url).toURL().openStream().use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (!tmp.renameTo(modelFile)) {
+                tmp.copyTo(modelFile, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
 }
