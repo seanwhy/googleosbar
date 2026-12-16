@@ -14,8 +14,8 @@ android {
         applicationId = "com.meridian11.books.bentobar"
         minSdk = 34
         targetSdk = 37
-        versionCode = 47
-        versionName = "2.4.6"
+        versionCode = 48
+        versionName = "2.4.7"
     }
 
     androidResources {

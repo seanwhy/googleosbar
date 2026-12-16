@@ -148,9 +148,28 @@ object AttentionRules {
     internal const val HEAD_YAW_UNIT = 22f
     internal const val EYE_UP_UNIT = 0.22f
     internal const val HEAD_UP_UNIT = 16f
-    internal const val EYE_DOWN_UNIT = 0.25f
-    internal const val HEAD_DOWN_UNIT = 18f
+    internal const val EYE_DOWN_UNIT = 0.34f
+    internal const val HEAD_DOWN_UNIT = 24f
+    internal const val UP_EXIT_DEFAULT = -0.25f
+    internal const val UP_EXIT_MAX = 0.20f
     private const val RETURN_FACTOR = 0.80f
+
+    /**
+     * Vertical score below which an active [AttentionDirection.UP] state transitions back to
+     * [AttentionDirection.FOCUSED]. Leaves a level-camera neutral dead-zone around `scoreY = 0`
+     * so looking straight at a top-bezel webcam neither pulls `UP` prematurely back to `FOCUSED`
+     * nor pulls `FOCUSED` to `UP`.
+     */
+    fun upExitThreshold(cal: AttentionCalibration): Float {
+        if (!cal.custom) return UP_EXIT_DEFAULT
+        val calDownBias = ((-cal.eyePitch / EYE_DOWN_UNIT) + (-cal.headPitchDeg / HEAD_DOWN_UNIT))
+            .coerceIn(0f, 0.45f)
+        return (UP_EXIT_DEFAULT + calDownBias).coerceAtMost(UP_EXIT_MAX)
+    }
+
+    /** True when [scoreY] lies inside the neutral level-camera buffer band between DOWN-focus and UP. */
+    fun isInVerticalDeadZone(scoreY: Float, cal: AttentionCalibration): Boolean =
+        scoreY > upExitThreshold(cal) && scoreY < 1.0f
 
     /**
      * Computes user-centric eye gaze `(eyeYaw, eyePitch)` in `-1..1` directly from the two eye
@@ -261,11 +280,12 @@ object AttentionRules {
         return (sx * 20f) to (sy * 20f)
     }
 
-    /** Instantaneous raw directional classification with hysteresis to prevent edge chatter. */
+    /** Instantaneous raw directional classification with hysteresis & level-camera vertical dead-zone. */
     fun classifyRaw(
         sample: FaceSample,
         cal: AttentionCalibration,
         previousRaw: AttentionDirection,
+        confirmedDirection: AttentionDirection = previousRaw,
     ): AttentionDirection {
         val pose = sample.pose
         if (!sample.present || pose == null) return AttentionDirection.AWAY
@@ -282,12 +302,18 @@ object AttentionRules {
         val upRatio = if (scoreY >= upLimit) scoreY / upLimit else 0f
 
         val best = maxOf(leftRatio, rightRatio, downRatio, upRatio)
-        if (best <= 0f) return AttentionDirection.FOCUSED
-        return when (best) {
-            leftRatio -> AttentionDirection.LEFT
-            rightRatio -> AttentionDirection.RIGHT
-            downRatio -> AttentionDirection.DOWN
-            else -> AttentionDirection.UP
+        if (best > 0f) {
+            return when (best) {
+                leftRatio -> AttentionDirection.LEFT
+                rightRatio -> AttentionDirection.RIGHT
+                downRatio -> AttentionDirection.DOWN
+                else -> AttentionDirection.UP
+            }
+        }
+        return if (confirmedDirection == AttentionDirection.UP && scoreY > upExitThreshold(cal)) {
+            AttentionDirection.UP
+        } else {
+            AttentionDirection.FOCUSED
         }
     }
 
@@ -505,7 +531,7 @@ class AttentionTracker {
         }
 
         val effectiveSample = if (poseToUse != null) sample.copy(pose = poseToUse) else sample
-        raw = AttentionRules.classifyRaw(effectiveSample, cal, raw)
+        raw = AttentionRules.classifyRaw(effectiveSample, cal, raw, confirmed)
 
         when {
             confirmed == AttentionDirection.FOCUSED -> {

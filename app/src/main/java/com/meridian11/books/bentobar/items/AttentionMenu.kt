@@ -207,9 +207,15 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
                         stringResource(R.string.attention_menu_eye_gaze),
                         String.format(Locale.ROOT, "水平 %+.2f  垂直 %+.2f", pose.eyeYaw, pose.eyePitch),
                     )
+                    val deadZoneTag = if (
+                        AttentionRules.isInVerticalDeadZone(snap.gazeScoreY, snap.calibration) &&
+                        (snap.direction == AttentionDirection.FOCUSED || snap.direction == AttentionDirection.UP)
+                    ) {
+                        " · 平视缓冲"
+                    } else ""
                     InfoRow(
                         "综合偏移",
-                        String.format(Locale.ROOT, "水平 %+.0f%%  垂直 %+.0f%%", snap.gazeScoreX * 100f, snap.gazeScoreY * 100f),
+                        String.format(Locale.ROOT, "水平 %+.0f%%  垂直 %+.0f%%%s", snap.gazeScoreX * 100f, snap.gazeScoreY * 100f, deadZoneTag),
                     )
                 }
                 val sensLabel = AttentionSensitivity.of(AttentionItem.sensitivity.of(item)).label
@@ -528,6 +534,15 @@ private fun PreviewOverlay(snap: AttentionSnapshot) {
             radius = thresholdRadius,
             center = noseStart,
             style = Stroke(width = 1.dp.toPx()),
+        )
+        val deadZoneLineNorm = AttentionRules.upExitThreshold(snap.calibration).coerceIn(-0.9f, 0.9f)
+        val chordHalf = kotlin.math.sqrt((1f - deadZoneLineNorm * deadZoneLineNorm).coerceAtLeast(0f)) * thresholdRadius
+        val deadZoneY = noseStart.y - deadZoneLineNorm * thresholdRadius
+        drawLine(
+            color = Color.White.copy(alpha = 0.25f),
+            start = Offset(noseStart.x - chordHalf, deadZoneY),
+            end = Offset(noseStart.x + chordHalf, deadZoneY),
+            strokeWidth = 1.dp.toPx(),
         )
 
         val pose = snap.lastPose

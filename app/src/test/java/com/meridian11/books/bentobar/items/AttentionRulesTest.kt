@@ -83,13 +83,15 @@ class AttentionRulesTest {
         assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(0f, 0f), cal, AttentionDirection.FOCUSED))
         assertEquals(AttentionDirection.LEFT, AttentionRules.classifyRaw(sample(yaw = -24f), cal, AttentionDirection.FOCUSED))
         assertEquals(AttentionDirection.RIGHT, AttentionRules.classifyRaw(sample(yaw = 24f), cal, AttentionDirection.FOCUSED))
-        assertEquals(AttentionDirection.DOWN, AttentionRules.classifyRaw(sample(pitch = -20f), cal, AttentionDirection.FOCUSED))
+        // Moderate downward gaze onto the laptop screen stays FOCUSED; only genuinely deep downward gaze hits DOWN.
+        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(pitch = -14f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.DOWN, AttentionRules.classifyRaw(sample(pitch = -26f), cal, AttentionDirection.FOCUSED))
         // Slight head upward tilt (+16°) onto external monitor triggers UP.
         assertEquals(AttentionDirection.UP, AttentionRules.classifyRaw(sample(pitch = 16f), cal, AttentionDirection.FOCUSED))
 
         // Eye-primary: pure eye gaze without head turn triggers LEFT, RIGHT, UP, DOWN independently.
         assertEquals(AttentionDirection.UP, AttentionRules.classifyRaw(sample(eyePitch = 0.26f), cal, AttentionDirection.FOCUSED))
-        assertEquals(AttentionDirection.DOWN, AttentionRules.classifyRaw(sample(eyePitch = -0.30f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.DOWN, AttentionRules.classifyRaw(sample(eyePitch = -0.38f), cal, AttentionDirection.FOCUSED))
         assertEquals(AttentionDirection.LEFT, AttentionRules.classifyRaw(sample(eyeYaw = -0.32f), cal, AttentionDirection.FOCUSED))
         assertEquals(AttentionDirection.RIGHT, AttentionRules.classifyRaw(sample(eyeYaw = 0.32f), cal, AttentionDirection.FOCUSED))
 
@@ -97,7 +99,11 @@ class AttentionRulesTest {
         // whereas head tilted (+8°) while eyes look down (-0.20) at the laptop screen stays FOCUSED.
         assertEquals(AttentionDirection.UP, AttentionRules.classifyRaw(sample(pitch = 10f, eyePitch = 0.12f), cal, AttentionDirection.FOCUSED))
         assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(pitch = 8f, eyePitch = -0.20f), cal, AttentionDirection.FOCUSED))
-        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(pitch = 0f, eyePitch = 0f), cal, AttentionDirection.UP))
+        // Straight-at-webcam gaze (0, 0) lies inside the vertical dead-zone and holds UP;
+        // looking slightly downward onto the laptop screen (pitch = -8° or eyePitch = -0.10) returns FOCUSED.
+        assertEquals(AttentionDirection.UP, AttentionRules.classifyRaw(sample(pitch = 0f, eyePitch = 0f), cal, AttentionDirection.UP))
+        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(pitch = -8f, eyePitch = 0f), cal, AttentionDirection.UP))
+        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(pitch = 0f, eyePitch = -0.10f), cal, AttentionDirection.UP))
 
         // Eyes-closed blendshapes are NOT in AttentionPose and have zero effect.
         val poseWithBlink = AttentionRules.extractPose(
@@ -114,7 +120,7 @@ class AttentionRulesTest {
 
         val focused = FaceSample(present = true, pose = AttentionPose(0f, 0f, 0f, 0f))
         val left = FaceSample(present = true, pose = AttentionPose(-28f, 0f, 0f, 0f))
-        val down = FaceSample(present = true, pose = AttentionPose(0f, -26f, 0f, 0f))
+        val down = FaceSample(present = true, pose = AttentionPose(0f, -34f, 0f, 0f))
         val away = FaceSample(present = false)
 
         // Start focused at t = 0
@@ -288,5 +294,66 @@ class AttentionRulesTest {
         assertTrue(InUseRules.step(InUse(), camerasBusy = 2, ownCamera = AttentionOpen.now, recordings = 0, muted = false, now = 10L).camera)
         AttentionOpen.leave(second)
         assertFalse(AttentionOpen.now)
+    }
+
+    @Test fun levelCameraDeadZoneHoldsFocusOrUpAndRequiresDownwardGazeToReturn() {
+        val defaultCal = AttentionCalibration()
+        val levelGaze = FaceSample(present = true, pose = AttentionPose(0f, 0f, 0f, 0f))
+        val upGaze = FaceSample(present = true, pose = AttentionPose(0f, 18f, 0f, 0.20f))
+        val laptopScreenGaze = FaceSample(present = true, pose = AttentionPose(0f, -10f, 0f, -0.10f))
+
+        // 1. Uncalibrated: level gaze holds FOCUSED when FOCUSED, and holds UP when confirmed UP
+        assertEquals(
+            AttentionDirection.FOCUSED,
+            AttentionRules.classifyRaw(levelGaze, defaultCal, AttentionDirection.FOCUSED, AttentionDirection.FOCUSED),
+        )
+        assertEquals(
+            AttentionDirection.UP,
+            AttentionRules.classifyRaw(upGaze, defaultCal, AttentionDirection.FOCUSED, AttentionDirection.FOCUSED),
+        )
+        assertEquals(
+            AttentionDirection.UP,
+            AttentionRules.classifyRaw(levelGaze, defaultCal, AttentionDirection.UP, AttentionDirection.UP),
+        )
+        assertEquals(
+            AttentionDirection.FOCUSED,
+            AttentionRules.classifyRaw(laptopScreenGaze, defaultCal, AttentionDirection.UP, AttentionDirection.UP),
+        )
+
+        // 2. Calibrated downward on the laptop screen center: straight-at-webcam gaze (0, 0) still stays in dead-zone
+        val downCal = AttentionCalibration(headPitchDeg = -10f, eyePitch = -0.12f, custom = true)
+        assertEquals(
+            AttentionDirection.UP,
+            AttentionRules.classifyRaw(levelGaze, downCal, AttentionDirection.UP, AttentionDirection.UP),
+        )
+        val calReturnSample = FaceSample(present = true, pose = AttentionPose(0f, -10f, 0f, -0.12f))
+        assertEquals(
+            AttentionDirection.FOCUSED,
+            AttentionRules.classifyRaw(calReturnSample, downCal, AttentionDirection.UP, AttentionDirection.UP),
+        )
+
+        // 3. Tracker temporal checks: brief unconfirmed UP glance does not latch in dead-zone; confirmed UP does
+        val sens = AttentionSensitivity.BALANCED // leaveMs=1500, returnMs=500
+        val tracker = AttentionTracker()
+        assertEquals(AttentionDirection.FOCUSED, tracker.step(levelGaze, 0L, sens, defaultCal).direction)
+        // Brief glance up for 400ms then back to level webcam gaze -> never enters UP
+        assertEquals(AttentionDirection.FOCUSED, tracker.step(upGaze, 400L, sens, defaultCal).direction)
+        assertEquals(AttentionDirection.FOCUSED, tracker.step(levelGaze, 1_000L, sens, defaultCal).direction)
+        assertEquals(AttentionDirection.FOCUSED, tracker.step(levelGaze, 2_500L, sens, defaultCal).direction)
+
+        // Sustained UP past leaveMs (1500ms) -> confirmed UP; returning to level gaze holds UP for 3s+
+        tracker.step(upGaze, 3_000L, sens, defaultCal)
+        tracker.step(upGaze, 4_000L, sens, defaultCal)
+        val confirmedUp = tracker.step(upGaze, 4_700L, sens, defaultCal)
+        assertEquals(AttentionDirection.UP, confirmedUp.direction)
+
+        tracker.step(levelGaze, 5_500L, sens, defaultCal)
+        val stillUpInDeadZone = tracker.step(levelGaze, 8_000L, sens, defaultCal)
+        assertEquals(AttentionDirection.UP, stillUpInDeadZone.direction)
+
+        // Dropping gaze slightly down onto the laptop screen returns cleanly to FOCUSED after returnMs (500ms)
+        tracker.step(laptopScreenGaze, 8_200L, sens, defaultCal)
+        val backFocused = tracker.step(laptopScreenGaze, 8_800L, sens, defaultCal)
+        assertEquals(AttentionDirection.FOCUSED, backFocused.direction)
     }
 }
