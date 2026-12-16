@@ -134,7 +134,7 @@ class SmartKeyboardRulesTest {
         assertTrue(res.shouldSwitch)
     }
 
-    @Test fun hostPlainCursorHoldsAntiFlickerGraceWhenCurrentlyOnNestedChild() {
+    @Test fun windowedModeHostPlainCursorHoldsAntiFlickerGraceWhenCurrentlyOnNestedChild() {
         val arbiter = SmartKeyboardArbiter()
         val t = 30_000L
         // First tick with child momentarily idle (<260ms): hold nested child
@@ -150,12 +150,13 @@ class SmartKeyboardRulesTest {
                     hostCandidate(t, cursorMoveAgeMs = 50L),
                     nestedCandidate(t, cursorMoveAgeMs = 1_400L),
                 ),
+                nestedReturnOnTrackpadOnly = false,
             ),
         )
         assertEquals(SmartRouteTarget.remote(nestedId), r1.target)
         assertFalse(r1.shouldSwitch)
 
-        // Past 260ms grace window: switches to host
+        // Past 260ms grace window with genuine host-only cursor move: switches to host in windowed mode
         val t2 = t + 300L
         val r2 = arbiter.evaluate(
             SmartRoutingInput(
@@ -169,11 +170,119 @@ class SmartKeyboardRulesTest {
                     hostCandidate(t2, cursorMoveAgeMs = 50L),
                     nestedCandidate(t2, cursorMoveAgeMs = 1_700L),
                 ),
+                nestedReturnOnTrackpadOnly = false,
             ),
         )
         assertEquals(SmartRouteTarget.remote(hostId), r2.target)
         assertEquals(DecisionReason.REMOTE_POINTER, r2.reason)
         assertTrue(r2.shouldSwitch)
+    }
+
+    @Test fun fullscreenNestedHoldStaysOnNestedWhenMouseStopsUntilHostTrackpadSwipes() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 32_000L
+
+        // 1. User stops moving mouse in fullscreen nested remote: child crossed 900ms while host residual is 850ms
+        val afterStop = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(t, cursorMoveAgeMs = 850L),
+                    nestedCandidate(t, cursorMoveAgeMs = 950L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), afterStop.target)
+        assertFalse(afterStop.shouldSwitch)
+
+        // 2. Even after sustained plain host mouse movement without trackpad gesture, keep fullscreen nested remote
+        val hostPlainMouseLater = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 3_000L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(t + 3_000L, cursorMoveAgeMs = 60L),
+                    nestedCandidate(t + 3_000L, cursorMoveAgeMs = 3_950L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), hostPlainMouseLater.target)
+        assertFalse(hostPlainMouseLater.shouldSwitch)
+
+        // 3. User performs 4-finger trackpad swipe on Mac right after mouse movement -> immediately switches to host
+        val tSwipe = t + 3_200L
+        val onSwipe = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tSwipe,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(tSwipe, cursorMoveAgeMs = 150L, trackpadAgeMs = 50L, trackpadGesture = true),
+                    nestedCandidate(tSwipe, cursorMoveAgeMs = 200L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(hostId), onSwipe.target)
+        assertEquals(DecisionReason.REMOTE_TRACKPAD, onSwipe.reason)
+        assertTrue(onSwipe.shouldSwitch)
+
+        // 4. User swipes back into fullscreen nested remote and moves mouse 300ms later -> returns to nested remote
+        val tBack = tSwipe + 300L
+        val backInNested = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tBack,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(tBack, cursorMoveAgeMs = 30L, trackpadAgeMs = 350L, trackpadGesture = true),
+                    nestedCandidate(tBack, cursorMoveAgeMs = 30L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), backInNested.target)
+        assertEquals(DecisionReason.REMOTE_NESTED_CO_MOVE, backInNested.reason)
+        assertTrue(backInNested.shouldSwitch)
+    }
+
+    @Test fun windowedModeIgnoresResidualPostStopDecayWhenBothStopMoving() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 38_000L
+        val res = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 400L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(t + 400L, cursorMoveAgeMs = 850L),
+                    nestedCandidate(t + 400L, cursorMoveAgeMs = 950L),
+                ),
+                nestedReturnOnTrackpadOnly = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), res.target)
+        assertFalse(res.shouldSwitch)
     }
 
     @Test fun localClickWinsEvenWhileLookingUp() {
@@ -288,7 +397,7 @@ class SmartKeyboardRulesTest {
         )
         assertEquals(SmartRouteTarget.LOCAL, r2.target)
 
-        // After sticky window, user looks UP with NO pointer activity: dwells 550ms then restores nestedId
+        // After sticky window (2.4s), user looks UP with NO pointer activity: dwells 550ms then restores nestedId
         val t3 = t2 + 3_000L
         val dwellWait = arbiter.evaluate(
             SmartRoutingInput(
@@ -429,5 +538,163 @@ class SmartKeyboardRulesTest {
         ).associateBy { it.deviceId }
         assertFalse(SmartTopologyCodec.wouldCycle("c", "b", acyclic))
         assertTrue(SmartTopologyCodec.wouldCycle("a", "b", acyclic))
+    }
+
+    @Test fun fullscreenNestedIgnoresHostTwoFingerScrollWithoutTrackpadGesture() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 90_000L
+        val res = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(
+                        nowMs = t,
+                        cursorMoveAgeMs = 40L,
+                        trackpadAgeMs = 30L,
+                        scrollAgeMs = 30L,
+                        trackpadGesture = false,
+                    ),
+                    nestedCandidate(nowMs = t, cursorMoveAgeMs = 1_500L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), res.target)
+        assertFalse(res.shouldSwitch)
+    }
+
+    @Test fun switchingToNestedAndBackToLocalRemainsImmediate() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 100_000L
+
+        // Co-move quickly switches LOCAL -> nested child
+        val toNested = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(t, cursorMoveAgeMs = 50L),
+                    nestedCandidate(t, cursorMoveAgeMs = 80L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), toNested.target)
+        assertTrue(toNested.shouldSwitch)
+
+        // Local hover immediately returns nested -> LOCAL
+        val toLocalHover = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 200L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = t + 160L,
+                    lastStrongPointerMs = t + 160L,
+                    lastKind = LocalPointerKind.HOVER,
+                ),
+                devices = listOf(hostCandidate(t + 200L), nestedCandidate(t + 200L)),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.LOCAL, toLocalHover.target)
+        assertEquals(DecisionReason.LOCAL_POINTER, toLocalHover.reason)
+        assertTrue(toLocalHover.shouldSwitch)
+
+        // Past sticky window, 550ms FOCUSED gaze returns nested -> LOCAL without extra lockout
+        val tGaze = t + 3_000L
+        val gazeStart = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tGaze,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tGaze), nestedCandidate(tGaze)),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertFalse(gazeStart.shouldSwitch)
+
+        val gazeDone = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tGaze + 600L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tGaze + 600L), nestedCandidate(tGaze + 600L)),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.LOCAL, gazeDone.target)
+        assertEquals(DecisionReason.GAZE_LOCAL, gazeDone.reason)
+        assertTrue(gazeDone.shouldSwitch)
+    }
+
+    @Test fun gazeUpNeverPullsNestedChildWithDirectionNoneBackToHost() {
+        val arbiter = SmartKeyboardArbiter()
+        val hostUp = SmartCandidateDevice(
+            deviceId = hostId,
+            displayTitle = "HostMac",
+            online = true,
+            topology = SmartDeviceTopology(deviceId = hostId, directionKey = ScreenDirection.UP.key),
+            activity = RemoteActivitySample(deviceId = hostId, reachable = true, sampledAtMs = 10_000L),
+        )
+        val nestedNone = SmartCandidateDevice(
+            deviceId = nestedId,
+            displayTitle = "NestedPC",
+            online = true,
+            topology = SmartDeviceTopology(
+                deviceId = nestedId,
+                directionKey = ScreenDirection.NONE.key,
+                hostedOnDeviceId = hostId,
+            ),
+            activity = RemoteActivitySample(deviceId = nestedId, reachable = true, sampledAtMs = 10_000L),
+        )
+
+        // Start on nestedNone, past sticky window, looking UP must stay on nestedNone!
+        val t1 = 15_000L
+        val r1 = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t1,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostUp, nestedNone),
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), r1.target)
+        assertFalse(r1.shouldSwitch)
+
+        // Also stays on nestedNone past gaze dwell time
+        val r2 = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t1 + 1_200L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostUp, nestedNone),
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), r2.target)
+        assertFalse(r2.shouldSwitch)
     }
 }

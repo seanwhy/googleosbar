@@ -46,4 +46,13 @@
     <string name="attention_opt_relaxed">宽松</string>
     <string name="attention_opt_duration">状态栏显示持续时长</string>
     <string name="attention_opt_duration_help">在状态栏状态词后附带当前状态已持续的时间。</string>
+    <string name="attention_opt_wave_lock">挥手拜拜锁屏</string>
+    <string name="attention_opt_wave_lock_help">张开手掌抬起并左右挥手 2 次以上（拜拜手势），自动锁定屏幕；需开启摄像头监测。</string>
+    <string name="attention_menu_wave_lock">挥手拜拜锁屏</string>
+    <string name="attention_opt_x_stop">X 手势全停</string>
+    <string name="attention_opt_x_stop_help">双手食指或双掌交叉比 X 保持 0.65 秒，自动关闭远程键盘映射、智能联动与专注检测。</string>
+    <string name="attention_menu_x_stop">X 手势全停</string>
+    <string name="attention_opt_v_screenshot">V 手势全屏截图</string>
+    <string name="attention_opt_v_screenshot_help">单手比 V（剪刀手）保持 0.6 秒，自动全屏截图并默认复制到剪贴板；需开启摄像头监测。</string>
+    <string name="attention_menu_v_screenshot">V 手势全屏截图</string>
 </resources>

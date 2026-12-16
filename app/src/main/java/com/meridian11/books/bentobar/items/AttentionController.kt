@@ -1,24 +1,38 @@
 package com.meridian11.books.bentobar.items
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.hardware.camera2.CameraManager
+import android.net.Uri
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Log
+import android.widget.Toast
+import com.meridian11.books.bentobar.bar.BarService
+import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Kept
+import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.util.Now
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -63,8 +77,20 @@ object AttentionController {
         }
     }
 
-    internal var cameraFactory: () -> AttentionCameraSource = { Camera2AttentionSource(Env.app) }
+    internal var cameraFactory: () -> AttentionCameraSource = {
+        Camera2AttentionSource(Env.app) {
+            if (isWaveLockEnabled() || isXStopAllEnabled() || isVScreenshotEnabled()) {
+                Camera2AttentionSource.WAVE_FRAME_INTERVAL_MS
+            } else {
+                Camera2AttentionSource.MIN_FRAME_INTERVAL_MS
+            }
+        }
+    }
     internal var analyzerFactory: () -> FaceAnalyzer = { MediaPipeFaceAnalyzer(Env.app) }
+    internal var handAnalyzerFactory: () -> HandAnalyzer = { MediaPipeHandAnalyzer(Env.app) }
+    internal var lockScreenAction: () -> Boolean = { lockDeviceNow() }
+    internal var xStopAllAction: () -> Unit = { stopAllByXGesture() }
+    internal var vScreenshotAction: () -> Unit = { takeFullscreenScreenshotToClipboard() }
     internal var fgsControl: FgsControl = AndroidFgsControl
     internal var permissionCheck: () -> Boolean = {
         Env.app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -107,6 +133,14 @@ object AttentionController {
     private var calibration = AttentionCalibration()
     private var activeCamera: AttentionCameraSource? = null
     private var activeAnalyzer: FaceAnalyzer? = null
+    private var activeHandAnalyzer: HandAnalyzer? = null
+    private var handAnalyzerFailedDetail: String? = null
+    private val waveDetector = WaveLockDetector()
+    private val xStopDetector = XStopGestureDetector()
+    private val vScreenshotDetector = VScreenshotGestureDetector()
+    private var lastFaceAnalyzeMs = 0L
+    private var lastFaceSample = FaceSample(present = false)
+    private var lastWaveSnapshot = WaveGestureSnapshot()
     private var runState = AttentionRunState.OFF
     private var fgsActive = false
     private var lastNotifText: String? = null
@@ -173,6 +207,114 @@ object AttentionController {
 
     private fun postMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
+
+    private fun attentionItemConfig(): ItemConfig? = runCatching {
+        Store.config.value.items.firstOrNull { it.type == AttentionItem.type && it.section != Section.OFF }
+            ?: Store.config.value.items.firstOrNull { it.type == AttentionItem.type }
+    }.getOrNull()
+
+    private fun isWaveLockEnabled(): Boolean =
+        attentionItemConfig()?.let(AttentionItem.waveLock::of) ?: AttentionItem.waveLock.default
+
+    private fun isXStopAllEnabled(): Boolean =
+        attentionItemConfig()?.let(AttentionItem.xStopAll::of) ?: AttentionItem.xStopAll.default
+
+    private fun isVScreenshotEnabled(): Boolean =
+        attentionItemConfig()?.let(AttentionItem.vScreenshot::of) ?: AttentionItem.vScreenshot.default
+
+    private fun takeFullscreenScreenshotToClipboard() {
+        BarService.takeFullScreenshot { bmp, _ ->
+            if (bmp == null) {
+                postMain {
+                    val ok = BarService.global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                    val msg = if (ok) "检测到 V 手势，已触发系统截图" else "V 手势截图失败，请检查无障碍服务状态"
+                    runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_SHORT).show() }
+                }
+                return@takeFullScreenshot
+            }
+            ioExecutor.execute {
+                val savedUri = try {
+                    saveBitmapToScreenshotsMediaStore(bmp)
+                } finally {
+                    runCatching { bmp.recycle() }
+                }
+                postMain {
+                    if (savedUri != null) {
+                        val copied = runCatching {
+                            val cm = Env.app.getSystemService(ClipboardManager::class.java) ?: return@runCatching false
+                            cm.setPrimaryClip(ClipData.newUri(Env.app.contentResolver, "Screenshot", savedUri))
+                            true
+                        }.getOrDefault(false)
+                        val msg = if (copied) {
+                            "检测到 V 手势，已全屏截图并复制到剪贴板"
+                        } else {
+                            "检测到 V 手势，已保存全屏截图（剪贴板写入失败）"
+                        }
+                        runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_SHORT).show() }
+                    } else {
+                        val ok = BarService.global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                        val msg = if (ok) "检测到 V 手势，已触发系统截图" else "V 手势保存截图失败"
+                        runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_SHORT).show() }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun saveBitmapToScreenshotsMediaStore(bmp: Bitmap): Uri? {
+        val resolver = Env.app.contentResolver
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Screenshot_$stamp.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Screenshots")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = runCatching {
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull() ?: return null
+        return try {
+            val wrote = resolver.openOutputStream(uri)?.use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            } ?: false
+            if (!wrote) {
+                runCatching { resolver.delete(uri, null, null) }
+                null
+            } else {
+                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+                uri
+            }
+        } catch (_: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            null
+        }
+    }
+
+    private fun stopAllByXGesture() {
+        if (RemoteKeyboardItem.isMappingActive) {
+            RemoteKeyboardItem.stopMapping(reason = "比 X 手势已关闭全部联动与识别", silent = true)
+        }
+        val rkItem = runCatching { RemoteKeyboardItem.activeConfig() }.getOrNull()
+        if (rkItem != null && runCatching { SmartKeyboardRouter.isEnabledOf(rkItem) }.getOrDefault(false)) {
+            runCatching { SmartKeyboardRouter.setEnabled(rkItem, false) }
+        }
+        setExternalDemand(false)
+        setUserEnabled(false)
+        runCatching {
+            Toast.makeText(Env.app, "检测到 X 手势，已关闭远程键盘、智能联动与专注监测", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun lockDeviceNow(): Boolean {
+        if (RemoteKeyboardItem.isMappingActive) {
+            RemoteKeyboardItem.stopMapping(reason = "挥手锁屏，已退出远程键盘映射", silent = true)
+        }
+        runCatching {
+            Toast.makeText(Env.app, "检测到挥手拜拜，正在锁屏", Toast.LENGTH_SHORT).show()
+        }
+        return BarService.global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
     }
 
     private fun currentSensitivity(): AttentionSensitivity {
@@ -242,7 +384,7 @@ object AttentionController {
             fps = smoothedFps,
             nowMs = nowMs,
             sensitivity = sens,
-        )
+        ).copy(wave = lastWaveSnapshot)
         _state.value = snap
         onSnapshotUpdated?.invoke(snap)
         updateFgsText(snap)
@@ -369,6 +511,17 @@ object AttentionController {
             smoothedFps = 0f
             lastFrameTickMs = 0L
             lastErrorDetail = null
+            handAnalyzerFailedDetail = null
+            lastFaceAnalyzeMs = 0L
+            lastFaceSample = FaceSample(present = false)
+            lastWaveSnapshot = WaveGestureSnapshot(
+                enabled = isWaveLockEnabled(),
+                xEnabled = isXStopAllEnabled(),
+                vEnabled = isVScreenshotEnabled(),
+            )
+            waveDetector.reset()
+            xStopDetector.reset()
+            vScreenshotDetector.reset()
             lastBarSummary = null
             tracker.pauseTiming()
             tracker.resetStats()
@@ -496,7 +649,41 @@ object AttentionController {
                             }
                             return@execute
                         }
-                        val sample = analyzer.analyze(bitmap, nowMs)
+                        val runFace = lastFaceAnalyzeMs == 0L || (nowMs - lastFaceAnalyzeMs) >= Camera2AttentionSource.MIN_FRAME_INTERVAL_MS - 20L
+                        val sample = if (runFace) {
+                            lastFaceAnalyzeMs = nowMs
+                            analyzer.analyze(bitmap, nowMs).also { lastFaceSample = it }
+                        } else {
+                            lastFaceSample
+                        }
+
+                        val waveEnabled = isWaveLockEnabled()
+                        val xEnabled = isXStopAllEnabled()
+                        val vEnabled = isVScreenshotEnabled()
+                        val handEnabled = waveEnabled || xEnabled || vEnabled
+                        val handFrame = if (handEnabled) {
+                            val handAnalyzer = activeHandAnalyzer ?: try {
+                                handAnalyzerFactory().also {
+                                    activeHandAnalyzer = it
+                                    handAnalyzerFailedDetail = null
+                                }
+                            } catch (t: Throwable) {
+                                Log.w(Env.TAG, "attention: hand analyzer init failed", t)
+                                val msg = (t.cause?.message ?: t.message)?.take(80).orEmpty()
+                                handAnalyzerFailedDetail = "${t.javaClass.simpleName}: $msg".trimEnd(':', ' ')
+                                null
+                            }
+                            handAnalyzer?.analyze(bitmap, nowMs) ?: HandFrameSample()
+                        } else {
+                            val staleHand = activeHandAnalyzer
+                            if (staleHand != null) {
+                                activeHandAnalyzer = null
+                                runCatching { staleHand.close() }
+                            }
+                            handAnalyzerFailedDetail = null
+                            HandFrameSample()
+                        }
+
                         if (previewUsers > 0 && gen == sessionGen.get()) {
                             _previewBitmap.value = bitmap
                         } else {
@@ -513,7 +700,43 @@ object AttentionController {
                             }
                             lastFrameTickMs = nowMs
                             val sens = currentSensitivity()
-                            val snap = tracker.step(sample, nowMs, sens, calibration, smoothedFps)
+                            val xRes = xStopDetector.step(handFrame, nowMs, xEnabled)
+                            val vInput = if (xRes.detected || xRes.triggered) HandFrameSample() else handFrame
+                            val vRes = vScreenshotDetector.step(vInput, nowMs, vEnabled)
+                            // Mutual exclusion: while forming X or V, suppress wave-bye lock so raising hands won't lock the screen.
+                            val waveInput = if (xRes.detected || xRes.triggered || vRes.detected || vRes.triggered) {
+                                HandSample(present = false)
+                            } else {
+                                WaveGestureRules.pickWaveHand(handFrame.hands)
+                            }
+                            val allLandmarks = handFrame.hands.mapNotNull { h ->
+                                h.landmarks.takeIf { it.size >= 21 }
+                            }
+                            val waveSnap = waveDetector.step(waveInput, nowMs, waveEnabled).copy(
+                                handError = handAnalyzerFailedDetail,
+                                allHandLandmarks = allLandmarks,
+                                xEnabled = xEnabled,
+                                xDetected = xRes.detected,
+                                xHoldProgress = xRes.holdProgress,
+                                xTriggered = xRes.triggered,
+                                vEnabled = vEnabled,
+                                vDetected = vRes.detected,
+                                vHoldProgress = vRes.holdProgress,
+                                vTriggered = vRes.triggered,
+                            )
+                            lastWaveSnapshot = waveSnap
+                            val snap = (if (runFace) {
+                                tracker.step(sample, nowMs, sens, calibration, smoothedFps)
+                            } else {
+                                tracker.snapshot(
+                                    runState = runState,
+                                    userEnabled = userEnabled,
+                                    cal = calibration,
+                                    fps = smoothedFps,
+                                    nowMs = nowMs,
+                                    sensitivity = sens,
+                                )
+                            }).copy(wave = waveSnap)
                             _state.value = snap
                             onSnapshotUpdated?.invoke(snap)
                             updateFgsText(snap)
@@ -521,6 +744,13 @@ object AttentionController {
                             if (summary != lastBarSummary) {
                                 lastBarSummary = summary
                                 Ticker.refresh(AttentionItem.type)
+                            }
+                            if (xRes.triggered) {
+                                xStopAllAction()
+                            } else if (vRes.triggered) {
+                                vScreenshotAction()
+                            } else if (waveSnap.triggered) {
+                                lockScreenAction()
                             }
                         }
                     } catch (t: Throwable) {
@@ -538,12 +768,28 @@ object AttentionController {
         sessionGen.incrementAndGet()
         runState = nextState
         tracker.pauseTiming()
+        waveDetector.reset()
+        xStopDetector.reset()
+        vScreenshotDetector.reset()
+        lastFaceAnalyzeMs = 0L
+        lastFaceSample = FaceSample(present = false)
+        lastWaveSnapshot = WaveGestureSnapshot(
+            enabled = isWaveLockEnabled(),
+            xEnabled = isXStopAllEnabled(),
+            vEnabled = isVScreenshotEnabled(),
+        )
+        handAnalyzerFailedDetail = null
         activeCamera?.let { runCatching { it.close() } }
         activeCamera = null
         val toClose = activeAnalyzer
         activeAnalyzer = null
-        if (toClose != null) {
-            mlExecutor.execute { runCatching { toClose.close() } }
+        val toCloseHand = activeHandAnalyzer
+        activeHandAnalyzer = null
+        if (toClose != null || toCloseHand != null) {
+            mlExecutor.execute {
+                toClose?.let { runCatching { it.close() } }
+                toCloseHand?.let { runCatching { it.close() } }
+            }
         }
         if (fgsActive) {
             fgsControl.stop()
@@ -562,7 +808,7 @@ object AttentionController {
             nowMs = Now.elapsed(),
             sensitivity = currentSensitivity(),
             errorDetail = lastErrorDetail,
-        )
+        ).copy(wave = lastWaveSnapshot)
         _state.value = snap
         onSnapshotUpdated?.invoke(snap)
         lastBarSummary = Triple(snap.runState, snap.direction, snap.alerting)

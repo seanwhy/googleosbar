@@ -14,8 +14,8 @@ android {
         applicationId = "com.meridian11.books.bentobar"
         minSdk = 34
         targetSdk = 37
-        versionCode = 42
-        versionName = "2.4.1"
+        versionCode = 47
+        versionName = "2.4.6"
     }
 
     androidResources {
@@ -163,6 +163,25 @@ val downloadFaceLandmarkerModel by tasks.registering {
         if (!modelFile.exists() || modelFile.length() < 1_000_000L) {
             modelFile.parentFile.mkdirs()
             val url = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+            val tmp = File(modelFile.parentFile, modelFile.name + ".part")
+            URI(url).toURL().openStream().use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (!tmp.renameTo(modelFile)) {
+                tmp.copyTo(modelFile, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
+}
+
+val downloadHandLandmarkerModel by tasks.registering {
+    val modelFile = layout.projectDirectory.file("src/main/assets/hand_landmarker.task").asFile
+    outputs.file(modelFile)
+    doLast {
+        if (!modelFile.exists() || modelFile.length() < 4_000_000L) {
+            modelFile.parentFile.mkdirs()
+            val url = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
             val tmp = File(modelFile.parentFile, modelFile.name + ".part")
             URI(url).toURL().openStream().use { input ->
                 tmp.outputStream().use { output -> input.copyTo(output) }

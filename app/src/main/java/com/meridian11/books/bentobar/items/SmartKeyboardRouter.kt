@@ -10,6 +10,9 @@ import com.meridian11.books.bentobar.util.Now
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -29,6 +32,7 @@ data class SmartRouterSnapshot(
     val remoteSamples: Map<String, RemoteActivitySample> = emptyMap(),
     val bridgeUsed: Boolean = false,
     val lastPollError: String? = null,
+    val recentSwitches: List<String> = emptyList(),
 )
 
 /**
@@ -38,6 +42,7 @@ object SmartKeyboardRouter {
     const val OPT_ENABLED = "smartAutoEnabled"
     const val OPT_AUTO_ATTENTION = "smartAutoAttention"
     const val OPT_SWITCH_TOAST = "smartSwitchToast"
+    const val OPT_NESTED_TRACKPAD_ONLY = "smartNestedTrackpadOnly"
     const val OPT_TOPOLOGY = "smartTopology"
 
     private const val POLL_INTERVAL_MS = 180L
@@ -73,6 +78,9 @@ object SmartKeyboardRouter {
     @Volatile private var lastKeystrokeMs = 0L
     @Volatile private var lastLocalKeystrokeMs = 0L
 
+    private val switchHistory = ArrayDeque<String>()
+    private val historyLock = Any()
+
     private var pollFuture: ScheduledFuture<*>? = null
 
     val isEnabled: Boolean
@@ -89,6 +97,9 @@ object SmartKeyboardRouter {
 
     fun switchToastOf(item: ItemConfig?): Boolean =
         item?.optBool(OPT_SWITCH_TOAST, false) ?: false
+
+    fun nestedReturnOnTrackpadOnlyOf(item: ItemConfig?): Boolean =
+        item?.optBool(OPT_NESTED_TRACKPAD_ONLY, true) ?: true
 
     fun topologyOf(item: ItemConfig?, devices: List<RemoteDeviceSummary> = emptyList()): List<SmartDeviceTopology> {
         val raw = item?.opt(OPT_TOPOLOGY, "")
@@ -217,6 +228,9 @@ object SmartKeyboardRouter {
             }
             synchronized(routerLock) {
                 arbiter.reset()
+            }
+            synchronized(historyLock) {
+                switchHistory.clear()
             }
             _snapshot.value = SmartRouterSnapshot(
                 enabled = false,
@@ -436,6 +450,7 @@ object SmartKeyboardRouter {
                     attentionDirection = att.direction,
                     local = localSnap,
                     devices = candidates,
+                    nestedReturnOnTrackpadOnly = nestedReturnOnTrackpadOnlyOf(cfg),
                 ),
             )
         }
@@ -446,6 +461,24 @@ object SmartKeyboardRouter {
             RemoteActivitySample.NO_ACTIVITY_MS
         }
         val typingActive = lastKeystrokeMs > 0L && (now - lastKeystrokeMs) < SmartKeyboardArbiter.TYPING_HOLD_MS
+
+        if (decision.shouldSwitch && decision.target != curTarget) {
+            fun labelFor(t: SmartRouteTarget): String = if (t.kind == SmartTargetKind.LOCAL) {
+                "本机"
+            } else {
+                devices.firstOrNull { it.id == t.deviceId }?.displayTitle ?: t.deviceId
+            }
+            val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+            val entry = "$stamp ${labelFor(curTarget)}→${labelFor(decision.target)} (${decision.reason.label})"
+            synchronized(historyLock) {
+                switchHistory.addFirst(entry)
+                while (switchHistory.size > 4) {
+                    switchHistory.removeLast()
+                }
+            }
+        }
+
+        val recent = synchronized(historyLock) { switchHistory.toList() }
 
         _snapshot.value = SmartRouterSnapshot(
             enabled = true,
@@ -459,6 +492,7 @@ object SmartKeyboardRouter {
             remoteSamples = remoteSamples.toMap(),
             bridgeUsed = bridgeUsed,
             lastPollError = lastPollError,
+            recentSwitches = recent,
         )
 
         if (decision.shouldSwitch && decision.target != curTarget) {

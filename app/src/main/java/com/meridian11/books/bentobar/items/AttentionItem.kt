@@ -28,6 +28,9 @@ object AttentionItem : ItemType("attention", R.string.item_attention_title, Sym.
 
     internal val sensitivity = Opt.oneOf("sensitivity", "balanced", "fast", "balanced", "relaxed")
     internal val showDuration = Opt.bool("duration", false)
+    internal val waveLock = Opt.bool("waveLock", true)
+    internal val xStopAll = Opt.bool("xStopAll", true)
+    internal val vScreenshot = Opt.bool("vScreenshot", true)
 
     internal var staged by mutableStateOf<AttentionSnapshot?>(null)
     internal var stagedNoAccess by mutableStateOf(false)
@@ -69,6 +72,21 @@ object AttentionItem : ItemType("attention", R.string.item_attention_title, Sym.
             showDuration.of(item),
             help = stringResource(R.string.attention_opt_duration_help),
         ) { set(item.with(showDuration.key, if (it) "true" else null)) }
+        SwitchRow(
+            stringResource(R.string.attention_opt_wave_lock),
+            waveLock.of(item),
+            help = stringResource(R.string.attention_opt_wave_lock_help),
+        ) { set(item.with(waveLock.key, if (it) null else "false")) }
+        SwitchRow(
+            stringResource(R.string.attention_opt_x_stop),
+            xStopAll.of(item),
+            help = stringResource(R.string.attention_opt_x_stop_help),
+        ) { set(item.with(xStopAll.key, if (it) null else "false")) }
+        SwitchRow(
+            stringResource(R.string.attention_opt_v_screenshot),
+            vScreenshot.of(item),
+            help = stringResource(R.string.attention_opt_v_screenshot_help),
+        ) { set(item.with(vScreenshot.key, if (it) null else "false")) }
     }
 
     override val stages = listOf(

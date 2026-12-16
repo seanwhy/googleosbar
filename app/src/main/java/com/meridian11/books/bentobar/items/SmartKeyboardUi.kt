@@ -233,6 +233,33 @@ internal fun SmartKeyboardMenuCard(
                 }
             }
 
+            if (smartSnap.recentSwitches.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "最近切换：${smartSnap.recentSwitches.joinToString(" · ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            val sameDirGroups = desktopDevices
+                .mapNotNull { dev -> topoById[dev.id]?.takeIf { it.enabled }?.let { dev to it } }
+                .filter { (_, t) -> t.direction != ScreenDirection.NONE && t.direction != ScreenDirection.OTHER }
+                .groupBy { (_, t) -> t.direction }
+            val missingNestedHint = sameDirGroups.values.any { list ->
+                list.size >= 2 && list.none { (_, t) -> t.sanitizedHostId.isNotEmpty() }
+            }
+            if (missingNestedHint) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "提示：同方向有多台桌面设备，若其中一台为全屏远程桌面，请在选项中设置「嵌套宿主关系」以防频繁互切",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFEF6C00),
+                )
+            }
+
             if (!smartSnap.lastPollError.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -286,6 +313,15 @@ internal fun SmartKeyboardOptionsSection(
             help = "关闭时仅在状态栏图标默默切换目标，避免频繁切换时打扰视线",
         ) { enabled ->
             updateAndSync(item.with(SmartKeyboardRouter.OPT_SWITCH_TOAST, if (enabled) "true" else null))
+        }
+
+        val nestedTrackpadOnly = SmartKeyboardRouter.nestedReturnOnTrackpadOnlyOf(item)
+        SwitchRow(
+            label = "全屏远程嵌套保活（仅宿主机触控板切回宿主机）",
+            checked = nestedTrackpadOnly,
+            help = "当前映射到嵌套远端电脑时，宿主机普通鼠标移动或停止不再切回宿主机；仅在宿主机触控板滑动/手势切换（如四指切桌面）时才切回宿主机，避免频繁抖动",
+        ) { enabled ->
+            updateAndSync(item.with(SmartKeyboardRouter.OPT_NESTED_TRACKPAD_ONLY, if (enabled) null else "false"))
         }
 
         Spacer(Modifier.height(6.dp))

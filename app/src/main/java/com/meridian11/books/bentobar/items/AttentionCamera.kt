@@ -60,7 +60,10 @@ internal interface AttentionCameraSource {
  * Camera2 YUV_420_888 capture source for on-device attention inference.
  * Produces upright, unmirrored ARGB_8888 bitmaps at ~3-4 FPS and closes every [Image] immediately.
  */
-internal class Camera2AttentionSource(private val context: Context) : AttentionCameraSource {
+internal class Camera2AttentionSource(
+    private val context: Context,
+    private val frameIntervalMs: () -> Long = { MIN_FRAME_INTERVAL_MS },
+) : AttentionCameraSource {
     private class Chosen(
         val id: String,
         val width: Int,
@@ -129,7 +132,7 @@ internal class Camera2AttentionSource(private val context: Context) : AttentionC
                 try {
                     if (closed) return@setOnImageAvailableListener
                     val now = Now.elapsed()
-                    if (now - lastFrameAt < MIN_FRAME_INTERVAL_MS) return@setOnImageAvailableListener
+                    if (now - lastFrameAt < frameIntervalMs()) return@setOnImageAvailableListener
                     lastFrameAt = now
                     val rot = uprightRotation(pick)
                     val bmp = yuvToBitmap(img, rot)
@@ -401,8 +404,9 @@ internal class Camera2AttentionSource(private val context: Context) : AttentionC
         handler = null
     }
 
-    private companion object {
+    companion object {
         const val MIN_FRAME_INTERVAL_MS = 280L
+        const val WAVE_FRAME_INTERVAL_MS = 140L
         const val FREE_AGAIN_MS = 1_000L
     }
 }

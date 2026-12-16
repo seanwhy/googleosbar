@@ -175,7 +175,8 @@ data class RemoteActivitySample(
 
     fun trackpadEffectiveAgeMs(nowMs: Long): Long {
         val tp = effectiveAgeMs(trackpadAgeMs, nowMs)
-        return if (trackpadGesture) min(tp, 120L + max(0L, nowMs - sampledAtMs)) else tp
+        if (tp < NO_ACTIVITY_MS) return tp
+        return if (trackpadGesture && reachable) 120L + max(0L, nowMs - sampledAtMs) else NO_ACTIVITY_MS
     }
 
     fun bestPointerAgeMs(nowMs: Long): Long = min(
@@ -231,6 +232,7 @@ data class SmartRoutingInput(
     val attentionDirection: AttentionDirection,
     val local: LocalActivitySnapshot,
     val devices: List<SmartCandidateDevice>,
+    val nestedReturnOnTrackpadOnly: Boolean = true,
 )
 
 data class SmartRoutingDecision(
@@ -306,6 +308,23 @@ class SmartKeyboardArbiter {
         val detail: String,
     )
 
+    private fun rememberDirectionFor(
+        dev: SmartCandidateDevice,
+        byId: Map<String, SmartCandidateDevice>,
+        topoById: Map<String, SmartDeviceTopology>,
+    ) {
+        val dir = dev.topology.direction
+        if (dir != ScreenDirection.NONE && dir != ScreenDirection.OTHER) {
+            lastRemoteByDirection[dir] = dev.deviceId
+        }
+        for (hostId in SmartTopologyCodec.resolveHostChain(dev.deviceId, topoById)) {
+            val hostDir = byId[hostId]?.topology?.direction ?: continue
+            if (hostDir != ScreenDirection.NONE && hostDir != ScreenDirection.OTHER) {
+                lastRemoteByDirection[hostDir] = dev.deviceId
+            }
+        }
+    }
+
     fun evaluate(input: SmartRoutingInput): SmartRoutingDecision {
         val now = input.nowMs
         if (!input.enabled) {
@@ -316,23 +335,26 @@ class SmartKeyboardArbiter {
                 shouldSwitch = false,
             )
         }
-
         val activeRemotes = input.devices.filter { it.online && it.topology.enabled }
         val byId = activeRemotes.associateBy { it.deviceId }
         val topoById = activeRemotes.associate { it.deviceId to it.topology }
 
-        // Remember the most recent active target for each screen direction
+        // Remember the most recent active target for each screen direction (including its host chain)
         if (input.currentTarget.kind == SmartTargetKind.REMOTE) {
             byId[input.currentTarget.deviceId]?.let { curDev ->
-                val dir = curDev.topology.direction
-                if (dir != ScreenDirection.NONE && dir != ScreenDirection.OTHER) {
-                    lastRemoteByDirection[dir] = curDev.deviceId
-                }
+                rememberDirectionFor(curDev, byId, topoById)
             }
         }
 
         // Compute best remote pointer candidate + host/child nested resolution
-        val remoteBid = selectRemoteBid(now, input.currentTarget, activeRemotes, byId, topoById)
+        val remoteBid = selectRemoteBid(
+            now = now,
+            currentTarget = input.currentTarget,
+            activeRemotes = activeRemotes,
+            byId = byId,
+            topoById = topoById,
+            nestedReturnOnTrackpadOnly = input.nestedReturnOnTrackpadOnly,
+        )
 
         // Determine if local typing guard is active (blocks accidental trackpad hover/gaze jitter)
         val typingAge = if (input.local.lastKeystrokeMs > 0L) max(0L, now - input.local.lastKeystrokeMs) else Long.MAX_VALUE
@@ -412,10 +434,7 @@ class SmartKeyboardArbiter {
                 lastPointerWinAtMs = now
                 pendingGazeTarget = null
                 awaySinceMs = 0L
-                val dir = remoteBid.device.topology.direction
-                if (dir != ScreenDirection.NONE && dir != ScreenDirection.OTHER) {
-                    lastRemoteByDirection[dir] = remoteBid.device.deviceId
-                }
+                rememberDirectionFor(remoteBid.device, byId, topoById)
                 return SmartRoutingDecision(
                     target = target,
                     reason = remoteBid.reason,
@@ -510,7 +529,7 @@ class SmartKeyboardArbiter {
                 AttentionDirection.UP, AttentionDirection.LEFT, AttentionDirection.RIGHT -> {
                     awaySinceMs = 0L
                     val screenDir = ScreenDirection.fromAttention(input.attentionDirection)!!
-                    val chosenRemote = pickGazeRemote(screenDir, input.currentTarget, activeRemotes, byId)
+                    val chosenRemote = pickGazeRemote(screenDir, input.currentTarget, activeRemotes, byId, topoById)
                     if (chosenRemote == null) {
                         pendingGazeTarget = null
                         return SmartRoutingDecision(
@@ -536,6 +555,7 @@ class SmartKeyboardArbiter {
                         current = input.currentTarget,
                         reason = DecisionReason.GAZE_REMOTE,
                         detail = "${screenDir.label}注视 → ${chosenRemote.displayTitle}",
+                        dwellMs = GAZE_SWITCH_DWELL_MS,
                     )
                 }
             }
@@ -555,6 +575,7 @@ class SmartKeyboardArbiter {
         current: SmartRouteTarget,
         reason: DecisionReason,
         detail: String,
+        dwellMs: Long = GAZE_SWITCH_DWELL_MS,
     ): SmartRoutingDecision {
         if (pendingGazeTarget != desired) {
             pendingGazeTarget = desired
@@ -567,7 +588,7 @@ class SmartKeyboardArbiter {
             )
         }
         val elapsed = now - pendingGazeSinceMs
-        if (elapsed < GAZE_SWITCH_DWELL_MS) {
+        if (elapsed < dwellMs) {
             return SmartRoutingDecision(
                 target = current,
                 reason = DecisionReason.HOLD_CURRENT,
@@ -589,6 +610,7 @@ class SmartKeyboardArbiter {
         currentTarget: SmartRouteTarget,
         activeRemotes: List<SmartCandidateDevice>,
         byId: Map<String, SmartCandidateDevice>,
+        topoById: Map<String, SmartDeviceTopology>,
     ): SmartCandidateDevice? {
         val exactGroup = activeRemotes.filter { it.topology.direction == dir }
         val group = if (exactGroup.isNotEmpty()) {
@@ -599,10 +621,18 @@ class SmartKeyboardArbiter {
         if (group.isEmpty()) return null
         if (currentTarget.kind == SmartTargetKind.REMOTE) {
             group.firstOrNull { it.deviceId == currentTarget.deviceId }?.let { return it }
+            val hostIds = SmartTopologyCodec.resolveHostChain(currentTarget.deviceId, topoById)
+            if (hostIds.any { hid -> group.any { it.deviceId == hid } }) {
+                byId[currentTarget.deviceId]?.let { return it }
+            }
         }
         val rememberedId = lastRemoteByDirection[dir]
         if (rememberedId != null) {
             group.firstOrNull { it.deviceId == rememberedId }?.let { return it }
+            val rememberedHosts = SmartTopologyCodec.resolveHostChain(rememberedId, topoById)
+            if (rememberedHosts.any { hid -> group.any { it.deviceId == hid } }) {
+                byId[rememberedId]?.let { return it }
+            }
         }
         return group.firstOrNull { it.topology.sanitizedHostId.isEmpty() } ?: group.first()
     }
@@ -613,6 +643,7 @@ class SmartKeyboardArbiter {
         activeRemotes: List<SmartCandidateDevice>,
         byId: Map<String, SmartCandidateDevice>,
         topoById: Map<String, SmartDeviceTopology>,
+        nestedReturnOnTrackpadOnly: Boolean,
     ): RemoteBid? {
         val suppressedParents = HashMap<String, SmartCandidateDevice>()
         val parentTrackpadOverrides = HashSet<String>()
@@ -631,11 +662,13 @@ class SmartKeyboardArbiter {
             val parentAnyAge = min(parentCursorAge, min(parentTrackpadAge, parentScrollAge))
 
             if (childAge <= CO_MOVE_WINDOW_MS && parentAnyAge <= CO_MOVE_WINDOW_MS) {
-                // Strong trackpad exception: if child stopped moving earlier (>250ms before parent trackpad)
-                // and parent trackpad just activated (<=350ms), prefer parent trackpad!
-                val strongTrackpadTakeover = parentTrackpadAge <= 350L &&
+                val gestureTakeover = parent.activity.trackpadGesture &&
+                    parentTrackpadAge <= 600L &&
+                    parentTrackpadAge <= childAge + 50L
+                val scrollTakeover = !nestedReturnOnTrackpadOnly &&
+                    parentTrackpadAge <= 350L &&
                     parentTrackpadAge + TRACKPAD_OVERRIDE_LEAD_MS < childAge
-                if (strongTrackpadTakeover) {
+                if (gestureTakeover || scrollTakeover) {
                     parentTrackpadOverrides.add(parent.deviceId)
                 } else {
                     suppressedParents[parent.deviceId] = child
@@ -660,16 +693,45 @@ class SmartKeyboardArbiter {
             }
             val currentIsNestedChild = currentTarget.kind == SmartTargetKind.REMOTE &&
                 childrenOfThis.any { it.deviceId == currentTarget.deviceId }
+            val minChildAge = if (childrenOfThis.isNotEmpty()) {
+                childrenOfThis.minOf { it.activity.cursorOrClickAgeMs(now) }
+            } else {
+                RemoteActivitySample.NO_ACTIVITY_MS
+            }
+            val freshGesture = act.trackpadGesture &&
+                trackpadAge <= 600L &&
+                trackpadAge <= minChildAge + 50L
+            val hasFreshTrackpad = if (nestedReturnOnTrackpadOnly && currentIsNestedChild) {
+                freshGesture
+            } else {
+                trackpadAge <= CO_MOVE_WINDOW_MS && (
+                    dev.deviceId in parentTrackpadOverrides ||
+                        freshGesture ||
+                        (trackpadAge + TRACKPAD_OVERRIDE_LEAD_MS < minChildAge)
+                    )
+            }
 
-            val isTrackpad = trackpadAge <= CO_MOVE_WINDOW_MS && (dev.deviceId in parentTrackpadOverrides || trackpadAge <= cursorClickAge + 100L)
-            if (currentIsNestedChild && !isTrackpad) {
-                // Brief anti-flicker grace before flipping from nested child back to parent on plain cursor move
-                val since = parentOnlySinceMs.getOrPut(dev.deviceId) { now }
-                activeParentOnlyKeys.add(dev.deviceId)
-                if (now - since < PARENT_ONLY_GRACE_MS) {
-                    continue
+            if (currentIsNestedChild) {
+                if (nestedReturnOnTrackpadOnly) {
+                    if (!freshGesture) {
+                        continue
+                    }
+                } else if (!hasFreshTrackpad) {
+                    val genuineHostCursorOnly = cursorClickAge <= 500L && cursorClickAge + 450L < minChildAge
+                    if (!genuineHostCursorOnly) {
+                        continue
+                    }
+                    // Brief anti-flicker grace before flipping from nested child back to parent on plain cursor move
+                    val since = parentOnlySinceMs.getOrPut(dev.deviceId) { now }
+                    activeParentOnlyKeys.add(dev.deviceId)
+                    if (now - since < PARENT_ONLY_GRACE_MS) {
+                        continue
+                    }
                 }
             }
+
+            val isTrackpad = hasFreshTrackpad ||
+                (trackpadAge <= CO_MOVE_WINDOW_MS && !currentIsNestedChild && trackpadAge <= cursorClickAge + 100L)
 
             // Did this device supersede a nested parent?
             val isChildWithActiveParent = suppressedParents.values.any { it.deviceId == dev.deviceId }

@@ -41,7 +41,7 @@ class WindowReadingTest {
         assertTrue("check hands the scan the status bar's own window",
             "StatusBarScan.scan(windows[listed.indexOf(barFact)])" in code(File("src/main/java/com/meridian11/books/bentobar/bar/BarService.kt")))
         assertEquals("the one picture is of one window, by its id", listOf("bar/StatusBarScan.kt"), where("takeScreenshotOfWindow(s.windowId"))
-        assertEquals("no picture of the whole screen", emptyList<String>(), where("takeScreenshot("))
+        assertEquals("the whole-screen picture for explicit user V-gesture screenshots stays in StatusBarScan", listOf("bar/StatusBarScan.kt"), where("takeScreenshot("))
     }
 
     @Test fun theGlobalActionsAreOneCallInBarService() {

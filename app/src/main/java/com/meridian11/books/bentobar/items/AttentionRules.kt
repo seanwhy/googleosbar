@@ -139,6 +139,7 @@ data class AttentionSnapshot(
     val rightIris: Pair<Float, Float>? = null,
     val sensitivity: AttentionSensitivity = AttentionSensitivity.BALANCED,
     val errorDetail: String? = null,
+    val wave: WaveGestureSnapshot = WaveGestureSnapshot(),
 )
 
 /** Pure rules for pose extraction, gaze classification, temporal debouncing, and bar presentation. */

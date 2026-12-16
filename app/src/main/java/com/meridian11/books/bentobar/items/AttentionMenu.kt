@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
+import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
@@ -220,6 +222,83 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
 
         MenuDivider()
 
+        // Wave-bye gesture lock quick toggle & status
+        val waveChecked = AttentionItem.waveLock.of(item)
+        val waveState = snap.wave
+        val waveStatusText = when {
+            !waveChecked -> "已关闭"
+            snap.runState != AttentionRunState.RUNNING -> "启动监测后自动识别"
+            waveState.handError != null -> "模型异常：${waveState.handError}"
+            waveState.cooldownRemainingMs > 0L && !waveState.xTriggered ->
+                "冷却中 ${((waveState.cooldownRemainingMs + 999L) / 1000L)}s"
+            waveState.xDetected -> "识别为 X 手势，已暂停挥手锁屏"
+            waveState.openHand -> "检测到手掌 · 挥动 ${waveState.reversals}/${waveState.requiredReversals}"
+            waveState.handVisible -> "请张开手掌抬起左右挥手"
+            else -> "等待挥手（张开五指左右挥动）"
+        }
+        GestureToggleRow(
+            title = stringResource(R.string.attention_menu_wave_lock),
+            statusText = waveStatusText,
+            isError = waveState.handError != null,
+            isHighlighted = waveChecked && waveState.openHand && !waveState.xDetected,
+            checked = waveChecked,
+            onCheckedChange = { next ->
+                if (staged == null) {
+                    Store.updateItem(item.id) {
+                        it.with(AttentionItem.waveLock.key, if (next) null else "false")
+                    }
+                }
+            },
+        )
+
+        // X-gesture emergency stop quick toggle & status
+        val xChecked = AttentionItem.xStopAll.of(item)
+        val xStatusText = when {
+            !xChecked -> "已关闭"
+            snap.runState != AttentionRunState.RUNNING -> "启动监测后自动识别"
+            waveState.handError != null -> "模型异常：${waveState.handError}"
+            waveState.xDetected -> "检测到 X 手势 ${(waveState.xHoldProgress * 100f).toInt()}%（保持停用全部）"
+            else -> "双手食指或双掌比 X 保持 0.65s 全停"
+        }
+        GestureToggleRow(
+            title = stringResource(R.string.attention_menu_x_stop),
+            statusText = xStatusText,
+            isError = waveState.handError != null,
+            isHighlighted = xChecked && waveState.xDetected,
+            checked = xChecked,
+            onCheckedChange = { next ->
+                if (staged == null) {
+                    Store.updateItem(item.id) {
+                        it.with(AttentionItem.xStopAll.key, if (next) null else "false")
+                    }
+                }
+            },
+        )
+
+        // V-gesture fullscreen screenshot quick toggle & status
+        val vChecked = AttentionItem.vScreenshot.of(item)
+        val vStatusText = when {
+            !vChecked -> "已关闭"
+            snap.runState != AttentionRunState.RUNNING -> "启动监测后自动识别"
+            waveState.handError != null -> "模型异常：${waveState.handError}"
+            waveState.vDetected -> "检测到 V 手势 ${(waveState.vHoldProgress * 100f).toInt()}%（保持全屏截图）"
+            else -> "单手比 V 保持 0.6s 全屏截图并复制"
+        }
+        GestureToggleRow(
+            title = stringResource(R.string.attention_menu_v_screenshot),
+            statusText = vStatusText,
+            isError = waveState.handError != null,
+            isHighlighted = vChecked && waveState.vDetected,
+            checked = vChecked,
+            onCheckedChange = { next ->
+                if (staged == null) {
+                    Store.updateItem(item.id) {
+                        it.with(AttentionItem.vScreenshot.key, if (next) null else "false")
+                    }
+                }
+            },
+        )
+
         // Collapsible debug camera preview (collapsed by default)
         MenuEntry(
             icon = if (previewOpen) Sym.EXPAND_LESS else Sym.EXPAND_MORE,
@@ -233,7 +312,7 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
                 snap = snap,
             )
             Text(
-                text = "黄线：视线主判定  青线：头部辅助  白圈：专注边界(100%)",
+                text = "黄线：视线  青线：头部  白圈：专注域  红/青/绿骨架：X/V/挥手",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -326,8 +405,46 @@ private fun DebugPreviewBox(bitmap: Bitmap?, snap: AttentionSnapshot) {
 }
 
 @Composable
+private fun GestureToggleRow(
+    title: String,
+    statusText: String,
+    isError: Boolean,
+    isHighlighted: Boolean,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
+                    isError -> MaterialTheme.colorScheme.error
+                    isHighlighted -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
 private fun PreviewOverlay(snap: AttentionSnapshot) {
-    val box = snap.faceBox ?: return
+    val box = snap.faceBox
+    val allHands = snap.wave.allHandLandmarks.ifEmpty {
+        listOf(snap.wave.landmarks).filter { it.size >= 21 }
+    }
+    if (box == null && allHands.isEmpty()) return
     val color = when {
         snap.direction == AttentionDirection.FOCUSED -> Color(0xFF4ADE80)
         snap.alerting -> Color(0xFFF87171)
@@ -335,6 +452,12 @@ private fun PreviewOverlay(snap: AttentionSnapshot) {
     }
     val headColor = Color(0xFF38BDF8)
     val eyeColor = Color(0xFFFACC15)
+    val handColor = when {
+        snap.wave.xDetected -> Color(0xFFF87171)
+        snap.wave.vDetected -> Color(0xFF38BDF8)
+        snap.wave.openHand -> Color(0xFF34D399)
+        else -> Color(0xFFFBBF24)
+    }
 
     Canvas(Modifier.fillMaxSize()) {
         // Preview image is horizontally mirrored (scaleX = -1), so mirror normalized X bounds to match.
@@ -342,6 +465,29 @@ private fun PreviewOverlay(snap: AttentionSnapshot) {
             (1f - pt.first).coerceIn(0f, 1f) * size.width,
             pt.second.coerceIn(0f, 1f) * size.height,
         )
+
+        for (handPts in allHands) {
+            if (handPts.size < 21) continue
+            for ((a, b) in WaveGestureRules.HAND_CONNECTIONS) {
+                drawLine(
+                    color = handColor.copy(alpha = 0.85f),
+                    start = mapPt(handPts[a]),
+                    end = mapPt(handPts[b]),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            for (i in 0 until 21) {
+                val radiusDp = if (i in WaveGestureRules.FINGERTIP_INDICES || i == 0) 3.4f else 2.2f
+                drawCircle(
+                    color = handColor,
+                    radius = radiusDp.dp.toPx(),
+                    center = mapPt(handPts[i]),
+                )
+            }
+        }
+
+        if (box == null) return@Canvas
 
         val left = (1f - box.right).coerceIn(0f, 1f) * size.width
         val right = (1f - box.left).coerceIn(0f, 1f) * size.width

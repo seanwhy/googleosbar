@@ -3,6 +3,7 @@ package com.meridian11.books.bentobar.bar
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import java.util.concurrent.Executors
@@ -83,13 +84,30 @@ object StatusBarScan {
         })
     }
 
+    /** Captures a full-screen ARGB_8888 bitmap of the default display for an explicit user gesture. */
+    fun shootFullScreen(service: AccessibilityService, done: (Bitmap?, Int?) -> Unit) {
+        service.takeScreenshot(Display.DEFAULT_DISPLAY, answers, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(r: AccessibilityService.ScreenshotResult) {
+                done(runCatching { unwrapSoftwareBitmap(r) }.getOrNull(), null)
+            }
+            override fun onFailure(code: Int) { done(null, code) }
+        })
+    }
+
+    private fun unwrapSoftwareBitmap(r: AccessibilityService.ScreenshotResult): Bitmap? {
+        val hb = r.hardwareBuffer
+        return try {
+            Bitmap.wrapHardwareBuffer(hb, r.colorSpace)?.let { wrapped ->
+                wrapped.copy(Bitmap.Config.ARGB_8888, false).also { wrapped.recycle() }
+            }
+        } finally {
+            hb.close()
+        }
+    }
+
     /** The pixels around the clock (the whole bar when no clock was found), as [BarPixels] reads them. */
     private fun barColors(r: AccessibilityService.ScreenshotResult, s: BarSnapshot): BarColors? {
-        val hb = r.hardwareBuffer
-        val bmp = try {
-            Bitmap.wrapHardwareBuffer(hb, r.colorSpace)?.let { wrapped -> wrapped.copy(Bitmap.Config.ARGB_8888, false).also { wrapped.recycle() } }
-        } finally { hb.close() }
-        bmp ?: return null
+        val bmp = unwrapSoftwareBitmap(r) ?: return null
         try {
             val area = (s.clock ?: s.bar).rect().apply { offset(-s.bar.left, -s.bar.top) }
             // A clock box outside the picture (the bar changed size since the scan): read all of it.

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Handler
@@ -94,6 +95,11 @@ class BarService : AccessibilityService() {
 
         fun refreshSmartOutsideWatch() {
             current?.controller()?.refreshOutsideWatch()
+        }
+
+        fun takeFullScreenshot(done: (Bitmap?, Int?) -> Unit) {
+            val svc = current ?: run { done(null, null); return }
+            StatusBarScan.shootFullScreen(svc, done)
         }
 
         fun launchActivity(intent: Intent): Boolean {
