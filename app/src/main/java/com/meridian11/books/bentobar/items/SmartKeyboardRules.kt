@@ -613,10 +613,20 @@ class SmartKeyboardArbiter {
         topoById: Map<String, SmartDeviceTopology>,
     ): SmartCandidateDevice? {
         val exactGroup = activeRemotes.filter { it.topology.direction == dir }
-        val group = if (exactGroup.isNotEmpty()) {
-            exactGroup
-        } else {
-            activeRemotes.filter { it.topology.direction == ScreenDirection.OTHER }
+        var effectiveDir = dir
+        val group = when {
+            exactGroup.isNotEmpty() -> exactGroup
+            else -> {
+                val otherGroup = activeRemotes.filter { it.topology.direction == ScreenDirection.OTHER }
+                if (otherGroup.isNotEmpty()) {
+                    otherGroup
+                } else if (dir == ScreenDirection.LEFT || dir == ScreenDirection.RIGHT) {
+                    effectiveDir = ScreenDirection.UP
+                    activeRemotes.filter { it.topology.direction == ScreenDirection.UP }
+                } else {
+                    emptyList()
+                }
+            }
         }
         if (group.isEmpty()) return null
         if (currentTarget.kind == SmartTargetKind.REMOTE) {
@@ -626,7 +636,7 @@ class SmartKeyboardArbiter {
                 byId[currentTarget.deviceId]?.let { return it }
             }
         }
-        val rememberedId = lastRemoteByDirection[dir]
+        val rememberedId = lastRemoteByDirection[effectiveDir] ?: lastRemoteByDirection[dir]
         if (rememberedId != null) {
             group.firstOrNull { it.deviceId == rememberedId }?.let { return it }
             val rememberedHosts = SmartTopologyCodec.resolveHostChain(rememberedId, topoById)

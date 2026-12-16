@@ -209,7 +209,12 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
                     )
                     val deadZoneTag = if (
                         AttentionRules.isInVerticalDeadZone(snap.gazeScoreY, snap.calibration) &&
-                        (snap.direction == AttentionDirection.FOCUSED || snap.direction == AttentionDirection.UP)
+                        snap.direction in setOf(
+                            AttentionDirection.FOCUSED,
+                            AttentionDirection.UP,
+                            AttentionDirection.LEFT,
+                            AttentionDirection.RIGHT,
+                        )
                     ) {
                         " · 平视缓冲"
                     } else ""

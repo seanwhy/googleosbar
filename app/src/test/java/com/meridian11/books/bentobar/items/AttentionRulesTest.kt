@@ -89,11 +89,16 @@ class AttentionRulesTest {
         // Slight head upward tilt (+16°) onto external monitor triggers UP.
         assertEquals(AttentionDirection.UP, AttentionRules.classifyRaw(sample(pitch = 16f), cal, AttentionDirection.FOCUSED))
 
-        // Eye-primary: pure eye gaze without head turn triggers LEFT, RIGHT, UP, DOWN independently.
+        // Vertical stays eye-primary (UP/DOWN); horizontal keeps normal eye-scan FOCUSED until a
+        // clear head turn, head + eye trend, or pronounced extreme eye deflection occurs.
         assertEquals(AttentionDirection.UP, AttentionRules.classifyRaw(sample(eyePitch = 0.26f), cal, AttentionDirection.FOCUSED))
         assertEquals(AttentionDirection.DOWN, AttentionRules.classifyRaw(sample(eyePitch = -0.38f), cal, AttentionDirection.FOCUSED))
-        assertEquals(AttentionDirection.LEFT, AttentionRules.classifyRaw(sample(eyeYaw = -0.32f), cal, AttentionDirection.FOCUSED))
-        assertEquals(AttentionDirection.RIGHT, AttentionRules.classifyRaw(sample(eyeYaw = 0.32f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(eyeYaw = -0.40f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(eyeYaw = 0.40f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.FOCUSED, AttentionRules.classifyRaw(sample(yaw = -5f, eyeYaw = -0.35f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.LEFT, AttentionRules.classifyRaw(sample(yaw = -15f, eyeYaw = -0.30f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.LEFT, AttentionRules.classifyRaw(sample(eyeYaw = -0.76f), cal, AttentionDirection.FOCUSED))
+        assertEquals(AttentionDirection.RIGHT, AttentionRules.classifyRaw(sample(eyeYaw = 0.76f), cal, AttentionDirection.FOCUSED))
 
         // Combined: slight head tilt (+10°) + upward eye gaze (+0.12) triggers UP;
         // whereas head tilted (+8°) while eyes look down (-0.20) at the laptop screen stays FOCUSED.
@@ -355,5 +360,23 @@ class AttentionRulesTest {
         tracker.step(laptopScreenGaze, 8_200L, sens, defaultCal)
         val backFocused = tracker.step(laptopScreenGaze, 8_800L, sens, defaultCal)
         assertEquals(AttentionDirection.FOCUSED, backFocused.direction)
+
+        // 4. LEFT/RIGHT behind-screen dead-zone: level gaze holds LEFT/RIGHT instead of dropping to FOCUSED
+        assertEquals(
+            AttentionDirection.LEFT,
+            AttentionRules.classifyRaw(levelGaze, defaultCal, AttentionDirection.LEFT, AttentionDirection.LEFT),
+        )
+        assertEquals(
+            AttentionDirection.RIGHT,
+            AttentionRules.classifyRaw(levelGaze, defaultCal, AttentionDirection.RIGHT, AttentionDirection.RIGHT),
+        )
+        assertEquals(
+            AttentionDirection.FOCUSED,
+            AttentionRules.classifyRaw(laptopScreenGaze, defaultCal, AttentionDirection.LEFT, AttentionDirection.LEFT),
+        )
+        assertEquals(
+            AttentionDirection.FOCUSED,
+            AttentionRules.classifyRaw(laptopScreenGaze, defaultCal, AttentionDirection.RIGHT, AttentionDirection.RIGHT),
+        )
     }
 }

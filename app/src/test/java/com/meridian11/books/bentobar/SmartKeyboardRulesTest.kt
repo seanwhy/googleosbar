@@ -697,4 +697,99 @@ class SmartKeyboardRulesTest {
         assertEquals(SmartRouteTarget.remote(nestedId), r2.target)
         assertFalse(r2.shouldSwitch)
     }
+
+    @Test fun gazeLeftAndRightFallbackToBehindUpDisplayWhenNoSideMonitorConfigured() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 120_000L
+
+        // Remember nestedId under UP direction
+        val enterNested = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(t, cursorMoveAgeMs = 40L),
+                    nestedCandidate(t, cursorMoveAgeMs = 80L),
+                ),
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), enterNested.target)
+
+        // Move back to LOCAL, wait past sticky window, then look LEFT/RIGHT (wide behind-screen monitor):
+        // without any LEFT/RIGHT/OTHER devices configured, falls back to remembered UP nested target!
+        val tLeft = t + 4_000L
+        val leftStart = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tLeft,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.LEFT,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tLeft), nestedCandidate(tLeft)),
+            ),
+        )
+        assertFalse(leftStart.shouldSwitch)
+
+        val leftDone = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tLeft + 600L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.LEFT,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tLeft + 600L), nestedCandidate(tLeft + 600L)),
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), leftDone.target)
+        assertEquals(DecisionReason.GAZE_REMOTE, leftDone.reason)
+        assertTrue(leftDone.shouldSwitch)
+
+        // While already on nestedId, looking RIGHT stays on nestedId (neither drops to LOCAL nor flips to hostId)
+        val rightHold = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tLeft + 1_200L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.RIGHT,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tLeft + 1_200L), nestedCandidate(tLeft + 1_200L)),
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), rightHold.target)
+        assertFalse(rightHold.shouldSwitch)
+
+        // When a dedicated LEFT monitor IS configured, looking LEFT prefers that dedicated device
+        val sideDwellStart = tLeft + 2_000L
+        arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = sideDwellStart,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.LEFT,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(sideDwellStart), nestedCandidate(sideDwellStart), sideCandidate(sideDwellStart)),
+            ),
+        )
+        val sideDwellDone = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = sideDwellStart + 600L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.LEFT,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(sideDwellStart + 600L), nestedCandidate(sideDwellStart + 600L), sideCandidate(sideDwellStart + 600L)),
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(sideId), sideDwellDone.target)
+        assertTrue(sideDwellDone.shouldSwitch)
+    }
 }

@@ -144,7 +144,7 @@ data class AttentionSnapshot(
 
 /** Pure rules for pose extraction, gaze classification, temporal debouncing, and bar presentation. */
 object AttentionRules {
-    internal const val EYE_YAW_UNIT = 0.28f
+    internal const val EYE_YAW_UNIT = 0.72f
     internal const val HEAD_YAW_UNIT = 22f
     internal const val EYE_UP_UNIT = 0.22f
     internal const val HEAD_UP_UNIT = 16f
@@ -254,9 +254,11 @@ object AttentionRules {
     }
 
     /**
-     * Eye-gaze-primary + head-pose-auxiliary normalized scores (`|score| >= 1.0` triggers off-screen):
-     * - `scoreX < 0` LEFT, `> 0` RIGHT
-     * - `scoreY > 0` UP (e.g. slight head pitch +16° or upward gaze onto an external display), `< 0` DOWN
+     * Normalized off-screen scores (`|score| >= 1.0` triggers off-screen):
+     * - `scoreX < 0` LEFT, `> 0` RIGHT: head-turn-primary (`HEAD_YAW_UNIT = 22°`) with high
+     *   tolerance for normal horizontal eye reading (`EYE_YAW_UNIT = 0.72`), triggering only on a
+     *   clear head turn, combined head + eye trend, or pronounced eye deflection.
+     * - `scoreY > 0` UP (eye-gaze-primary + head-pose-auxiliary), `< 0` DOWN.
      */
     fun compositeScores(pose: AttentionPose, cal: AttentionCalibration): Pair<Float, Float> {
         val dHeadYaw = pose.headYawDeg - cal.headYawDeg
@@ -310,8 +312,11 @@ object AttentionRules {
                 else -> AttentionDirection.UP
             }
         }
-        return if (confirmedDirection == AttentionDirection.UP && scoreY > upExitThreshold(cal)) {
-            AttentionDirection.UP
+        val offBehindScreen = confirmedDirection == AttentionDirection.UP ||
+            confirmedDirection == AttentionDirection.LEFT ||
+            confirmedDirection == AttentionDirection.RIGHT
+        return if (offBehindScreen && scoreY > upExitThreshold(cal)) {
+            confirmedDirection
         } else {
             AttentionDirection.FOCUSED
         }
