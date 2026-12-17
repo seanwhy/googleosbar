@@ -792,4 +792,162 @@ class SmartKeyboardRulesTest {
         assertEquals(SmartRouteTarget.remote(sideId), sideDwellDone.target)
         assertTrue(sideDwellDone.shouldSwitch)
     }
+
+    @Test fun cursorOnlyModeIgnoresCameraGazeAndAwayAndFollowsPointerActivity() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 150_000L
+
+        // 1. Even with RUNNING + UP gaze past dwell window, useCamera=false must NOT switch by gaze
+        arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(t), nestedCandidate(t)),
+                useCamera = false,
+            ),
+        )
+        val gazePastDwell = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 700L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(t + 700L), nestedCandidate(t + 700L)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.LOCAL, gazePastDwell.target)
+        assertFalse(gazePastDwell.shouldSwitch)
+
+        // 2. Host cursor moves -> immediately switches LOCAL -> hostId
+        val tHost = t + 1_000L
+        val toHost = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tHost,
+                enabled = true,
+                currentTarget = SmartRouteTarget.LOCAL,
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tHost, cursorMoveAgeMs = 40L), nestedCandidate(tHost)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(hostId), toHost.target)
+        assertTrue(toHost.shouldSwitch)
+
+        // 3. Host + Nested co-move -> switches hostId -> nestedId
+        val tNested = tHost + 300L
+        val toNested = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tNested,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(tNested, cursorMoveAgeMs = 30L),
+                    nestedCandidate(tNested, cursorMoveAgeMs = 50L),
+                ),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), toNested.target)
+        assertEquals(DecisionReason.REMOTE_NESTED_CO_MOVE, toNested.reason)
+        assertTrue(toNested.shouldSwitch)
+
+        // 4. FOCUSED gaze past sticky window AND AWAY past 5s must NOT pull nestedId back to LOCAL
+        val tFocused = tNested + 3_000L
+        val holdOnFocused = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tFocused,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tFocused), nestedCandidate(tFocused)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), holdOnFocused.target)
+        assertFalse(holdOnFocused.shouldSwitch)
+
+        arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tFocused + 500L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.AWAY,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tFocused + 500L), nestedCandidate(tFocused + 500L)),
+                useCamera = false,
+            ),
+        )
+        val holdOnAway = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tFocused + 6_200L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.AWAY,
+                local = LocalActivitySnapshot(),
+                devices = listOf(hostCandidate(tFocused + 6_200L), nestedCandidate(tFocused + 6_200L)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), holdOnAway.target)
+        assertFalse(holdOnAway.shouldSwitch)
+
+        // 5. Host trackpad gesture switches nestedId -> hostId, and local click switches hostId -> LOCAL
+        val tSwipe = tFocused + 6_500L
+        val backHost = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tSwipe,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.OFF,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(),
+                devices = listOf(
+                    hostCandidate(tSwipe, cursorMoveAgeMs = 80L, trackpadAgeMs = 30L, trackpadGesture = true),
+                    nestedCandidate(tSwipe, cursorMoveAgeMs = 200L),
+                ),
+                nestedReturnOnTrackpadOnly = true,
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(hostId), backHost.target)
+        assertTrue(backHost.shouldSwitch)
+
+        val tLocal = tSwipe + 300L
+        val backLocal = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = tLocal,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.OFF,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = tLocal - 40L,
+                    lastStrongPointerMs = tLocal - 40L,
+                    lastClickOrScrollMs = tLocal - 40L,
+                    lastKind = LocalPointerKind.CLICK,
+                ),
+                devices = listOf(hostCandidate(tLocal), nestedCandidate(tLocal)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.LOCAL, backLocal.target)
+        assertEquals(DecisionReason.LOCAL_POINTER, backLocal.reason)
+        assertTrue(backLocal.shouldSwitch)
+    }
 }

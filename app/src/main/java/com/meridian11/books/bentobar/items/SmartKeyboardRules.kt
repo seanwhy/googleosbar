@@ -233,6 +233,7 @@ data class SmartRoutingInput(
     val local: LocalActivitySnapshot,
     val devices: List<SmartCandidateDevice>,
     val nestedReturnOnTrackpadOnly: Boolean = true,
+    val useCamera: Boolean = true,
 )
 
 data class SmartRoutingDecision(
@@ -444,6 +445,11 @@ class SmartKeyboardArbiter {
             }
         }
 
+        if (!input.useCamera) {
+            pendingGazeTarget = null
+            awaySinceMs = 0L
+        }
+
         // 3. Typing protection (gaze changes must wait until typing pauses for ~1.1s)
         if (typingActive) {
             pendingGazeTarget = null
@@ -464,6 +470,15 @@ class SmartKeyboardArbiter {
                 target = input.currentTarget,
                 reason = DecisionReason.HOLD_CURRENT,
                 detail = "指针刚活跃，稳定保持当前目标",
+                shouldSwitch = false,
+            )
+        }
+
+        if (!input.useCamera) {
+            return SmartRoutingDecision(
+                target = input.currentTarget,
+                reason = DecisionReason.HOLD_CURRENT,
+                detail = "仅光标模式 · 等待鼠标/触控板信号",
                 shouldSwitch = false,
             )
         }

@@ -40,6 +40,7 @@ data class SmartRouterSnapshot(
  */
 object SmartKeyboardRouter {
     const val OPT_ENABLED = "smartAutoEnabled"
+    const val OPT_USE_CAMERA = "smartUseCamera"
     const val OPT_AUTO_ATTENTION = "smartAutoAttention"
     const val OPT_SWITCH_TOAST = "smartSwitchToast"
     const val OPT_NESTED_TRACKPAD_ONLY = "smartNestedTrackpadOnly"
@@ -92,6 +93,9 @@ object SmartKeyboardRouter {
     fun isEnabledOf(item: ItemConfig?): Boolean =
         item?.optBool(OPT_ENABLED, false) ?: false
 
+    fun useCameraOf(item: ItemConfig?): Boolean =
+        item?.optBool(OPT_USE_CAMERA, true) ?: true
+
     fun autoAttentionOf(item: ItemConfig?): Boolean =
         item?.optBool(OPT_AUTO_ATTENTION, true) ?: true
 
@@ -140,6 +144,13 @@ object SmartKeyboardRouter {
     fun setEnabled(item: ItemConfig, nextEnabled: Boolean) {
         Store.updateItem(item.id) {
             it.with(OPT_ENABLED, if (nextEnabled) "true" else null)
+        }
+        reconcileLifecycle()
+    }
+
+    fun setUseCamera(item: ItemConfig, nextUseCamera: Boolean) {
+        Store.updateItem(item.id) {
+            it.with(OPT_USE_CAMERA, if (nextUseCamera) null else "false")
         }
         reconcileLifecycle()
     }
@@ -199,14 +210,24 @@ object SmartKeyboardRouter {
         BarService.refreshSmartOutsideWatch()
 
         if (nextEnabled) {
-            val autoAtt = autoAttentionOf(cfg)
-            AttentionController.setExternalDemand(autoAtt)
-            if (autoAtt && !AttentionController.state.value.userEnabled) {
-                startedAttentionByRouter = true
-                AttentionController.setUserEnabled(true)
-            }
-            AttentionController.onSnapshotUpdated = {
-                if (enabled) evaluateNow()
+            val useCamera = useCameraOf(cfg)
+            if (useCamera) {
+                val autoAtt = autoAttentionOf(cfg)
+                AttentionController.setExternalDemand(autoAtt)
+                if (autoAtt && !AttentionController.state.value.userEnabled) {
+                    startedAttentionByRouter = true
+                    AttentionController.setUserEnabled(true)
+                }
+                AttentionController.onSnapshotUpdated = {
+                    if (enabled) evaluateNow()
+                }
+            } else {
+                AttentionController.onSnapshotUpdated = null
+                AttentionController.setExternalDemand(false)
+                if (startedAttentionByRouter) {
+                    startedAttentionByRouter = false
+                    AttentionController.setUserEnabled(false)
+                }
             }
             ensurePollingStarted()
             if (!wasEnabled) {
@@ -440,17 +461,19 @@ object SmartKeyboardRouter {
             lastLocalKeystrokeMs = lastLocalKeystrokeMs,
         )
 
+        val useCamera = useCameraOf(cfg)
         val decision = synchronized(routerLock) {
             arbiter.evaluate(
                 SmartRoutingInput(
                     nowMs = now,
                     enabled = true,
                     currentTarget = curTarget,
-                    attentionRunState = att.runState,
+                    attentionRunState = if (useCamera) att.runState else AttentionRunState.OFF,
                     attentionDirection = att.direction,
                     local = localSnap,
                     devices = candidates,
                     nestedReturnOnTrackpadOnly = nestedReturnOnTrackpadOnlyOf(cfg),
+                    useCamera = useCamera,
                 ),
             )
         }
