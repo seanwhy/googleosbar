@@ -1,7 +1,10 @@
 package com.meridian11.books.bentobar.ui
 
+import android.app.LocaleManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.os.LocaleList
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -141,6 +144,52 @@ fun LookPage() {
                 SetAsideOffer(why)
             }
         }
+
+        val context = LocalContext.current
+        val config = LocalResources.current.configuration
+        var lang by remember(config) { mutableStateOf(currentAppLanguage(context)) }
+        PageSection(stringResource(R.string.look_language))
+        PageCard {
+            ChoiceSetting(
+                stringResource(R.string.look_language_app),
+                listOf(
+                    AppLanguage.SYSTEM to stringResource(R.string.look_language_system),
+                    AppLanguage.ZH_CN to stringResource(R.string.look_language_zh),
+                    AppLanguage.EN to stringResource(R.string.look_language_en),
+                ),
+                lang,
+                help = stringResource(R.string.look_language_help),
+            ) { next ->
+                lang = next
+                applyAppLanguage(context, next)
+            }
+        }
+    }
+}
+
+private enum class AppLanguage { SYSTEM, ZH_CN, EN }
+
+private fun currentAppLanguage(context: Context): AppLanguage {
+    val locales = runCatching {
+        context.getSystemService(LocaleManager::class.java)?.applicationLocales
+    }.getOrNull() ?: return AppLanguage.SYSTEM
+    if (locales.isEmpty) return AppLanguage.SYSTEM
+    val tag = locales.get(0)?.toLanguageTag()?.lowercase() ?: return AppLanguage.SYSTEM
+    return when {
+        tag.startsWith("zh") -> AppLanguage.ZH_CN
+        tag.startsWith("en") -> AppLanguage.EN
+        else -> AppLanguage.SYSTEM
+    }
+}
+
+private fun applyAppLanguage(context: Context, lang: AppLanguage) {
+    val target = when (lang) {
+        AppLanguage.SYSTEM -> LocaleList.getEmptyLocaleList()
+        AppLanguage.ZH_CN -> LocaleList.forLanguageTags("zh-CN")
+        AppLanguage.EN -> LocaleList.forLanguageTags("en-US")
+    }
+    runCatching {
+        context.getSystemService(LocaleManager::class.java)?.applicationLocales = target
     }
 }
 

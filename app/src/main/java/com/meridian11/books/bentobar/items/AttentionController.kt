@@ -21,6 +21,7 @@ import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.Log
 import android.widget.Toast
+import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.BarService
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Kept
@@ -228,7 +229,11 @@ object AttentionController {
             if (bmp == null) {
                 postMain {
                     val ok = BarService.global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
-                    val msg = if (ok) "检测到 V 手势，已触发系统截图" else "V 手势截图失败，请检查无障碍服务状态"
+                    val msg = if (ok) {
+                        Env.strOr(R.string.attention_toast_v_system_screenshot, "V gesture detected; system screenshot taken")
+                    } else {
+                        Env.strOr(R.string.attention_toast_v_accessibility_failed, "V gesture screenshot failed; check accessibility service")
+                    }
                     runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_SHORT).show() }
                 }
                 return@takeFullScreenshot
@@ -243,18 +248,23 @@ object AttentionController {
                     if (savedUri != null) {
                         val copied = runCatching {
                             val cm = Env.app.getSystemService(ClipboardManager::class.java) ?: return@runCatching false
-                            cm.setPrimaryClip(ClipData.newUri(Env.app.contentResolver, "Screenshot", savedUri))
+                            val clipLabel = Env.strOr(R.string.attention_clip_screenshot_label, "Screenshot")
+                            cm.setPrimaryClip(ClipData.newUri(Env.app.contentResolver, clipLabel, savedUri))
                             true
                         }.getOrDefault(false)
                         val msg = if (copied) {
-                            "检测到 V 手势，已全屏截图并复制到剪贴板"
+                            Env.strOr(R.string.attention_toast_v_screenshot_copied, "V gesture: fullscreen screenshot copied to clipboard")
                         } else {
-                            "检测到 V 手势，已保存全屏截图（剪贴板写入失败）"
+                            Env.strOr(R.string.attention_toast_v_screenshot_saved_no_clip, "V gesture: fullscreen screenshot saved (clipboard write failed)")
                         }
                         runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_SHORT).show() }
                     } else {
                         val ok = BarService.global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
-                        val msg = if (ok) "检测到 V 手势，已触发系统截图" else "V 手势保存截图失败"
+                        val msg = if (ok) {
+                            Env.strOr(R.string.attention_toast_v_system_screenshot, "V gesture detected; system screenshot taken")
+                        } else {
+                            Env.strOr(R.string.attention_toast_v_screenshot_save_failed, "V gesture: failed to save screenshot")
+                        }
                         runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_SHORT).show() }
                     }
                 }
@@ -294,7 +304,10 @@ object AttentionController {
 
     private fun stopAllByXGesture() {
         if (RemoteKeyboardItem.isMappingActive) {
-            RemoteKeyboardItem.stopMapping(reason = "比 X 手势已关闭全部联动与识别", silent = true)
+            RemoteKeyboardItem.stopMapping(
+                reason = Env.strOr(R.string.attention_reason_x_stop_mapping, "X gesture stopped all routing & monitoring"),
+                silent = true,
+            )
         }
         val rkItem = runCatching { RemoteKeyboardItem.activeConfig() }.getOrNull()
         if (rkItem != null && runCatching { SmartKeyboardRouter.isEnabledOf(rkItem) }.getOrDefault(false)) {
@@ -303,16 +316,27 @@ object AttentionController {
         setExternalDemand(false)
         setUserEnabled(false)
         runCatching {
-            Toast.makeText(Env.app, "检测到 X 手势，已关闭远程键盘、智能联动与专注监测", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                Env.app,
+                Env.strOr(R.string.attention_toast_x_stopped_all, "X gesture: stopped Remote keyboard, smart routing, and attention monitor"),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
     private fun lockDeviceNow(): Boolean {
         if (RemoteKeyboardItem.isMappingActive) {
-            RemoteKeyboardItem.stopMapping(reason = "挥手锁屏，已退出远程键盘映射", silent = true)
+            RemoteKeyboardItem.stopMapping(
+                reason = Env.strOr(R.string.attention_reason_wave_stop_mapping, "Wave lock exited remote keyboard mapping"),
+                silent = true,
+            )
         }
         runCatching {
-            Toast.makeText(Env.app, "检测到挥手拜拜，正在锁屏", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                Env.app,
+                Env.strOr(R.string.attention_toast_wave_locking, "Wave goodbye detected, locking screen"),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
         return BarService.global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
     }
@@ -579,8 +603,9 @@ object AttentionController {
                 openCameraForSession(gen)
             }
         }
-        lastNotifText = "注意力监测启动中"
-        fgsActive = fgsControl.start("注意力监测启动中", openCamera)
+        val startingText = Env.strOr(R.string.attention_notif_starting, "Attention monitor starting")
+        lastNotifText = startingText
+        fgsActive = fgsControl.start(startingText, openCamera)
         if (!fgsActive) openCamera()
     }
 
@@ -817,7 +842,14 @@ object AttentionController {
 
     private fun updateFgsText(snap: AttentionSnapshot) {
         if (!fgsActive || snap.runState != AttentionRunState.RUNNING) return
-        val text = "状态：${snap.direction.label}（专注率 ${snap.stats.focusPercent}%）"
+        val dirLabel = snap.direction.label
+        val pct = snap.stats.focusPercent
+        val text = Env.strOr(
+            R.string.attention_notif_status,
+            "Status: $dirLabel (focus rate $pct%)",
+            dirLabel,
+            pct,
+        )
         if (text != lastNotifText) {
             lastNotifText = text
             fgsControl.update(text)

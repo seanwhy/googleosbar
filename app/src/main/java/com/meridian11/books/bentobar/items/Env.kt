@@ -169,6 +169,13 @@ object Env {
     fun str(@StringRes id: Int): String = app.getString(id)
     fun str(@StringRes id: Int, vararg args: Any): String = app.getString(id, *args)
 
+    /** Safe [str] with fallback for pure JVM tests where [Env.init] has not run. */
+    fun strOr(@StringRes id: Int, fallback: String): String =
+        if (::app.isInitialized) runCatching { app.getString(id) }.getOrDefault(fallback) else fallback
+
+    fun strOr(@StringRes id: Int, fallback: String, vararg args: Any): String =
+        if (::app.isInitialized) runCatching { app.getString(id, *args) }.getOrDefault(fallback) else fallback
+
     /** A plural string; the count is also the first format argument unless [args] are given. */
     fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String =
         if (args.isEmpty()) app.resources.getQuantityString(id, count, count) else app.resources.getQuantityString(id, count, *args)

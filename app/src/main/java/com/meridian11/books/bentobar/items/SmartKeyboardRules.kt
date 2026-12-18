@@ -1,5 +1,6 @@
 package com.meridian11.books.bentobar.items
 
+import com.meridian11.books.bentobar.R
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -8,12 +9,21 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Physical screen direction relative to Googlebook's camera. */
-enum class ScreenDirection(val key: String, val label: String) {
-    UP("up", "抬头"),
-    LEFT("left", "看左"),
-    RIGHT("right", "看右"),
-    OTHER("other", "非专注"),
-    NONE("none", "仅指针");
+enum class ScreenDirection(val key: String) {
+    UP("up"),
+    LEFT("left"),
+    RIGHT("right"),
+    OTHER("other"),
+    NONE("none");
+
+    val label: String
+        get() = when (this) {
+            UP -> Env.strOr(R.string.keyboard_dir_up, "Up")
+            LEFT -> Env.strOr(R.string.keyboard_dir_left, "Left")
+            RIGHT -> Env.strOr(R.string.keyboard_dir_right, "Right")
+            OTHER -> Env.strOr(R.string.keyboard_dir_other, "Unfocused")
+            NONE -> Env.strOr(R.string.keyboard_dir_none, "Pointer only")
+        }
 
     companion object {
         fun fromKey(raw: String?): ScreenDirection = when (raw?.trim()?.lowercase()) {
@@ -136,11 +146,19 @@ object SmartTopologyCodec {
     }
 }
 
-enum class LocalPointerKind(val label: String) {
-    CLICK("点击"),
-    SCROLL("触控滚动"),
-    HOVER("指针移动"),
-    FOCUS("窗口切换"),
+enum class LocalPointerKind {
+    CLICK,
+    SCROLL,
+    HOVER,
+    FOCUS;
+
+    val label: String
+        get() = when (this) {
+            CLICK -> Env.strOr(R.string.keyboard_ptr_click, "Click")
+            SCROLL -> Env.strOr(R.string.keyboard_ptr_scroll, "Touch scroll")
+            HOVER -> Env.strOr(R.string.keyboard_ptr_hover, "Pointer move")
+            FOCUS -> Env.strOr(R.string.keyboard_ptr_focus, "Window switch")
+        }
 }
 
 data class LocalActivitySnapshot(
@@ -191,21 +209,34 @@ data class RemoteActivitySample(
 
         fun formatErrorLabel(rawError: String?, port: Int): String {
             val clean = rawError?.trim().orEmpty()
-            if (clean.isEmpty()) return "未连遥测 :$port"
+            if (clean.isEmpty()) {
+                return Env.strOr(R.string.keyboard_telemetry_offline, "Telemetry offline :$port", port)
+            }
             val lower = clean.lowercase(Locale.ROOT)
-            if (lower == "connecting" || lower.contains("waking")) return "连接遥测中 :$port"
+            if (lower == "connecting" || lower.contains("waking")) {
+                return Env.strOr(R.string.keyboard_telemetry_connecting, "Connecting telemetry :$port", port)
+            }
             val reason = when {
-                lower.contains("timed out") || lower.contains("timeout") -> "超时"
-                lower.contains("refused") -> "拒绝连接"
-                lower.startsWith("http 404") || lower.startsWith("http 405") || lower.startsWith("http 501") -> "无遥测接口"
+                lower.contains("timed out") || lower.contains("timeout") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_timeout, "Timed out")
+                lower.contains("refused") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_refused, "Connection refused")
+                lower.startsWith("http 404") || lower.startsWith("http 405") || lower.startsWith("http 501") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_no_endpoint, "No telemetry API")
                 lower.startsWith("http ") -> clean.take(12)
-                lower.contains("unsupported") -> "不支持"
-                lower.contains("ok=false") -> "未就绪"
-                lower.contains("unreachable") || lower.contains("no route") -> "网络不可达"
-                lower.contains("reset") || lower.contains("broken pipe") -> "连接重置"
+                lower.contains("unsupported") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_unsupported, "Unsupported")
+                lower.contains("ok=false") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_not_ready, "Not ready")
+                lower.contains("unreachable") || lower.contains("no route") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_unreachable, "Unreachable")
+                lower.contains("reset") || lower.contains("broken pipe") ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_reset, "Connection reset")
+                lower == "direct_no_response" || lower == "no direct response" ->
+                    Env.strOr(R.string.keyboard_telemetry_reason_no_direct_response, "No direct response")
                 else -> clean.take(12)
             }
-            return "未连 :$port ($reason)"
+            return Env.strOr(R.string.keyboard_telemetry_offline_reason, "Offline :$port ($reason)", port, reason)
         }
     }
 }
@@ -230,19 +261,35 @@ data class SmartRouteTarget(
     }
 }
 
-enum class DecisionReason(val label: String) {
-    DISABLED("未开启"),
-    MANUAL_OVERRIDE("手动接管锁定"),
-    LOCAL_POINTER("本机触控/点击优先"),
-    REMOTE_NESTED_CO_MOVE("宿主机与嵌套远端同动"),
-    REMOTE_TRACKPAD("宿主机触控板操作"),
-    REMOTE_POINTER("远端光标活跃"),
-    TYPING_HOLD("打字防误切保持"),
-    GAZE_REMOTE("视线转向自动切换"),
-    GAZE_LOCAL("视线回本机"),
-    GAZE_DOWN_HOLD("低头看键盘保持"),
-    AWAY_RELEASE("离开超时自动释放"),
-    HOLD_CURRENT("保持当前状态"),
+enum class DecisionReason {
+    DISABLED,
+    MANUAL_OVERRIDE,
+    LOCAL_POINTER,
+    REMOTE_NESTED_CO_MOVE,
+    REMOTE_TRACKPAD,
+    REMOTE_POINTER,
+    TYPING_HOLD,
+    GAZE_REMOTE,
+    GAZE_LOCAL,
+    GAZE_DOWN_HOLD,
+    AWAY_RELEASE,
+    HOLD_CURRENT;
+
+    val label: String
+        get() = when (this) {
+            DISABLED -> Env.strOr(R.string.keyboard_reason_disabled, "Disabled")
+            MANUAL_OVERRIDE -> Env.strOr(R.string.keyboard_reason_manual_override, "Manual override lock")
+            LOCAL_POINTER -> Env.strOr(R.string.keyboard_reason_local_pointer, "Local touch/click priority")
+            REMOTE_NESTED_CO_MOVE -> Env.strOr(R.string.keyboard_reason_remote_nested_co_move, "Host & nested remote co-moving")
+            REMOTE_TRACKPAD -> Env.strOr(R.string.keyboard_reason_remote_trackpad, "Host trackpad active")
+            REMOTE_POINTER -> Env.strOr(R.string.keyboard_reason_remote_pointer, "Remote cursor active")
+            TYPING_HOLD -> Env.strOr(R.string.keyboard_reason_typing_hold, "Typing anti-switch hold")
+            GAZE_REMOTE -> Env.strOr(R.string.keyboard_reason_gaze_remote, "Gaze auto-switch")
+            GAZE_LOCAL -> Env.strOr(R.string.keyboard_reason_gaze_local, "Gaze back on local")
+            GAZE_DOWN_HOLD -> Env.strOr(R.string.keyboard_reason_gaze_down_hold, "Looking down at keyboard")
+            AWAY_RELEASE -> Env.strOr(R.string.keyboard_reason_away_release, "Away timeout release")
+            HOLD_CURRENT -> Env.strOr(R.string.keyboard_reason_hold_current, "Holding current target")
+        }
 }
 
 data class SmartRoutingInput(
@@ -353,7 +400,7 @@ class SmartKeyboardArbiter {
             return SmartRoutingDecision(
                 target = input.currentTarget,
                 reason = DecisionReason.DISABLED,
-                detail = "智能联动未开启",
+                detail = Env.strOr(R.string.keyboard_smart_detail_disabled, "Smart routing is off"),
                 shouldSwitch = false,
             )
         }
@@ -411,10 +458,11 @@ class SmartKeyboardArbiter {
                 clearManualOverride()
             } else {
                 val remaining = max(0L, MANUAL_OVERRIDE_COOLDOWN_MS - (now - manualOverrideAtMs))
+                val secs = (remaining + 999L) / 1000L
                 return SmartRoutingDecision(
                     target = input.currentTarget,
                     reason = DecisionReason.MANUAL_OVERRIDE,
-                    detail = "手动锁定中 (${((remaining + 999L) / 1000L)}s)",
+                    detail = Env.strOr(R.string.keyboard_smart_detail_manual_lock, "Manual lock (${secs}s)", secs),
                     shouldSwitch = false,
                     manualCooldownRemainingMs = remaining,
                 )
@@ -443,11 +491,15 @@ class SmartKeyboardArbiter {
                 lastPointerWinAtMs = now
                 pendingGazeTarget = null
                 awaySinceMs = 0L
-                val kindLabel = input.local.lastKind?.label ?: "本机指针"
+                val kindLabel = input.local.lastKind?.label ?: Env.strOr(R.string.keyboard_ptr_local, "Local pointer")
                 return SmartRoutingDecision(
                     target = target,
                     reason = DecisionReason.LOCAL_POINTER,
-                    detail = "$kindLabel 活跃，操作本机",
+                    detail = Env.strOr(
+                        R.string.keyboard_smart_detail_local_active,
+                        "$kindLabel active; controlling local device",
+                        kindLabel,
+                    ),
                     shouldSwitch = input.currentTarget != target,
                 )
             } else if (remoteBid != null) {
@@ -477,7 +529,7 @@ class SmartKeyboardArbiter {
             return SmartRoutingDecision(
                 target = input.currentTarget,
                 reason = DecisionReason.TYPING_HOLD,
-                detail = "打字连续输入中，暂不因视线抖动切换",
+                detail = Env.strOr(R.string.keyboard_smart_detail_typing_hold, "Typing active; ignoring gaze jitter"),
                 shouldSwitch = false,
             )
         }
@@ -490,7 +542,10 @@ class SmartKeyboardArbiter {
             return SmartRoutingDecision(
                 target = input.currentTarget,
                 reason = DecisionReason.HOLD_CURRENT,
-                detail = "指针刚活跃，稳定保持当前目标",
+                detail = Env.strOr(
+                    R.string.keyboard_smart_detail_pointer_sticky,
+                    "Pointer recently active; holding current target",
+                ),
                 shouldSwitch = false,
             )
         }
@@ -499,7 +554,10 @@ class SmartKeyboardArbiter {
             return SmartRoutingDecision(
                 target = input.currentTarget,
                 reason = DecisionReason.HOLD_CURRENT,
-                detail = "仅光标模式 · 等待鼠标/触控板信号",
+                detail = Env.strOr(
+                    R.string.keyboard_smart_detail_cursor_only_wait,
+                    "Cursor-only mode · Waiting for mouse/trackpad signal",
+                ),
                 shouldSwitch = false,
             )
         }
@@ -513,7 +571,10 @@ class SmartKeyboardArbiter {
                     return SmartRoutingDecision(
                         target = input.currentTarget,
                         reason = DecisionReason.GAZE_DOWN_HOLD,
-                        detail = "低头看键盘，保持当前映射",
+                        detail = Env.strOr(
+                            R.string.keyboard_smart_detail_gaze_down,
+                            "Looking down at keyboard; holding current mapping",
+                        ),
                         shouldSwitch = false,
                     )
                 }
@@ -522,21 +583,32 @@ class SmartKeyboardArbiter {
                     pendingGazeTarget = null
                     if (awaySinceMs == 0L) awaySinceMs = now
                     val awayElapsed = now - awaySinceMs
+                    val limitSec = AWAY_RELEASE_MS / 1000L
                     if (awayElapsed >= AWAY_RELEASE_MS && input.currentTarget.kind == SmartTargetKind.REMOTE) {
                         return SmartRoutingDecision(
                             target = SmartRouteTarget.LOCAL,
                             reason = DecisionReason.AWAY_RELEASE,
-                            detail = "离开视野超 ${(AWAY_RELEASE_MS / 1000L)}s，自动回本机",
+                            detail = Env.strOr(
+                                R.string.keyboard_smart_detail_away_release,
+                                "Away over ${limitSec}s; returning to local",
+                                limitSec,
+                            ),
                             shouldSwitch = true,
                         )
                     }
+                    val elapsedSec = awayElapsed / 1000L
                     return SmartRoutingDecision(
                         target = input.currentTarget,
                         reason = DecisionReason.HOLD_CURRENT,
                         detail = if (input.currentTarget.kind == SmartTargetKind.REMOTE) {
-                            "短暂离开 (${(awayElapsed / 1000L)}s/${(AWAY_RELEASE_MS / 1000L)}s)"
+                            Env.strOr(
+                                R.string.keyboard_smart_detail_away_brief,
+                                "Briefly away (${elapsedSec}s/${limitSec}s)",
+                                elapsedSec,
+                                limitSec,
+                            )
                         } else {
-                            "当前处于离开状态"
+                            Env.strOr(R.string.keyboard_smart_detail_away_now, "Currently away")
                         },
                         shouldSwitch = false,
                     )
@@ -549,7 +621,7 @@ class SmartKeyboardArbiter {
                         return SmartRoutingDecision(
                             target = SmartRouteTarget.LOCAL,
                             reason = DecisionReason.GAZE_LOCAL,
-                            detail = "注视本机屏幕",
+                            detail = Env.strOr(R.string.keyboard_smart_detail_gaze_local_now, "Looking at local screen"),
                             shouldSwitch = false,
                         )
                     }
@@ -558,7 +630,7 @@ class SmartKeyboardArbiter {
                         desired = SmartRouteTarget.LOCAL,
                         current = input.currentTarget,
                         reason = DecisionReason.GAZE_LOCAL,
-                        detail = "视线回到本机屏幕",
+                        detail = Env.strOr(R.string.keyboard_smart_detail_gaze_local_back, "Gaze returned to local screen"),
                     )
                 }
 
@@ -568,20 +640,31 @@ class SmartKeyboardArbiter {
                     val chosenRemote = pickGazeRemote(screenDir, input.currentTarget, activeRemotes, byId, topoById)
                     if (chosenRemote == null) {
                         pendingGazeTarget = null
+                        val dirLabel = screenDir.label
                         return SmartRoutingDecision(
                             target = input.currentTarget,
                             reason = DecisionReason.HOLD_CURRENT,
-                            detail = "${screenDir.label}方向暂无在线配置设备",
+                            detail = Env.strOr(
+                                R.string.keyboard_smart_detail_no_device_in_dir,
+                                "No online configured device for $dirLabel",
+                                dirLabel,
+                            ),
                             shouldSwitch = false,
                         )
                     }
                     val target = SmartRouteTarget.remote(chosenRemote.deviceId)
+                    val gazeDetail = Env.strOr(
+                        R.string.keyboard_smart_detail_gaze_target,
+                        "${screenDir.label} gaze → ${chosenRemote.displayTitle}",
+                        screenDir.label,
+                        chosenRemote.displayTitle,
+                    )
                     if (input.currentTarget == target) {
                         pendingGazeTarget = null
                         return SmartRoutingDecision(
                             target = target,
                             reason = DecisionReason.GAZE_REMOTE,
-                            detail = "${screenDir.label}注视 → ${chosenRemote.displayTitle}",
+                            detail = gazeDetail,
                             shouldSwitch = false,
                         )
                     }
@@ -590,7 +673,7 @@ class SmartKeyboardArbiter {
                         desired = target,
                         current = input.currentTarget,
                         reason = DecisionReason.GAZE_REMOTE,
-                        detail = "${screenDir.label}注视 → ${chosenRemote.displayTitle}",
+                        detail = gazeDetail,
                         dwellMs = GAZE_SWITCH_DWELL_MS,
                     )
                 }
@@ -600,7 +683,7 @@ class SmartKeyboardArbiter {
         return SmartRoutingDecision(
             target = input.currentTarget,
             reason = DecisionReason.HOLD_CURRENT,
-            detail = "等待指针或视线信号",
+            detail = Env.strOr(R.string.keyboard_smart_detail_waiting, "Waiting for pointer or gaze signal"),
             shouldSwitch = false,
         )
     }
@@ -619,7 +702,11 @@ class SmartKeyboardArbiter {
             return SmartRoutingDecision(
                 target = current,
                 reason = DecisionReason.HOLD_CURRENT,
-                detail = "识别到$detail（防抖确认中）",
+                detail = Env.strOr(
+                    R.string.keyboard_smart_detail_gaze_dwell_confirm,
+                    "Detected $detail (confirming…)",
+                    detail,
+                ),
                 shouldSwitch = false,
             )
         }
@@ -628,7 +715,12 @@ class SmartKeyboardArbiter {
             return SmartRoutingDecision(
                 target = current,
                 reason = DecisionReason.HOLD_CURRENT,
-                detail = "识别到$detail（${elapsed}ms）",
+                detail = Env.strOr(
+                    R.string.keyboard_smart_detail_gaze_dwell_ms,
+                    "Detected $detail (${elapsed}ms)",
+                    detail,
+                    elapsed,
+                ),
                 shouldSwitch = false,
             )
         }
@@ -787,9 +879,21 @@ class SmartKeyboardArbiter {
                 else -> DecisionReason.REMOTE_POINTER
             }
             val detail = when (reason) {
-                DecisionReason.REMOTE_NESTED_CO_MOVE -> "宿主机与 ${dev.displayTitle} 光标同动 → 判给远端"
-                DecisionReason.REMOTE_TRACKPAD -> "${dev.displayTitle} 触控板活跃"
-                else -> "${dev.displayTitle} 光标/点击活跃"
+                DecisionReason.REMOTE_NESTED_CO_MOVE -> Env.strOr(
+                    R.string.keyboard_smart_detail_nested_co_move,
+                    "Host & ${dev.displayTitle} cursors co-moving → routing to remote",
+                    dev.displayTitle,
+                )
+                DecisionReason.REMOTE_TRACKPAD -> Env.strOr(
+                    R.string.keyboard_smart_detail_remote_trackpad,
+                    "${dev.displayTitle} trackpad active",
+                    dev.displayTitle,
+                )
+                else -> Env.strOr(
+                    R.string.keyboard_smart_detail_remote_pointer,
+                    "${dev.displayTitle} cursor/click active",
+                    dev.displayTitle,
+                )
             }
             val rankAge = if (isTrackpad) max(0L, bestAge - TRACKPAD_FRESHNESS_BONUS_MS) else bestAge
             candidates.add(RemoteBid(device = dev, reason = reason, effectiveAgeMs = rankAge, detail = detail))

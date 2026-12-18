@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_prompter_title">提词器</string>
+    <string name="item_prompter_desc">让讲稿在摄像头下方滚动，边讲边读</string>
+
+    <string name="prompter_desc_playing">提词器，正在滚动</string>
+    <string name="prompter_speed">速度 %1$d</string>
+    <string name="prompter_empty">请在此项目的选项中填写讲稿</string>
+    <string name="prompter_end">讲稿已到末尾</string>
+    <string name="prompter_play">播放</string>
+    <string name="prompter_play_again">从头播放</string>
+    <string name="prompter_pause">暂停</string>
+    <string name="prompter_slower">减慢</string>
+    <string name="prompter_faster">加快</string>
+    <string name="prompter_restart">回到开头</string>
+    <string name="prompter_edit">编辑讲稿</string>
+    <string name="prompter_close">关闭</string>
+
+    <string name="prompter_notes_label">讲稿内容</string>
+    <string name="prompter_notes_help">仅保存在本机，不会随复制的布局或备份同步。</string>
+    <string name="prompter_size">字号</string>
+    <string name="prompter_size_s">小</string>
+    <string name="prompter_size_m">中</string>
+    <string name="prompter_size_l">大</string>
+    <string name="prompter_speed_label">速度</string>
+</resources>

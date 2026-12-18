@@ -394,7 +394,7 @@ class CloudClipboardTest {
                 CloudClipboardProtocol.hashFile(tempFile, 8L)
                 fail("Expected IOException when file size does not match expected size")
             } catch (e: java.io.IOException) {
-                assertEquals("文件大小在读取时变了。", e.message)
+                assertEquals("File size changed while reading.", e.message)
             }
         } finally {
             tempFile.delete()
@@ -424,14 +424,14 @@ class CloudClipboardTest {
             assertEquals(5L, result.accepted[0].size)
             assertEquals(
                 listOf(
-                    "empty.txt：文件是空的",
-                    "folder：是文件夹",
-                    "missing.txt：找不到文件",
+                    "empty.txt: file is empty",
+                    "folder: is a folder",
+                    "missing.txt: file not found",
                 ),
                 result.skipped,
             )
             assertEquals(
-                "跳过 empty.txt：文件是空的；folder：是文件夹；missing.txt：找不到文件",
+                "Skipped empty.txt: file is empty; folder: is a folder; missing.txt: file not found",
                 result.skipSummary(),
             )
 
@@ -444,15 +444,15 @@ class CloudClipboardTest {
 
             // Upload result messages matching robbon
             assertEquals(
-                "已送到 VPS 面板。",
+                "Sent to VPS panel.",
                 CloudClipboardFiles.uploadResultMessage(1, 1, canceled = false, error = null, skips = ""),
             )
             assertEquals(
-                "已把 3 个文件送到 VPS 面板。",
+                "Sent 3 files to VPS panel.",
                 CloudClipboardFiles.uploadResultMessage(3, 3, canceled = false, error = null, skips = ""),
             )
             assertEquals(
-                "已取消，已上传 2 个。",
+                "Canceled (2 uploaded).",
                 CloudClipboardFiles.uploadResultMessage(2, 3, canceled = true, error = null, skips = ""),
             )
         } finally {
@@ -541,7 +541,7 @@ class CloudClipboardTest {
                 assertTrue(entry.isFile)
                 assertEquals("notes.txt", entry.fileName)
                 assertEquals(9L, entry.size)
-                assertEquals("[文件] notes.txt (9 B)", entry.preview())
+                assertEquals("[File] notes.txt (9 B)", entry.preview())
                 assertTrue(progressEvents.contains(0L))
                 assertEquals(9L, progressEvents.last())
 
@@ -584,7 +584,7 @@ class CloudClipboardTest {
             assertEquals(1, fromPath.size)
             assertEquals(tempFile.name, fromPath[0].displayName)
             assertEquals(19L, fromPath[0].size)
-            assertEquals("[文件] ${tempFile.name} (19 B)", CloudClipboardItem.formatFilesPreview(fromPath))
+            assertEquals("[File] ${tempFile.name} (19 B)", CloudClipboardItem.formatFilesPreview(fromPath))
 
             val fromFileUri = CloudClipboardItem.extractFileSourcesFromText("file://${tempFile.absolutePath}")
             assertEquals(1, fromFileUri.size)
@@ -613,43 +613,43 @@ class CloudClipboardTest {
 
         // When canceled or error is set, skips should NOT be appended (matching robbon CloudClipboardFiles.UploadResultMessage)
         assertEquals(
-            "已取消。",
+            "Canceled.",
             CloudClipboardFiles.uploadResultMessage(
                 done = 0,
                 total = 2,
                 canceled = true,
                 error = null,
-                skips = "跳过 empty.txt：文件是空的",
+                skips = "Skipped empty.txt: file is empty",
             ),
         )
         assertEquals(
-            "notes.txt：HTTP 500",
+            "notes.txt: HTTP 500",
             CloudClipboardFiles.uploadResultMessage(
                 done = 0,
                 total = 2,
                 canceled = false,
-                error = "notes.txt：HTTP 500",
-                skips = "跳过 empty.txt：文件是空的",
+                error = "notes.txt: HTTP 500",
+                skips = "Skipped empty.txt: file is empty",
             ),
         )
         assertEquals(
-            "notes.txt：HTTP 500 已上传 1 个。",
+            "notes.txt: HTTP 500 (1 uploaded).",
             CloudClipboardFiles.uploadResultMessage(
                 done = 1,
                 total = 2,
                 canceled = false,
-                error = "notes.txt：HTTP 500",
-                skips = "跳过 empty.txt：文件是空的",
+                error = "notes.txt: HTTP 500",
+                skips = "Skipped empty.txt: file is empty",
             ),
         )
         assertEquals(
-            "已送到 VPS 面板。 跳过 empty.txt：文件是空的",
+            "Sent to VPS panel. Skipped empty.txt: file is empty",
             CloudClipboardFiles.uploadResultMessage(
                 done = 1,
                 total = 1,
                 canceled = false,
                 error = null,
-                skips = "跳过 empty.txt：文件是空的",
+                skips = "Skipped empty.txt: file is empty",
             ),
         )
     }
@@ -670,7 +670,7 @@ class CloudClipboardTest {
             size = 2048L,
         )
         assertTrue(panelFileEntry.isFile)
-        assertEquals("[文件] archive.zip (2.0 KB)", panelFileEntry.preview())
+        assertEquals("[File] archive.zip (2.0 KB)", panelFileEntry.preview())
 
         val progress = CloudClipboardItem.UploadProgressState(
             fileIndex = 1,
@@ -1379,8 +1379,8 @@ class CloudClipboardTest {
             lastRttMs = 8,
         )
         assertEquals("brand:remote_keyboard_direct", RemoteKeyboardItem.iconNameForSession(tsDirectSession))
-        assertEquals("TS 直连 · 8ms", RemoteKeyboardItem.shortChannelBadge(tsDirectSession))
-        assertEquals("TS 直连 (100.88.1.5:19878 · 8ms)", RemoteKeyboardItem.formatTailscaleChannelLabel(tsDirectBridge))
+        assertEquals("TS Direct · 8ms", RemoteKeyboardItem.shortChannelBadge(tsDirectSession))
+        assertEquals("TS Direct (100.88.1.5:19878 · 8ms)", RemoteKeyboardItem.formatTailscaleChannelLabel(tsDirectBridge))
         assertEquals(
             listOf(
                 DirectTargetEndpoint("100.88.1.5", 19878),
@@ -1407,14 +1407,14 @@ class CloudClipboardTest {
             channelKind = RemoteKeyboardItem.ChannelKind.DIRECT,
             lastRttMs = 2,
         )
-        assertEquals("LAN 直连 · 2ms", RemoteKeyboardItem.shortChannelBadge(lanSession))
+        assertEquals("LAN Direct · 2ms", RemoteKeyboardItem.shortChannelBadge(lanSession))
 
         val relaySession = tsDirectSession.copy(
             verifiedTailscaleBridge = null,
             channelKind = RemoteKeyboardItem.ChannelKind.RELAY,
             lastRttMs = 0,
         )
-        assertEquals("VPS 中转", RemoteKeyboardItem.shortChannelBadge(relaySession))
+        assertEquals("VPS Relay", RemoteKeyboardItem.shortChannelBadge(relaySession))
     }
 
     @Test

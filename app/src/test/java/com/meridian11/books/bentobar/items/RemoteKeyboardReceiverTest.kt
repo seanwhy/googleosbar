@@ -78,7 +78,7 @@ class RemoteKeyboardReceiverTest {
         assertEquals(listOf("你好世界"), host.inserted)
         assertTrue(host.copied.isEmpty())
         assertEquals(0, host.pasteAttempts)
-        assertEquals(listOf("已输入来自 Desktop 的文字"), host.toasts)
+        assertEquals(listOf("Entered text from Desktop"), host.toasts)
     }
 
     @Test
@@ -92,7 +92,7 @@ class RemoteKeyboardReceiverTest {
         assertEquals(RemoteKeyboardTextRules.ExecutionOutcome.PASTED, outcome)
         assertEquals(listOf("fallback"), host.copied)
         assertEquals(1, host.pasteAttempts)
-        assertEquals(listOf("已粘贴来自 Mac"), host.toasts)
+        assertEquals(listOf("Pasted from Mac"), host.toasts)
     }
 
     @Test
@@ -106,7 +106,7 @@ class RemoteKeyboardReceiverTest {
         assertEquals(RemoteKeyboardTextRules.ExecutionOutcome.CLIPBOARD_ONLY, outcome)
         assertEquals(listOf("clip-keep"), host.copied)
         assertEquals(1, host.pasteAttempts)
-        assertEquals(listOf("已放入剪贴板，请按 Ctrl+V 粘贴"), host.toasts)
+        assertEquals(listOf("Copied to clipboard; press Ctrl+V to paste"), host.toasts)
     }
 
     @Test

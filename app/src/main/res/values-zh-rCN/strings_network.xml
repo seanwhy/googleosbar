@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="network_link_title">网络地址</string>
+    <string name="network_link_ipv4">IP 地址</string>
+    <string name="network_link_ipv6">IPv6</string>
+    <string name="network_link_gateway">网关</string>
+    <string name="network_link_dns">DNS</string>
+    <string name="network_link_private_dns">私人 DNS</string>
+    <string name="network_link_private_dns_unused">未使用</string>
+</resources>

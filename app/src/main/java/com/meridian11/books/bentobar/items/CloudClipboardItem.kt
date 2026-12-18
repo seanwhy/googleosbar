@@ -62,6 +62,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -216,12 +217,38 @@ object CloudClipboardItem : ItemType(
         if (files.isEmpty()) return ""
         if (files.size == 1) {
             val f = files.first()
-            val sizeTag = if (f.size > 0L) " (${CloudClipboardFiles.formatBytes(f.size)})" else ""
-            return "[文件] ${f.displayName}$sizeTag"
+            return if (f.size > 0L) {
+                val formattedSize = CloudClipboardFiles.formatBytes(f.size)
+                Env.strOr(
+                    R.string.clipboard_file_preview_single_size,
+                    "[File] ${f.displayName} ($formattedSize)",
+                    f.displayName,
+                    formattedSize,
+                )
+            } else {
+                Env.strOr(
+                    R.string.clipboard_file_preview_single,
+                    "[File] ${f.displayName}",
+                    f.displayName,
+                )
+            }
         }
         val names = files.take(3).joinToString(", ") { it.displayName }
-        val more = if (files.size > 3) " 等" else ""
-        return "[${files.size} 个文件] $names$more"
+        return if (files.size > 3) {
+            Env.strOr(
+                R.string.clipboard_files_preview_multi_more,
+                "[${files.size} files] $names, etc.",
+                files.size,
+                names,
+            )
+        } else {
+            Env.strOr(
+                R.string.clipboard_files_preview_multi,
+                "[${files.size} files] $names",
+                files.size,
+                names,
+            )
+        }
     }
 
     internal fun readLocalClipboardSnapshot(): LocalClipboardSnapshot {
@@ -648,7 +675,9 @@ object CloudClipboardItem : ItemType(
                         if (localFallback.exists() && localFallback.canRead()) {
                             localFallback.inputStream()
                         } else {
-                            resolver.openInputStream(uri) ?: throw IOException("无法读取文件：$finalName")
+                            resolver.openInputStream(uri) ?: throw FileUnreadableException(
+                                Env.strOr(R.string.clipboard_err_file_cannot_open, "Cannot read file: $finalName", finalName)
+                            )
                         }
                     },
                 )
@@ -709,7 +738,9 @@ object CloudClipboardItem : ItemType(
                     if (localFallback != null && localFallback.exists() && localFallback.canRead()) {
                         localFallback.inputStream()
                     } else {
-                        resolver.openInputStream(uri) ?: throw IOException("无法读取文件：$finalName")
+                        resolver.openInputStream(uri) ?: throw FileUnreadableException(
+                            Env.strOr(R.string.clipboard_err_file_cannot_open, "Cannot read file: $finalName", finalName)
+                        )
                     }
                 }
             } else null,
@@ -747,7 +778,9 @@ object CloudClipboardItem : ItemType(
                 when {
                     tempFile.exists() && tempFile.canRead() -> tempFile.inputStream()
                     localFallback != null && localFallback.exists() && localFallback.canRead() -> localFallback.inputStream()
-                    else -> resolver.openInputStream(uri) ?: throw IOException("无法读取文件：$displayName")
+                    else -> resolver.openInputStream(uri) ?: throw FileUnreadableException(
+                        Env.strOr(R.string.clipboard_err_file_cannot_open, "Cannot read file: $displayName", displayName)
+                    )
                 }
             }
             if (tempFile.exists() && tempFile.length() > 0L && now - tempFile.lastModified() < 5_000L) {
@@ -907,7 +940,10 @@ object CloudClipboardItem : ItemType(
     ) {
         ensureInitialized()
         if (syncingState.value) {
-            val msg = "正在上传文件，请稍候或先取消当前上传。"
+            val msg = Env.strOr(
+                R.string.clipboard_status_already_uploading,
+                "A file upload is already in progress. Wait or cancel the current upload.",
+            )
             statusMessageState.value = msg
             if (fromShortcut) toastOnMain(msg)
             Ticker.refresh(type)
@@ -916,7 +952,10 @@ object CloudClipboardItem : ItemType(
 
         val id = identityState.value
         if (!id.isRegistered) {
-            val msg = "云剪切板尚未注册设备，请在云剪切板设置中配置"
+            val msg = Env.strOr(
+                R.string.clipboard_err_not_registered,
+                "Device is not registered yet. Configure Cloud clipboard in settings.",
+            )
             errorMessageState.value = msg
             if (fromShortcut) toastOnMain(msg)
             Ticker.refresh(type)
@@ -929,15 +968,27 @@ object CloudClipboardItem : ItemType(
         val hadPermissionOrMissingFailure = refreshedSources.any { it.unreadable || !it.exists }
         if (plan.accepted.isEmpty()) {
             if (!hasAllFilesAccess() && (hadPermissionOrMissingFailure || sources.isNotEmpty())) {
-                val permMsg = "缺少文件读取权限，已为您打开「所有文件访问权限」设置，开启后即可上传文件。"
+                val permMsg = Env.strOr(
+                    R.string.clipboard_err_need_all_files_opened,
+                    "File read permission is missing. Opened \"All files access\" settings—turn it on to upload files.",
+                )
                 errorMessageState.value = permMsg
                 statusMessageState.value = null
-                toastOnMain("请开启 BentoBar 的「所有文件访问权限」以读取并上传复制的文件")
+                toastOnMain(
+                    Env.strOr(
+                        R.string.clipboard_toast_enable_all_files_copied,
+                        "Turn on \"All files access\" for BentoBar to read and upload copied files",
+                    )
+                )
                 requestFileAccessPermission()
                 Ticker.refresh(type)
                 return
             }
-            val msg = if (skips.isNotBlank()) "没有可上传的文件。 $skips" else "没有可上传的文件。"
+            val msg = if (skips.isNotBlank()) {
+                Env.strOr(R.string.clipboard_err_no_uploadable_files_skips, "No uploadable files. $skips", skips)
+            } else {
+                Env.strOr(R.string.clipboard_err_no_uploadable_files, "No uploadable files.")
+            }
             errorMessageState.value = msg
             statusMessageState.value = null
             if (fromShortcut) toastOnMain(msg)
@@ -962,9 +1013,20 @@ object CloudClipboardItem : ItemType(
             reading = true,
             canceling = false,
         )
-        statusMessageState.value = "正在上传文件 (1/${plan.accepted.size})：${first.name}…"
+        statusMessageState.value = Env.strOr(
+            R.string.clipboard_status_uploading_first,
+            "Uploading file (1/${plan.accepted.size}): ${first.name}…",
+            plan.accepted.size,
+            first.name,
+        )
         if (fromShortcut) {
-            toastOnMain("开始上传文件到 VPS 面板：${first.name}")
+            toastOnMain(
+                Env.strOr(
+                    R.string.clipboard_toast_uploading_start,
+                    "Uploading file to VPS panel: ${first.name}",
+                    first.name,
+                )
+            )
         }
         Ticker.refresh(type)
 
@@ -991,7 +1053,13 @@ object CloudClipboardItem : ItemType(
                         reading = true,
                         canceling = cancelFlag.get(),
                     )
-                    statusMessageState.value = "正在上传 (${index + 1}/${plan.accepted.size})：${fileItem.name}"
+                    statusMessageState.value = Env.strOr(
+                        R.string.clipboard_status_uploading_n,
+                        "Uploading (${index + 1}/${plan.accepted.size}): ${fileItem.name}",
+                        index + 1,
+                        plan.accepted.size,
+                        fileItem.name,
+                    )
                     Ticker.refresh(type)
 
                     var lastTickMs = 0L
@@ -1031,10 +1099,22 @@ object CloudClipboardItem : ItemType(
                 if (cancelFlag.get()) {
                     canceled = true
                 } else {
-                    val msg = e.message ?: "文件上传失败。"
-                    if (!hasAllFilesAccess() && (e is SecurityException || msg.contains("权限") || msg.contains("无法读取"))) {
+                    val msg = e.message ?: Env.strOr(R.string.clipboard_err_upload_failed, "File upload failed.")
+                    if (!hasAllFilesAccess() && (
+                            e is SecurityException ||
+                                e.cause is SecurityException ||
+                                e is FileReadFailedException ||
+                                e is FileUnreadableException ||
+                                e.cause is FileUnreadableException ||
+                                e is FileNotFoundException ||
+                                e.cause is FileNotFoundException
+                        )
+                    ) {
                         needPermPrompt = true
-                        error = "缺少文件读取权限，请在弹出的系统设置中开启「所有文件访问权限」后重试。"
+                        error = Env.strOr(
+                            R.string.clipboard_err_need_all_files_retry,
+                            "File read permission is missing. Turn on \"All files access\" in the system settings that open, then try again.",
+                        )
                     } else {
                         error = msg
                     }
@@ -1051,7 +1131,12 @@ object CloudClipboardItem : ItemType(
                 }
                 if (needPermPrompt) {
                     mainHandler.post {
-                        toastOnMain("请开启 BentoBar 的「所有文件访问权限」以读取并上传文件")
+                        toastOnMain(
+                            Env.strOr(
+                                R.string.clipboard_toast_enable_all_files,
+                                "Turn on \"All files access\" for BentoBar to read and upload files",
+                            )
+                        )
                         requestFileAccessPermission()
                     }
                 }
@@ -1081,7 +1166,10 @@ object CloudClipboardItem : ItemType(
         ensureInitialized()
         val cleaned = rawText?.trim().orEmpty()
         if (cleaned.isEmpty()) {
-            val msg = "未检测到选中文本或剪贴板内容"
+            val msg = Env.strOr(
+                R.string.clipboard_err_no_text_or_clip,
+                "No selected text or clipboard content detected",
+            )
             errorMessageState.value = msg
             if (fromShortcut) toastOnMain(msg)
             Ticker.refresh(type)
@@ -1099,7 +1187,10 @@ object CloudClipboardItem : ItemType(
 
         val id = identityState.value
         if (!id.isRegistered) {
-            val msg = "云剪切板尚未注册设备，请在云剪切板设置中配置"
+            val msg = Env.strOr(
+                R.string.clipboard_err_not_registered,
+                "Device is not registered yet. Configure Cloud clipboard in settings.",
+            )
             errorMessageState.value = msg
             if (fromShortcut) toastOnMain(msg)
             Ticker.refresh(type)
@@ -1108,7 +1199,7 @@ object CloudClipboardItem : ItemType(
 
         syncingState.value = true
         errorMessageState.value = null
-        statusMessageState.value = "正在发送到云剪切板…"
+        statusMessageState.value = Env.strOr(R.string.clipboard_status_sending, "Sending to cloud clipboard…")
         Ticker.refresh(type)
 
         executor.execute {
@@ -1118,13 +1209,23 @@ object CloudClipboardItem : ItemType(
                 entriesState.value = updated
                 CloudClipboardStore.saveHistory(updated)
                 val preview = created.preview(28)
-                statusMessageState.value = "已发送到云服务器：$preview"
+                statusMessageState.value = Env.strOr(
+                    R.string.clipboard_status_sent_to_server,
+                    "Sent to cloud server: $preview",
+                    preview,
+                )
                 errorMessageState.value = null
                 if (fromShortcut) {
-                    toastOnMain("已发送到云剪切板：$preview")
+                    toastOnMain(
+                        Env.strOr(
+                            R.string.clipboard_toast_sent_to_cloud,
+                            "Sent to cloud clipboard: $preview",
+                            preview,
+                        )
+                    )
                 }
             } catch (e: Exception) {
-                val err = e.message ?: "发送失败"
+                val err = e.message ?: Env.strOr(R.string.clipboard_err_send_failed, "Send failed")
                 errorMessageState.value = err
                 statusMessageState.value = null
                 if (fromShortcut) {
@@ -1142,7 +1243,10 @@ object CloudClipboardItem : ItemType(
         val id = identityState.value
         if (!id.isRegistered && id.sessionCookie.isBlank()) {
             if (!quiet) {
-                errorMessageState.value = "请先在设置中注册设备或配置面板连接"
+                errorMessageState.value = Env.strOr(
+                    R.string.clipboard_err_configure_first,
+                    "Please register this device or configure the panel connection in settings first",
+                )
             }
             return
         }
@@ -1150,7 +1254,7 @@ object CloudClipboardItem : ItemType(
         syncingState.value = true
         if (!quiet) {
             errorMessageState.value = null
-            statusMessageState.value = "正在同步云端剪切板…"
+            statusMessageState.value = Env.strOr(R.string.clipboard_status_syncing_cloud, "Syncing cloud clipboard…")
         }
         Ticker.refresh(type)
 
@@ -1163,15 +1267,22 @@ object CloudClipboardItem : ItemType(
                 CloudClipboardStore.saveHistory(merged)
                 errorMessageState.value = null
                 if (!quiet) {
-                    statusMessageState.value = if (remoteItems.isEmpty()) {
-                        "云端暂无剪切板内容"
-                    } else {
-                        "已同步 ${remoteItems.size} 条云端内容"
+                    statusMessageState.value = when {
+                        remoteItems.isEmpty() -> Env.strOr(R.string.clipboard_status_cloud_empty, "No items in cloud clipboard")
+                        remoteItems.size == 1 -> Env.strOr(R.string.clipboard_status_synced_one, "Synced 1 cloud item")
+                        else -> Env.strOr(
+                            R.string.clipboard_status_synced_count,
+                            "Synced ${remoteItems.size} cloud items",
+                            remoteItems.size,
+                        )
                     }
                 }
             } catch (e: Exception) {
                 if (!quiet) {
-                    errorMessageState.value = e.message ?: "拉取云剪切板失败"
+                    errorMessageState.value = e.message ?: Env.strOr(
+                        R.string.clipboard_err_pull_failed,
+                        "Failed to pull cloud clipboard",
+                    )
                     statusMessageState.value = null
                 }
             } finally {
@@ -1211,7 +1322,7 @@ object CloudClipboardItem : ItemType(
         ensureInitialized()
         syncingState.value = true
         errorMessageState.value = null
-        statusMessageState.value = "正在向面板注册设备…"
+        statusMessageState.value = Env.strOr(R.string.clipboard_status_enrolling, "Registering device with panel…")
         Ticker.refresh(type)
 
         executor.execute {
@@ -1224,10 +1335,14 @@ object CloudClipboardItem : ItemType(
             }
             syncingState.value = false
             result.onSuccess {
-                statusMessageState.value = "设备已注册 (${it.displayName})"
+                statusMessageState.value = Env.strOr(
+                    R.string.clipboard_status_enrolled,
+                    "Device registered (${it.displayName})",
+                    it.displayName,
+                )
                 errorMessageState.value = null
             }.onFailure { e ->
-                errorMessageState.value = e.message ?: "注册失败"
+                errorMessageState.value = e.message ?: Env.strOr(R.string.clipboard_err_enroll_failed, "Registration failed")
                 statusMessageState.value = null
             }
             Ticker.refresh(type)
@@ -1258,7 +1373,12 @@ object CloudClipboardItem : ItemType(
         if (contentToCopy.isBlank()) return
         Env.copy(contentToCopy)
         localClipState.value = contentToCopy
-        statusMessageState.value = "已复制到本机剪切板：${entry.preview(24)}"
+        val preview = entry.preview(24)
+        statusMessageState.value = Env.strOr(
+            R.string.clipboard_status_copied_entry,
+            "Copied to local clipboard: $preview",
+            preview,
+        )
         errorMessageState.value = null
         Ticker.refresh(type)
 
@@ -1269,7 +1389,7 @@ object CloudClipboardItem : ItemType(
                 }
             }
         } else {
-            toastOnMain("已复制到本机剪切板")
+            toastOnMain(Env.strOr(R.string.clipboard_toast_copied, "Copied to local clipboard"))
             host.close()
         }
     }
@@ -1281,15 +1401,31 @@ object CloudClipboardItem : ItemType(
         val syncing = syncingState.value
         val error = errorMessageState.value
         val shortcut = shortcutOf(item)
-        val shortcutText = if (isShortcutEnabled(item)) shortcut.format() else "未启用"
+        val shortcutText = if (isShortcutEnabled(item)) {
+            shortcut.format()
+        } else {
+            Env.strOr(R.string.clipboard_shortcut_disabled, "Disabled")
+        }
 
         val iconSym = "brand:cloud_clipboard"
 
         val statusSummary = when {
-            syncing -> "正在同步…"
+            syncing -> Env.strOr(R.string.clipboard_state_syncing, "Syncing…")
             error != null -> error
-            id.isRegistered -> "已连接 (${id.displayName.ifBlank { id.deviceId }}) · ${entries.size} 条记录"
-            else -> "未注册设备"
+            id.isRegistered -> {
+                val deviceName = id.displayName.ifBlank { id.deviceId }
+                if (entries.size == 1) {
+                    Env.strOr(R.string.clipboard_state_connected_one, "Connected ($deviceName) · 1 item", deviceName)
+                } else {
+                    Env.strOr(
+                        R.string.clipboard_state_connected,
+                        "Connected ($deviceName) · ${entries.size} items",
+                        deviceName,
+                        entries.size,
+                    )
+                }
+            }
+            else -> Env.strOr(R.string.clipboard_state_unregistered, "Device not registered")
         }
 
         return ItemState(
@@ -1298,8 +1434,13 @@ object CloudClipboardItem : ItemType(
             text = null,
             active = id.isRegistered || entries.isNotEmpty(),
             tone = if (error != null) Tone.WARN else Tone.NORMAL,
-            desc = "云剪切板: $statusSummary",
-            tooltip = "云剪切板 · $statusSummary · 快捷键 $shortcutText",
+            desc = Env.strOr(R.string.clipboard_state_desc, "Cloud clipboard: $statusSummary", statusSummary),
+            tooltip = Env.strOr(
+                R.string.clipboard_state_tooltip,
+                "Cloud clipboard · $statusSummary · Shortcut $shortcutText",
+                statusSummary,
+                shortcutText,
+            ),
             textLimit = 0,
             widthKey = null,
         )
@@ -1451,17 +1592,21 @@ object CloudClipboardItem : ItemType(
         }
 
         val subtitle = when {
-            uploadProgress != null -> "正在上传 ${uploadProgress!!.fileName} (${uploadProgress!!.percent}%)"
-            syncing -> "正在与云服务器同步…"
-            id.isRegistered -> buildString {
-                append("已连接 · ")
-                append(id.displayName.ifBlank { id.deviceId })
+            uploadProgress != null -> stringResource(
+                R.string.clipboard_menu_sub_uploading,
+                uploadProgress!!.fileName,
+                uploadProgress!!.percent,
+            )
+            syncing -> stringResource(R.string.clipboard_menu_sub_syncing)
+            id.isRegistered -> {
+                val name = id.displayName.ifBlank { id.deviceId }
                 if (shortcutEnabled) {
-                    append(" · 快捷键 ")
-                    append(shortcut.format())
+                    stringResource(R.string.clipboard_menu_sub_connected_shortcut, name, shortcut.format())
+                } else {
+                    stringResource(R.string.clipboard_menu_sub_connected, name)
                 }
             }
-            else -> "未注册设备 · 点击下方「云剪切板设置」配置连接"
+            else -> stringResource(R.string.clipboard_menu_sub_unregistered)
         }
 
         val hasFileAccess = hasAllFilesAccess()
@@ -1474,7 +1619,7 @@ object CloudClipboardItem : ItemType(
             trailing = {
                 SmallIconButton(
                     sym = Sym.REFRESH,
-                    label = "刷新云端剪切板",
+                    label = stringResource(R.string.clipboard_refresh_cd),
                     enabled = !syncing,
                 ) {
                     refreshFromCloud(quiet = false)
@@ -1484,8 +1629,8 @@ object CloudClipboardItem : ItemType(
             if (!hasFileAccess) {
                 MenuEntry(
                     icon = Sym.LOCK_OPEN,
-                    label = "开启文件读取权限（上传文件必选）",
-                    sub = "当前未授予「所有文件访问权限」，点击打开系统设置一键授权",
+                    label = stringResource(R.string.clipboard_menu_perm_label),
+                    sub = stringResource(R.string.clipboard_menu_perm_sub),
                 ) {
                     host.close()
                     requestFileAccessPermission()
@@ -1493,7 +1638,7 @@ object CloudClipboardItem : ItemType(
                 MenuDivider()
             }
 
-            SectionLabel("快捷发送文字 / 文件")
+            SectionLabel(stringResource(R.string.clipboard_menu_section_quick_send))
 
             val canSubmitInput = !syncing && (stagedFiles.isNotEmpty() || quickText.isNotBlank() || localClipFiles.isNotEmpty())
             Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
@@ -1523,18 +1668,22 @@ object CloudClipboardItem : ItemType(
                             label = {
                                 Text(
                                     if (stagedFiles.isNotEmpty()) {
-                                        "已选复制的文件 (${stagedFiles.size} 个)，回车或点发送上传"
+                                        pluralStringResource(
+                                            R.plurals.clipboard_menu_files_staged_label,
+                                            stagedFiles.size,
+                                            stagedFiles.size,
+                                        )
                                     } else {
-                                        "发送文字或粘贴复制的文件到云服务器"
+                                        stringResource(R.string.clipboard_menu_input_label)
                                     }
                                 )
                             },
                             placeholder = {
                                 Text(
                                     if (id.isRegistered) {
-                                        "输入内容，或按 Ctrl+V / 点右侧粘贴图标粘入复制的文件"
+                                        stringResource(R.string.clipboard_menu_input_hint)
                                     } else {
-                                        "请先在设置中完成设备注册"
+                                        stringResource(R.string.clipboard_menu_input_hint_unregistered)
                                     }
                                 )
                             },
@@ -1543,7 +1692,7 @@ object CloudClipboardItem : ItemType(
                                     if (quickText.isNotEmpty() || stagedFiles.isNotEmpty()) {
                                         SmallIconButton(
                                             sym = Sym.CLOSE,
-                                            label = "清空输入框",
+                                            label = stringResource(R.string.clipboard_menu_clear_input),
                                         ) {
                                             userEditedInput = true
                                             stagedFiles = emptyList()
@@ -1552,7 +1701,7 @@ object CloudClipboardItem : ItemType(
                                     }
                                     SmallIconButton(
                                         sym = Sym.CONTENT_PASTE,
-                                        label = "粘贴剪贴板文本或文件到输入框",
+                                        label = stringResource(R.string.clipboard_menu_paste_input),
                                     ) {
                                         pasteClipboardIntoInput()
                                     }
@@ -1602,16 +1751,28 @@ object CloudClipboardItem : ItemType(
                         onClick = { submitInput() },
                         enabled = canSubmitInput,
                     ) {
-                        Text("发送", maxLines = 1)
+                        Text(stringResource(R.string.clipboard_menu_send), maxLines = 1)
                     }
                 }
             }
 
             uploadProgress?.let { progress ->
                 val detailText = if (progress.reading) {
-                    "第 ${progress.fileIndex + 1} 个，共 ${progress.fileCount} 个 · ${CloudClipboardFiles.formatBytes(progress.fileSize)} · 正在读取…"
+                    stringResource(
+                        R.string.clipboard_upload_reading_detail,
+                        progress.fileIndex + 1,
+                        progress.fileCount,
+                        CloudClipboardFiles.formatBytes(progress.fileSize),
+                    )
                 } else {
-                    "第 ${progress.fileIndex + 1} 个，共 ${progress.fileCount} 个 · ${CloudClipboardFiles.formatBytes(progress.fileSent)} / ${CloudClipboardFiles.formatBytes(progress.fileSize)} (${progress.percent}%)"
+                    stringResource(
+                        R.string.clipboard_upload_progress_detail,
+                        progress.fileIndex + 1,
+                        progress.fileCount,
+                        CloudClipboardFiles.formatBytes(progress.fileSent),
+                        CloudClipboardFiles.formatBytes(progress.fileSize),
+                        progress.percent,
+                    )
                 }
                 Column(
                     modifier = Modifier
@@ -1647,7 +1808,10 @@ object CloudClipboardItem : ItemType(
                             enabled = !progress.canceling,
                         ) {
                             Text(
-                                text = if (progress.canceling) "取消中" else "取消",
+                                text = stringResource(
+                                    if (progress.canceling) R.string.clipboard_upload_canceling
+                                    else R.string.clipboard_upload_cancel
+                                ),
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
@@ -1664,8 +1828,11 @@ object CloudClipboardItem : ItemType(
             }
             MenuEntry(
                 icon = Sym.SEND,
-                label = if (localClipFiles.isNotEmpty()) "发送本机当前复制的文件" else "发送本机当前剪切板",
-                sub = clipPreview ?: "读取本机当前复制的文本或文件并上传到云服务器",
+                label = stringResource(
+                    if (localClipFiles.isNotEmpty()) R.string.clipboard_menu_send_local_files
+                    else R.string.clipboard_menu_send_local_clip
+                ),
+                sub = clipPreview ?: stringResource(R.string.clipboard_menu_send_local_sub),
                 enabled = !syncing,
             ) {
                 val latestSnap = readLocalClipboardSnapshot()
@@ -1685,13 +1852,16 @@ object CloudClipboardItem : ItemType(
             }
 
             MenuDivider()
-            SectionLabel("云端剪切板内容 (${entries.size})")
+            SectionLabel(stringResource(R.string.clipboard_menu_section_cloud_items, entries.size))
 
             if (entries.isNotEmpty()) {
                 val latest = entries.first()
                 MenuEntry(
                     icon = Sym.ARROW_DOWNWARD,
-                    label = if (pasteOnClick) "快捷接收并粘贴最新云端内容" else "快捷接收最新云端内容",
+                    label = stringResource(
+                        if (pasteOnClick) R.string.clipboard_menu_receive_paste_latest
+                        else R.string.clipboard_menu_receive_latest
+                    ),
                     sub = latest.preview(42),
                 ) {
                     receiveEntry(latest, pasteOnClick, host)
@@ -1709,7 +1879,7 @@ object CloudClipboardItem : ItemType(
                         label = entry.preview(42),
                         sub = subLine,
                         trailing = {
-                            SmallIconButton(Sym.DELETE, "删除此条目") {
+                            SmallIconButton(Sym.DELETE, stringResource(R.string.clipboard_menu_delete_entry)) {
                                 deleteCloudEntry(entry)
                             }
                         },
@@ -1720,9 +1890,9 @@ object CloudClipboardItem : ItemType(
             } else {
                 MenuNote(
                     if (id.isRegistered) {
-                        "暂无云端记录。可按 ${shortcut.format()} 一键复制所选文本或文件上传，或点击右上角刷新。"
+                        stringResource(R.string.clipboard_menu_empty_registered, shortcut.format())
                     } else {
-                        "尚未连接云服务器。请打开下方「云剪切板设置」填写面板地址与一次性注册码。"
+                        stringResource(R.string.clipboard_menu_empty_unregistered)
                     }
                 )
             }
@@ -1730,7 +1900,7 @@ object CloudClipboardItem : ItemType(
             MenuDivider()
             MenuEntry(
                 icon = Sym.REFRESH,
-                label = "从云服务器刷新剪切板",
+                label = stringResource(R.string.clipboard_menu_refresh_from_server),
                 detail = if (shortcutEnabled) shortcut.format() else null,
                 enabled = !syncing,
             ) {
@@ -1738,7 +1908,7 @@ object CloudClipboardItem : ItemType(
             }
             MenuEntry(
                 icon = Sym.OPEN_IN_NEW,
-                label = "打开云剪切板网页端",
+                label = stringResource(R.string.clipboard_menu_open_web),
             ) {
                 host.close()
                 val targetUrl = id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }
@@ -1774,7 +1944,7 @@ object CloudClipboardItem : ItemType(
         }
 
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("文件读取权限 (复制本地文件上传)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.clipboard_opt_file_access_heading), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier
@@ -1789,17 +1959,19 @@ object CloudClipboardItem : ItemType(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (hasFileAccess) "已授予「所有文件访问权限」" else "尚未授予「所有文件访问权限」",
+                        text = stringResource(
+                            if (hasFileAccess) R.string.clipboard_opt_file_access_granted
+                            else R.string.clipboard_opt_file_access_missing
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = if (hasFileAccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     )
                     Text(
-                        text = if (hasFileAccess) {
-                            "可直接粘贴或使用快捷键上传文件管理器中复制的任意文件"
-                        } else {
-                            "上传本机复制的文件需要读取存储权限，请点击右侧按钮开启"
-                        },
+                        text = stringResource(
+                            if (hasFileAccess) R.string.clipboard_opt_file_access_granted_help
+                            else R.string.clipboard_opt_file_access_missing_help
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1807,11 +1979,11 @@ object CloudClipboardItem : ItemType(
                 Spacer(Modifier.width(8.dp))
                 if (hasFileAccess) {
                     OutlinedButton(onClick = { requestFileAccessPermission() }) {
-                        Text("权限设置")
+                        Text(stringResource(R.string.clipboard_opt_file_access_manage))
                     }
                 } else {
                     FilledTonalButton(onClick = { requestFileAccessPermission() }) {
-                        Text("开启文件权限")
+                        Text(stringResource(R.string.clipboard_opt_file_access_enable))
                     }
                 }
             }
@@ -1819,11 +1991,11 @@ object CloudClipboardItem : ItemType(
 
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("快捷键一键复制并上传", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.clipboard_opt_shortcut_heading), style = MaterialTheme.typography.labelLarge)
             SwitchRow(
-                label = "启用全局快捷键一键复制到云服务器",
+                label = stringResource(R.string.clipboard_opt_shortcut_enable),
                 checked = shortcutEnabled,
-                help = "选中文字或复制文件后按下快捷键，自动上传到云剪切板",
+                help = stringResource(R.string.clipboard_opt_shortcut_help),
             ) { enabled ->
                 set(item.with("shortcutEnabled", if (enabled) null else "false"))
             }
@@ -1865,20 +2037,29 @@ object CloudClipboardItem : ItemType(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (recordingShortcut) "请按下组合键 (如 Ctrl + Alt + C，按 Esc 取消)…" else "当前快捷键：${currentShortcut.format()}",
+                        text = if (recordingShortcut) {
+                            stringResource(R.string.clipboard_opt_shortcut_recording)
+                        } else {
+                            stringResource(R.string.clipboard_opt_shortcut_current, currentShortcut.format())
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = if (recordingShortcut) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "点击此处可直接按键录制自定义快捷键，或在下方选择常用预设",
+                        text = stringResource(R.string.clipboard_opt_shortcut_record_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { recordingShortcut = !recordingShortcut }) {
-                    Text(if (recordingShortcut) "取消录制" else "录制快捷键")
+                    Text(
+                        stringResource(
+                            if (recordingShortcut) R.string.clipboard_opt_shortcut_cancel_record
+                            else R.string.clipboard_opt_shortcut_record
+                        )
+                    )
                 }
             }
 
@@ -1894,34 +2075,38 @@ object CloudClipboardItem : ItemType(
         }
 
         SwitchRow(
-            label = "点击条目直接粘贴到当前输入框",
+            label = stringResource(R.string.clipboard_opt_paste_on_click),
             checked = item.optBool("pasteOnClick", false),
-            help = "同时复制内容至本机剪切板",
+            help = stringResource(R.string.clipboard_opt_paste_on_click_help),
         ) { paste ->
             set(item.with("pasteOnClick", if (paste) "true" else null))
         }
 
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("云服务器连接与设备注册 (NetTransfer)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.clipboard_opt_connection_heading), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             InfoRow(
-                label = "当前连接状态",
-                value = if (id.isRegistered) "已注册 (${id.displayName} · ID ${id.deviceId.take(10)})" else "未注册设备",
+                label = stringResource(R.string.clipboard_opt_connection_status),
+                value = if (id.isRegistered) {
+                    stringResource(R.string.clipboard_opt_registered_value, id.displayName, id.deviceId.take(10))
+                } else {
+                    stringResource(R.string.clipboard_state_unregistered)
+                },
                 valueColor = if (id.isRegistered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             val receiveEnabled by RemoteKeyboardReceiver.receiveEnabledState.collectAsState()
             val receiveStatus by RemoteKeyboardReceiver.statusState.collectAsState()
             SwitchRow(
-                label = "允许本机接收远程文字与链接",
+                label = stringResource(R.string.clipboard_opt_receive_enable),
                 checked = receiveEnabled,
-                help = "开启后可直接接收其他设备发来的文字、粘贴与打开链接指令（锁屏或息屏时自动暂停）",
+                help = stringResource(R.string.clipboard_opt_receive_help),
             ) { enabled ->
                 RemoteKeyboardReceiver.setReceiveEnabled(enabled)
             }
             InfoRow(
-                label = "远程接收状态",
+                label = stringResource(R.string.clipboard_opt_receive_status),
                 value = RemoteKeyboardReceiver.statusLabel(receiveStatus),
                 valueColor = when (receiveStatus) {
                     ReceiveStatus.RECEIVING -> MaterialTheme.colorScheme.primary
@@ -1936,10 +2121,10 @@ object CloudClipboardItem : ItemType(
             var enrollCodeInput by remember { mutableStateOf("") }
 
             TextRow(
-                label = "云服务器面板地址 (VPS URL)",
+                label = stringResource(R.string.clipboard_opt_vps_url),
                 value = vpsUrlInput,
                 placeholder = CloudClipboardProtocol.DEFAULT_VPS_URL,
-                help = "默认 https://vps.why.band，支持自动分片握手连接",
+                help = stringResource(R.string.clipboard_opt_vps_url_help),
             ) { next ->
                 vpsUrlInput = next
                 val updated = id.copy(vpsUrl = next.trim().trimEnd('/'))
@@ -1948,10 +2133,10 @@ object CloudClipboardItem : ItemType(
             }
 
             TextRow(
-                label = "本机设备显示名称",
+                label = stringResource(R.string.clipboard_opt_device_name),
                 value = displayNameInput,
                 placeholder = "Googlebook",
-                help = "发送云剪切板时显示的来源设备名",
+                help = stringResource(R.string.clipboard_opt_device_name_help),
             ) { next ->
                 displayNameInput = next
                 val updated = id.copy(displayName = next.trim())
@@ -1967,8 +2152,8 @@ object CloudClipboardItem : ItemType(
                 OutlinedTextField(
                     value = enrollCodeInput,
                     onValueChange = { enrollCodeInput = it },
-                    label = { Text("一次性注册码 (面板「设备」页生成)") },
-                    placeholder = { Text("输入注册码以生成 Ed25519 密钥并绑定设备") },
+                    label = { Text(stringResource(R.string.clipboard_opt_enroll_code)) },
+                    placeholder = { Text(stringResource(R.string.clipboard_opt_enroll_code_hint)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -1985,15 +2170,19 @@ object CloudClipboardItem : ItemType(
                         }
                     },
                 ) {
-                    Text(if (id.isRegistered) "重新注册" else "注册设备")
+                    Text(
+                        stringResource(
+                            if (id.isRegistered) R.string.clipboard_opt_re_enroll else R.string.clipboard_opt_enroll
+                        )
+                    )
                 }
             }
 
             TextRow(
-                label = "面板 Session Cookie (可选，旧版服务端备用)",
+                label = stringResource(R.string.clipboard_opt_session_cookie),
                 value = sessionCookieInput,
                 placeholder = "nettransfer_session=...",
-                help = "新版服务端已支持 Ed25519 签名直接拉取与删除，无需填写；仅在 VPS 尚未更新重启时作为备用",
+                help = stringResource(R.string.clipboard_opt_session_cookie_help),
             ) { next ->
                 sessionCookieInput = next
                 val updated = id.copy(sessionCookie = next.trim())
@@ -2026,28 +2215,41 @@ object CloudClipboardItem : ItemType(
                     enabled = !syncing,
                     onClick = { refreshFromCloud(quiet = false) },
                 ) {
-                    Text("立即同步云端")
+                    Text(stringResource(R.string.clipboard_opt_sync_now))
                 }
                 OutlinedButton(
                     onClick = {
                         val raw = readLocalClipboard() ?: localClipState.value
                         if (raw.isBlank()) {
-                            errorMessageState.value = "请先复制 agent.json 内容到本机剪贴板"
+                            errorMessageState.value = Env.strOr(
+                                R.string.clipboard_err_copy_agent_json_first,
+                                "Copy agent.json contents to the local clipboard first",
+                            )
                         } else {
                             runCatching {
                                 val imported = CloudClipboardStore.importIdentityJson(raw)
                                 identityState.value = imported
                                 RemoteKeyboardReceiver.onIdentityUpdated()
-                                statusMessageState.value = "已导入设备凭证：${imported.displayName} (${imported.deviceId})"
+                                statusMessageState.value = Env.strOr(
+                                    R.string.clipboard_status_imported_identity,
+                                    "Imported device credentials: ${imported.displayName} (${imported.deviceId})",
+                                    imported.displayName,
+                                    imported.deviceId,
+                                )
                                 errorMessageState.value = null
                                 Ticker.refresh(type)
                             }.onFailure { e ->
-                                errorMessageState.value = "导入 agent.json 失败：${e.message}"
+                                val detail = e.message.orEmpty()
+                                errorMessageState.value = Env.strOr(
+                                    R.string.clipboard_err_import_agent_json_failed,
+                                    "Failed to import agent.json: $detail",
+                                    detail,
+                                )
                             }
                         }
                     },
                 ) {
-                    Text("从剪贴板导入 agent.json")
+                    Text(stringResource(R.string.clipboard_opt_import_agent_json))
                 }
                 if (id.isRegistered) {
                     TextButton(
@@ -2059,11 +2261,14 @@ object CloudClipboardItem : ItemType(
                             identityState.value = cleared
                             CloudClipboardStore.saveIdentity(cleared, clearExternalOnUnregister = true)
                             RemoteKeyboardReceiver.onIdentityUpdated()
-                            statusMessageState.value = "已清除本机设备注册凭证"
+                            statusMessageState.value = Env.strOr(
+                                R.string.clipboard_status_cleared_identity,
+                                "Cleared local device credentials",
+                            )
                             Ticker.refresh(type)
                         },
                     ) {
-                        Text("清除凭证", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.clipboard_opt_clear_identity), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }

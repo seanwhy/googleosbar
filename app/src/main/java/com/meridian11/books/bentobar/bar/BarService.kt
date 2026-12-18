@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Path
@@ -68,6 +69,7 @@ import com.meridian11.books.bentobar.items.RemoteKeyboardTextRules
 import com.meridian11.books.bentobar.items.SmartKeyboardRouter
 import com.meridian11.books.bentobar.items.LocalPointerKind
 import com.meridian11.books.bentobar.items.Items
+import com.meridian11.books.bentobar.items.Notify
 import com.meridian11.books.bentobar.items.Settle
 import com.meridian11.books.bentobar.items.Ticker
 import com.meridian11.books.bentobar.ui.Motion
@@ -658,6 +660,11 @@ class BarController(private val service: AccessibilityService) {
         val step = BarRules.afterConfig(diff)
         Log.i(tag, "configuration changed 0x${Integer.toHexString(diff)}: ${step.name.lowercase()}")
         if (step == BarRules.AfterConfig.RESET) { menus.closeMenu(now = true); menus.hideTip() }
+        if ((diff and ActivityInfo.CONFIG_LOCALE) != 0 || step == BarRules.AfterConfig.RESET) {
+            Notify.channels(service)
+            Chips.update(service)
+            if (Ticker.running) Ticker.refresh()
+        }
         main.postDelayed(scanNow, 200)
         if (step == BarRules.AfterConfig.RESET) colors.readSoon(ColorWatch.Cause.SLOW, 500)
     }

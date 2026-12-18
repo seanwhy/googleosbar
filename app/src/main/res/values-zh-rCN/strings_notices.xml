@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_notices_title">通知图标</string>
+    <string name="item_notices_desc">将其他应用的通知显示为图标（每个应用一个）；在弹出面板中查看通知列表</string>
+    <string name="trigger_notices">其他应用有通知时</string>
+    <string name="trigger_notices_short">有通知时显示</string>
+
+    <string name="notices_none">暂无通知</string>
+    <string name="notices_needs_access">需要通知读取权限</string>
+    <plurals name="notices_count">
+        <item quantity="other">%1$d 条通知</item>
+    </plurals>
+    <plurals name="notices_desc">
+        <item quantity="other">%1$d 条通知，来自 %2$s</item>
+    </plurals>
+    <string name="notices_row">%1$s · %2$s</string>
+    <string name="notices_dismiss">清除 %1$s 的通知</string>
+    <string name="notices_clear_all">全部清除</string>
+    <string name="notices_note">仅在显示此项目时读取，且仅保存在内存中。</string>
+    <string name="notices_cant_open">无法从此处打开此通知</string>
+
+    <string name="notices_limit">状态栏显示的应用数</string>
+    <plurals name="notices_apps">
+        <item quantity="other">%1$d 个应用</item>
+    </plurals>
+    <string name="notices_ongoing">在状态栏中显示进行中的通知</string>
+    <string name="notices_ongoing_help">下载、通话及后台运行中的应用通知。它们在结束前会一直保持存在，因此该项目也会持续显示。</string>
+    <string name="notices_text">通知正文</string>
+    <string name="notices_text_help">关闭后，弹出面板仅按应用名称与标题列出每条通知。</string>
+
+    <string name="notices_live">%1$s %2$s</string>
+    <string name="notices_live_desc">%1$s：%2$s，%3$s</string>
+</resources>

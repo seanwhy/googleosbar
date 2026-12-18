@@ -2,6 +2,7 @@ package com.meridian11.books.bentobar.items
 
 import android.os.Handler
 import android.os.Looper
+import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.BarService
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Section
@@ -24,7 +25,7 @@ data class SmartRouterSnapshot(
     val enabled: Boolean = false,
     val desiredTarget: SmartRouteTarget = SmartRouteTarget.LOCAL,
     val reason: DecisionReason = DecisionReason.DISABLED,
-    val detail: String = "未开启智能联动",
+    val detail: String = Env.strOr(R.string.keyboard_smart_detail_disabled, "Smart routing is off"),
     val manualCooldownRemainingMs: Long = 0L,
     val typingHoldActive: Boolean = false,
     val localPointerAgeMs: Long = RemoteActivitySample.NO_ACTIVITY_MS,
@@ -257,7 +258,7 @@ object SmartKeyboardRouter {
                 enabled = false,
                 desiredTarget = currentSessionTarget(),
                 reason = DecisionReason.DISABLED,
-                detail = "智能联动未开启",
+                detail = Env.strOr(R.string.keyboard_smart_detail_disabled, "Smart routing is off"),
             )
             if (wasEnabled) {
                 Ticker.refresh(RemoteKeyboardItem.type)
@@ -422,7 +423,7 @@ object SmartKeyboardRouter {
                         deviceId = dev.id,
                         reachable = false,
                         sampledAtMs = sampledAt,
-                        error = if (ips.isEmpty()) "unreachable" else "直连未响应",
+                        error = if (ips.isEmpty()) "unreachable" else "direct_no_response",
                     )
                 },
             )
@@ -433,7 +434,10 @@ object SmartKeyboardRouter {
             remoteSamples[sample.deviceId] = sample
             if (sample.reachable) anyOk = true
         }
-        lastPollError = if (anyOk || pairs.isEmpty()) null else "VM 网桥与直连遥测均未响应"
+        lastPollError = if (anyOk || pairs.isEmpty()) null else Env.strOr(
+            R.string.keyboard_smart_poll_all_failed,
+            "No response from VM bridge or direct telemetry",
+        )
     }
 
     fun evaluateNow() {
@@ -493,7 +497,7 @@ object SmartKeyboardRouter {
 
         if (decision.shouldSwitch && decision.target != curTarget) {
             fun labelFor(t: SmartRouteTarget): String = if (t.kind == SmartTargetKind.LOCAL) {
-                "本机"
+                Env.strOr(R.string.keyboard_local_device, "Local")
             } else {
                 devices.firstOrNull { it.id == t.deviceId }?.displayTitle ?: t.deviceId
             }

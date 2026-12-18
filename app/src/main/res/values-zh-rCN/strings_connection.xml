@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_connection_title">连接状态</string>
+    <string name="item_connection_desc">在离线、需要登录认证、无互联网连接或使用 VPN 时显示提示</string>
+    <string name="trigger_connection">网络连接需要留意时（离线、无互联网、需要登录页面或使用 VPN）</string>
+    <string name="trigger_connection_no_vpn">网络连接需要留意时（离线、无互联网或需要登录页面）</string>
+    <string name="trigger_connection_short">需要留意网络时显示</string>
+    <string name="connection_offline">离线</string>
+    <string name="connection_sign_in">需登录</string>
+    <string name="connection_no_internet">无互联网</string>
+    <string name="connection_vpn">VPN</string>
+    <string name="connection_metered">计费网络</string>
+    <string name="connection_says_offline">未连接</string>
+    <string name="connection_says_sign_in">此网络需要登录认证</string>
+    <string name="connection_says_no_internet">已连接，但无法访问互联网</string>
+    <string name="connection_says_vpn">已通过 VPN 连接</string>
+    <string name="connection_says_metered">已连接到按流量计费的网络</string>
+    <string name="connection_says_fine">已连接</string>
+    <string name="connection_desc">连接状态：%1$s</string>
+    <string name="connection_row_link">网络</string>
+    <string name="connection_link_none">无</string>
+    <string name="connection_link_wifi">Wi-Fi</string>
+    <string name="connection_link_ethernet">以太网</string>
+    <string name="connection_link_mobile">移动数据</string>
+    <string name="connection_link_other">其他</string>
+    <string name="connection_row_internet">互联网</string>
+    <string name="connection_internet_works">可访问</string>
+    <string name="connection_internet_sign_in">需要登录</string>
+    <string name="connection_internet_none">无法访问</string>
+    <string name="connection_row_vpn">VPN</string>
+    <string name="connection_row_metered">按流量计费</string>
+    <string name="connection_yes">是</string>
+    <string name="connection_no">否</string>
+    <string name="connection_settings">网络设置</string>
+    <string name="connection_vpn_counts">使用 VPN 时显示</string>
+    <string name="connection_vpn_counts_help">用于此项目的显示规则：正在使用 VPN 也算作需要显示的状态。</string>
+</resources>

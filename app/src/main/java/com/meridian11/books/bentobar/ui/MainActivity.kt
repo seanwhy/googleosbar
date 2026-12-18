@@ -94,7 +94,10 @@ class MainActivity : ComponentActivity() {
                     if (missing.isNotEmpty()) {
                         runCatching { requestPermissions(missing.toTypedArray(), 2) }
                     } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                        Notice.post("云剪切板上传本地文件需开启「所有文件访问权限」", "去开启") { openAllFilesAccess(this) }
+                        Notice.post(
+                            getString(R.string.clipboard_notice_files_access_needed),
+                            getString(R.string.clipboard_action_enable)
+                        ) { openAllFilesAccess(this) }
                     }
                 }
             }
@@ -263,7 +266,10 @@ class MainActivity : ComponentActivity() {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
                 !android.os.Environment.isExternalStorageManager()
             ) {
-                Notice.post("云剪切板上传本地文件需开启「所有文件访问权限」", "去开启") { openAllFilesAccess(this) }
+                Notice.post(
+                    getString(R.string.clipboard_notice_files_access_needed),
+                    getString(R.string.clipboard_action_enable)
+                ) { openAllFilesAccess(this) }
             }
         } else {
             // Refused, and Android won't show its dialog again: say where it can still be allowed.

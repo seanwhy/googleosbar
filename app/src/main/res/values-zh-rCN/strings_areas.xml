@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="areas_label">区域</string>
+    <string name="areas_left">左侧</string>
+    <string name="areas_middle">中间</string>
+    <string name="areas_right">右侧</string>
+    <string name="areas_look_several">项目目前分布在多个区域。选择其一会将全部项目移至该区域。</string>
+    <string name="areas_moved_all">已将全部项目移至%1$s。</string>
+    <string name="areas_add">添加区域</string>
+    <string name="areas_left_where">位于时钟之后</string>
+    <string name="areas_middle_where">在可用空间中居中</string>
+    <string name="areas_right_where">位于系统图标旁</string>
+    <string name="areas_add_item">向%1$s添加项目</string>
+    <string name="areas_empty_new">这里还没有项目。将项目拖放到此处，或在项目选项中将“区域”设为%1$s。空区域不会占用状态栏空间。</string>
+    <string name="areas_empty_new_spoken">%1$s，为空。按 %2$s 可将项目移至此处。</string>
+    <string name="areas_nothing">暂无项目</string>
+    <string name="areas_folded">%1$s已清空，因此已自动关闭。</string>
+    <plurals name="areas_remove">
+        <item quantity="other">移除%1$s及其中的 %2$d 个项目</item>
+    </plurals>
+    <string name="areas_remove_empty">移除%1$s</string>
+    <plurals name="areas_removed">
+        <item quantity="other">已移除%1$s及其中的 %2$d 个项目</item>
+    </plurals>
+    <string name="areas_moved">已移动</string>
+    <string name="areas_move_to">移至%1$s</string>
+    <string name="areas_key_left">移至左侧区域</string>
+    <string name="areas_key_right">移至右侧区域</string>
+    <string name="areas_add_to">添加到</string>
+    <string name="areas_no_room_one">当前空间不足。%1$s会优先占用可用空间，有空余时%2$s会恢复显示。</string>
+    <string name="areas_no_room_two">当前空间不足。%1$s和%2$s会优先占用可用空间，有空余时%3$s会恢复显示。</string>
+    <string name="areas_drop_starts">松开即可将 %1$s 放入新区域“%2$s”。按 Esc 取消。</string>
+    <string name="areas_drop_starts_touch">松开即可将 %1$s 放入新区域“%2$s”。拖到外部松开可取消。</string>
+    <string name="areas_drop_move_to">松开即可将 %1$s 移至%2$s。按 Esc 取消。</string>
+    <string name="areas_drop_move_to_touch">松开即可将 %1$s 移至%2$s。拖到外部松开可取消。</string>
+    <string name="areas_drop_add_to">松开即可将 %1$s 添加到%2$s。按 Esc 取消。</string>
+    <string name="areas_drop_add_to_touch">松开即可将 %1$s 添加到%2$s。拖到外部松开可取消。</string>
+    <string name="areas_drop_in">%2$s的 %1$s</string>
+    <string name="areas_system_now">当前正被系统占用</string>
+    <string name="areas_bracket_spoken">%1$s区域</string>
+</resources>

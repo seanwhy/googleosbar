@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.meridian11.books.bentobar.R
 
 /**
  * Non-exported foreground service (`foregroundServiceType="camera"`) keeping Camera2 capture
@@ -30,7 +31,7 @@ class AttentionCameraService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val statusText = intent?.getStringExtra(EXTRA_STATUS) ?: "注意力监测运行中"
+                val statusText = intent?.getStringExtra(EXTRA_STATUS) ?: getString(R.string.attention_notif_title)
                 val pauseIntent = PendingIntent.getService(
                     this,
                     0,

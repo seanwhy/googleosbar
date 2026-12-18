@@ -2,6 +2,7 @@ package com.meridian11.books.bentobar.items
 
 import android.os.Build
 import android.view.KeyEvent
+import com.meridian11.books.bentobar.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -79,9 +80,20 @@ data class CloudClipboardEntry(
 
     fun preview(maxChars: Int = 44): String {
         val raw = if (isFile) {
-            val name = fileName.ifBlank { url.substringAfterLast('/').ifBlank { "文件" } }
-            val sizeTag = if (size > 0L) " (${CloudClipboardFiles.formatBytes(size)})" else ""
-            "[文件] $name$sizeTag"
+            val name = fileName.ifBlank {
+                url.substringAfterLast('/').ifBlank { Env.strOr(R.string.clipboard_file_fallback, "File") }
+            }
+            if (size > 0L) {
+                val formattedSize = CloudClipboardFiles.formatBytes(size)
+                Env.strOr(
+                    R.string.clipboard_file_preview_single_size,
+                    "[File] $name ($formattedSize)",
+                    name,
+                    formattedSize,
+                )
+            } else {
+                Env.strOr(R.string.clipboard_file_preview_single, "[File] $name", name)
+            }
         } else {
             text
         }
@@ -186,6 +198,12 @@ class AgentHttpException(
     val statusCode: Int,
     message: String,
 ) : IllegalStateException(message)
+
+internal class FileSizeChangedException(message: String) : IOException(message)
+
+internal class FileReadFailedException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
+internal class FileUnreadableException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
  * Pure RFC 8032 Ed25519 implementation so 64-byte NetTransfer keys (`seed32 || pub32`)
@@ -417,15 +435,24 @@ object CloudClipboardProtocol {
 
     fun validateVpsUrl(vpsUrl: String?): String {
         val trimmed = vpsUrl?.trim().orEmpty()
-        require(trimmed.isNotEmpty()) { "请填写面板地址。" }
+        require(trimmed.isNotEmpty()) {
+            Env.strOr(R.string.clipboard_err_url_empty, "Please enter a panel URL.")
+        }
         val uri = try {
             URI(trimmed)
         } catch (e: Exception) {
-            throw IllegalArgumentException("面板地址必须是完整的 http:// 或 https:// URL。", e)
+            throw IllegalArgumentException(
+                Env.strOr(R.string.clipboard_err_url_scheme, "Panel URL must be a full http:// or https:// URL."),
+                e,
+            )
         }
         val scheme = uri.scheme?.lowercase(Locale.ROOT)
-        require(scheme == "http" || scheme == "https") { "面板地址必须是完整的 http:// 或 https:// URL。" }
-        require(!uri.host.isNullOrBlank()) { "面板地址缺少有效主机名。" }
+        require(scheme == "http" || scheme == "https") {
+            Env.strOr(R.string.clipboard_err_url_scheme, "Panel URL must be a full http:// or https:// URL.")
+        }
+        require(!uri.host.isNullOrBlank()) {
+            Env.strOr(R.string.clipboard_err_url_host, "Panel URL is missing a valid host name.")
+        }
         return trimmed.trimEnd('/')
     }
 
@@ -438,10 +465,13 @@ object CloudClipboardProtocol {
 
     fun createBody(text: String, hostname: String? = null): ByteArray {
         val cleanText = text.trim()
-        require(cleanText.isNotEmpty()) { "Clipboard text is empty." }
+        require(cleanText.isNotEmpty()) {
+            Env.strOr(R.string.clipboard_err_text_empty, "Clipboard text is empty.")
+        }
         val bytes = cleanText.toByteArray(StandardCharsets.UTF_8)
+        val maxKib = MAX_TEXT_BYTES / 1024
         require(bytes.size <= MAX_TEXT_BYTES) {
-            "Clipboard text exceeds ${MAX_TEXT_BYTES / 1024} KiB."
+            Env.strOr(R.string.clipboard_err_text_too_large, "Clipboard text exceeds $maxKib KiB.", maxKib)
         }
         val cleanHost = hostname?.trim()?.takeIf { it.isNotEmpty() }
         val payload = CloudClipboardPushBody(
@@ -468,25 +498,35 @@ object CloudClipboardProtocol {
         size: Long,
         isCancelled: () -> Boolean = { false },
     ): String {
-        require(size > 0L) { "文件是空的。" }
-        require(size <= MAX_FILE_BYTES) { "文件超过 100 MB。" }
+        require(size > 0L) {
+            Env.strOr(R.string.clipboard_err_file_empty, "File is empty.")
+        }
+        require(size <= MAX_FILE_BYTES) {
+            Env.strOr(R.string.clipboard_err_file_too_large, "File exceeds 100 MB.")
+        }
         val md = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(STREAM_BUFFER_SIZE)
         var total = 0L
         streamProvider().use { input ->
             while (true) {
-                if (isCancelled()) throw InterruptedIOException("已取消。")
+                if (isCancelled()) {
+                    throw InterruptedIOException(Env.strOr(R.string.clipboard_err_canceled, "Canceled."))
+                }
                 val read = input.read(buffer)
                 if (read <= 0) break
                 total += read
                 if (total > size) {
-                    throw IOException("文件大小在读取时变了。")
+                    throw FileSizeChangedException(
+                        Env.strOr(R.string.clipboard_err_file_size_changed, "File size changed while reading.")
+                    )
                 }
                 md.update(buffer, 0, read)
             }
         }
         if (total != size) {
-            throw IOException("文件大小在读取时变了。")
+            throw FileSizeChangedException(
+                Env.strOr(R.string.clipboard_err_file_size_changed, "File size changed while reading.")
+            )
         }
         return Base64.getEncoder().encodeToString(md.digest())
     }
@@ -512,7 +552,9 @@ object CloudClipboardProtocol {
         nonce: String,
         scope: String? = null,
     ): String {
-        require(!identity.revoked) { "This NetTransfer device identity was revoked." }
+        require(!identity.revoked) {
+            Env.strOr(R.string.clipboard_err_device_revoked_identity, "This NetTransfer device identity was revoked.")
+        }
         require(identity.deviceId.isNotBlank() && identity.privateKey.isNotBlank()) {
             "NetTransfer identity is missing deviceId or privateKey."
         }
@@ -730,9 +772,14 @@ object CloudClipboardFiles {
     ) {
         fun skipSummary(): String {
             if (skipped.isEmpty()) return ""
-            val shown = skipped.take(3).joinToString("；")
-            val more = if (skipped.size > 3) " 等 ${skipped.size} 项" else ""
-            return "跳过 $shown$more"
+            val shown = skipped.take(3).reduce { a, b ->
+                Env.strOr(R.string.clipboard_skip_pair, "$a; $b", a, b)
+            }
+            return if (skipped.size > 3) {
+                Env.strOr(R.string.clipboard_skip_summary_more, "Skipped $shown (${skipped.size} total)", shown, skipped.size)
+            } else {
+                Env.strOr(R.string.clipboard_skip_summary, "Skipped $shown", shown)
+            }
         }
     }
 
@@ -895,36 +942,42 @@ object CloudClipboardFiles {
 
             val label = shortLabel(path)
             if (accepted.size >= MAX_COUNT) {
-                skipped.add("$label：一次最多 $MAX_COUNT 个文件")
+                skipped.add(Env.strOr(R.string.clipboard_skip_too_many, "$label: up to $MAX_COUNT files at a time", label, MAX_COUNT))
                 continue
             }
 
             try {
                 val file = resolvedFile
                 if (file.isDirectory) {
-                    skipped.add("$label：是文件夹")
+                    skipped.add(Env.strOr(R.string.clipboard_skip_is_dir, "$label: is a folder", label))
                     continue
                 }
                 if (!file.exists() || !file.isFile) {
-                    skipped.add(if (isUncPath(path)) "$label：网络磁盘上找不到这个文件" else "$label：找不到文件")
+                    skipped.add(
+                        if (isUncPath(path)) {
+                            Env.strOr(R.string.clipboard_skip_not_found_network, "$label: file not found on network drive", label)
+                        } else {
+                            Env.strOr(R.string.clipboard_skip_not_found, "$label: file not found", label)
+                        }
+                    )
                     continue
                 }
                 if (!file.canRead()) {
-                    skipped.add("$label：无法读取")
+                    skipped.add(Env.strOr(R.string.clipboard_skip_unreadable, "$label: cannot be read", label))
                     continue
                 }
                 val length = file.length()
                 if (length <= 0L) {
-                    skipped.add("$label：文件是空的")
+                    skipped.add(Env.strOr(R.string.clipboard_skip_empty, "$label: file is empty", label))
                     continue
                 }
                 if (length > CloudClipboardProtocol.MAX_FILE_BYTES) {
-                    skipped.add("$label：超过 100 MB")
+                    skipped.add(Env.strOr(R.string.clipboard_skip_too_large, "$label: exceeds 100 MB", label))
                     continue
                 }
                 val cleanName = CloudClipboardProtocol.normalizeFileNameOrNull(file.name)
                 if (cleanName == null) {
-                    skipped.add("$label：文件名无效")
+                    skipped.add(Env.strOr(R.string.clipboard_skip_invalid_name, "$label: invalid file name", label))
                     continue
                 }
                 val absPath = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
@@ -937,11 +990,11 @@ object CloudClipboardFiles {
                     )
                 )
             } catch (_: SecurityException) {
-                skipped.add("$label：无法读取")
+                skipped.add(Env.strOr(R.string.clipboard_skip_unreadable, "$label: cannot be read", label))
             } catch (_: IOException) {
-                skipped.add("$label：无法读取")
+                skipped.add(Env.strOr(R.string.clipboard_skip_unreadable, "$label: cannot be read", label))
             } catch (_: IllegalArgumentException) {
-                skipped.add("$label：文件名无效")
+                skipped.add(Env.strOr(R.string.clipboard_skip_invalid_name, "$label: invalid file name", label))
             }
         }
         return PlanResult(accepted, skipped)
@@ -966,37 +1019,43 @@ object CloudClipboardFiles {
 
             val label = shortLabel(src.displayName.ifBlank { rawPath })
             if (accepted.size >= MAX_COUNT) {
-                skipped.add("$label：一次最多 $MAX_COUNT 个文件")
+                skipped.add(Env.strOr(R.string.clipboard_skip_too_many, "$label: up to $MAX_COUNT files at a time", label, MAX_COUNT))
                 continue
             }
             if (src.isDirectory) {
-                skipped.add("$label：是文件夹")
+                skipped.add(Env.strOr(R.string.clipboard_skip_is_dir, "$label: is a folder", label))
                 continue
             }
             if (!src.exists) {
-                skipped.add(if (src.networkMissing || isUncPath(rawPath)) "$label：网络磁盘上找不到这个文件" else "$label：找不到文件")
+                skipped.add(
+                    if (src.networkMissing || isUncPath(rawPath)) {
+                        Env.strOr(R.string.clipboard_skip_not_found_network, "$label: file not found on network drive", label)
+                    } else {
+                        Env.strOr(R.string.clipboard_skip_not_found, "$label: file not found", label)
+                    }
+                )
                 continue
             }
             if (src.unreadable) {
-                skipped.add("$label：无法读取")
+                skipped.add(Env.strOr(R.string.clipboard_skip_unreadable, "$label: cannot be read", label))
                 continue
             }
             if (src.size <= 0L) {
-                skipped.add("$label：文件是空的")
+                skipped.add(Env.strOr(R.string.clipboard_skip_empty, "$label: file is empty", label))
                 continue
             }
             if (src.size > CloudClipboardProtocol.MAX_FILE_BYTES) {
-                skipped.add("$label：超过 100 MB")
+                skipped.add(Env.strOr(R.string.clipboard_skip_too_large, "$label: exceeds 100 MB", label))
                 continue
             }
             val cleanName = CloudClipboardProtocol.normalizeFileNameOrNull(src.displayName.ifBlank { rawPath })
             if (cleanName == null) {
-                skipped.add("$label：文件名无效")
+                skipped.add(Env.strOr(R.string.clipboard_skip_invalid_name, "$label: invalid file name", label))
                 continue
             }
             val opener = src.streamProvider ?: rawPath.takeIf { it.isNotEmpty() }?.let { p -> { File(p).inputStream() } }
             if (opener == null) {
-                skipped.add("$label：无法读取")
+                skipped.add(Env.strOr(R.string.clipboard_skip_unreadable, "$label: cannot be read", label))
                 continue
             }
             accepted.add(
@@ -1050,7 +1109,7 @@ object CloudClipboardFiles {
         if (!normalizedName.isNullOrEmpty()) return normalizedName
         val normalized = path.replace('\\', '/').trimEnd('/')
         val name = normalized.substringAfterLast('/').trim()
-        return name.ifEmpty { "文件" }
+        return name.ifEmpty { Env.strOr(R.string.clipboard_file_fallback, "File") }
     }
 
     fun formatBytes(bytes: Long): String {
@@ -1079,10 +1138,19 @@ object CloudClipboardFiles {
         skips: String,
     ): String {
         var message = when {
-            canceled -> if (done > 0) "已取消，已上传 $done 个。" else "已取消。"
-            !error.isNullOrBlank() -> if (done > 0) "$error 已上传 $done 个。" else error
-            total <= 1 -> "已送到 VPS 面板。"
-            else -> "已把 $done 个文件送到 VPS 面板。"
+            canceled -> if (done > 0) {
+                Env.strOr(R.string.clipboard_upload_canceled_partial, "Canceled ($done uploaded).", done)
+            } else {
+                Env.strOr(R.string.clipboard_upload_canceled, "Canceled.")
+            }
+            !error.isNullOrBlank() -> if (done > 0) {
+                Env.strOr(R.string.clipboard_upload_error_partial, "$error ($done uploaded).", error, done)
+            } else {
+                error
+            }
+            total <= 1 -> Env.strOr(R.string.clipboard_upload_done_single, "Sent to VPS panel.")
+            done == 1 -> Env.strOr(R.string.clipboard_upload_done_multi_one, "Sent 1 file to VPS panel.")
+            else -> Env.strOr(R.string.clipboard_upload_done_multi, "Sent $done files to VPS panel.", done)
         }
         if (!canceled && error.isNullOrBlank() && skips.isNotBlank()) {
             message = if (message.isBlank()) skips else "$message $skips"
@@ -1616,7 +1684,9 @@ object CloudClipboardClient {
         val cleanUrl = CloudClipboardProtocol.validateVpsUrl(vpsUrl)
         val cleanName = CloudClipboardProtocol.normalizeDisplayName(displayName)
         val cleanCode = registrationCode.trim()
-        require(cleanCode.isNotEmpty()) { "请输入面板生成的注册码。" }
+        require(cleanCode.isNotEmpty()) {
+            Env.strOr(R.string.clipboard_err_enroll_code_empty, "Please enter the registration code generated by the panel.")
+        }
 
         val (pub, priv) = Ed25519.generateKeyPair()
         val publicKeyBase64 = Base64.getEncoder().encodeToString(pub)
@@ -1646,14 +1716,18 @@ object CloudClipboardClient {
         )
         if (resp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("面板拒绝注册：$detail")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_enroll_rejected, "Panel rejected registration: $detail", detail)
+            )
         }
         val enrolled = runCatching {
             CloudClipboardProtocol.json.decodeFromString<CloudClipboardEnrollReply>(resp.bodyText)
         }.getOrNull()
         val deviceId = enrolled?.deviceId?.trim().orEmpty()
         if (deviceId.isEmpty()) {
-            throw IllegalStateException("面板未返回设备 ID。")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_enroll_no_device_id, "Panel did not return a device ID.")
+            )
         }
         return NetTransferIdentity(
             vpsUrl = cleanUrl,
@@ -1685,7 +1759,9 @@ object CloudClipboardClient {
         )
         if (resp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("云剪切板发送失败：$detail")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_push_text_failed, "Cloud clipboard send failed: $detail", detail)
+            )
         }
         val parsed = runCatching {
             CloudClipboardProtocol.json.decodeFromString<CloudClipboardEntry>(resp.bodyText)
@@ -1705,7 +1781,9 @@ object CloudClipboardClient {
         onProgress: ((Long) -> Unit)? = null,
         isCancelled: () -> Boolean = { false },
     ): CloudClipboardEntry {
-        require(file.exists() && file.isFile) { "找不到要上传的文件。" }
+        require(file.exists() && file.isFile) {
+            Env.strOr(R.string.clipboard_err_upload_file_missing, "File to upload not found.")
+        }
         return pushFile(
             identity = identity,
             fileName = file.name,
@@ -1724,23 +1802,41 @@ object CloudClipboardClient {
         onProgress: ((Long) -> Unit)? = null,
         isCancelled: () -> Boolean = { false },
     ): CloudClipboardEntry {
-        if (identity.revoked) throw IllegalStateException("这台设备已被面板撤销。")
-        if (isCancelled()) throw InterruptedIOException("已取消。")
+        if (identity.revoked) {
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_device_revoked, "This device was revoked by the panel.")
+            )
+        }
+        if (isCancelled()) {
+            throw InterruptedIOException(Env.strOr(R.string.clipboard_err_canceled, "Canceled."))
+        }
         val cleanUrl = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
         val cleanName = CloudClipboardProtocol.normalizeFileNameOrNull(fileName)
-            ?: throw IllegalArgumentException("文件名无效。")
-        require(size > 0L) { "$cleanName：文件是空的。" }
-        require(size <= CloudClipboardProtocol.MAX_FILE_BYTES) { "$cleanName：超过 100 MB。" }
+            ?: throw IllegalArgumentException(
+                Env.strOr(R.string.clipboard_err_invalid_filename, "Invalid file name.")
+            )
+        require(size > 0L) {
+            Env.strOr(R.string.clipboard_err_file_empty_named, "$cleanName: file is empty.", cleanName)
+        }
+        require(size <= CloudClipboardProtocol.MAX_FILE_BYTES) {
+            Env.strOr(R.string.clipboard_err_file_too_large_named, "$cleanName: exceeds 100 MB.", cleanName)
+        }
 
         val digest = try {
             CloudClipboardProtocol.hashStream(streamProvider, size, isCancelled)
         } catch (e: InterruptedIOException) {
             throw e
         } catch (e: SecurityException) {
-            throw IllegalStateException("$cleanName 没有读取权限。", e)
+            throw FileReadFailedException(
+                Env.strOr(R.string.clipboard_err_file_no_permission_named, "$cleanName has no read permission.", cleanName),
+                e,
+            )
         } catch (e: IOException) {
-            if (e.message == "文件大小在读取时变了。") throw e
-            throw IllegalStateException("$cleanName 无法读取。", e)
+            if (e is FileSizeChangedException) throw e
+            throw FileReadFailedException(
+                Env.strOr(R.string.clipboard_err_file_unreadable_named, "$cleanName cannot be read.", cleanName),
+                e,
+            )
         }
         val headers = CloudClipboardProtocol.buildFileHeaders(identity, cleanName, size, digest)
         onProgress?.invoke(0L)
@@ -1755,7 +1851,9 @@ object CloudClipboardClient {
                     val buffer = ByteArray(UPLOAD_BUFFER_SIZE)
                     var sent = 0L
                     while (sent < size) {
-                        if (isCancelled()) throw InterruptedIOException("已取消。")
+                        if (isCancelled()) {
+                            throw InterruptedIOException(Env.strOr(R.string.clipboard_err_canceled, "Canceled."))
+                        }
                         val want = minOf(buffer.size.toLong(), size - sent).toInt()
                         val n = input.read(buffer, 0, want)
                         if (n <= 0) break
@@ -1764,7 +1862,9 @@ object CloudClipboardClient {
                         onProgress?.invoke(sent)
                     }
                     if (sent != size) {
-                        throw IOException("文件大小在读取时变了。")
+                        throw FileSizeChangedException(
+                            Env.strOr(R.string.clipboard_err_file_size_changed, "File size changed while reading.")
+                        )
                     }
                 }
             },
@@ -1773,7 +1873,9 @@ object CloudClipboardClient {
         )
         if (resp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("$cleanName：$detail")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_file_detail, "$cleanName: $detail", cleanName, detail)
+            )
         }
         val parsed = runCatching {
             CloudClipboardProtocol.json.decodeFromString<CloudClipboardEntry>(resp.bodyText)
@@ -1812,7 +1914,9 @@ object CloudClipboardClient {
             }
             if (agentResp.statusCode != 404 && agentResp.statusCode != 405) {
                 val detail = CloudClipboardProtocol.readErrorDetail(agentResp.bodyText, agentResp.statusCode, agentResp.reasonPhrase)
-                throw IllegalStateException("云剪切板拉取失败：$detail")
+                throw IllegalStateException(
+                    Env.strOr(R.string.clipboard_err_fetch_failed, "Failed to fetch cloud clipboard: $detail", detail)
+                )
             }
         }
 
@@ -1837,19 +1941,29 @@ object CloudClipboardClient {
         if (panelResp.statusCode == 401 || panelResp.statusCode == 403) {
             throw IllegalStateException(
                 if (identity.isRegistered) {
-                    "服务端尚未启用 Agent GET 接口（请在 VPS 更新并重启 nettransfer-dashboard，或在设置中填写备用 Session Cookie）。"
+                    Env.strOr(
+                        R.string.clipboard_err_agent_get_unsupported,
+                        "Server does not have the Agent GET endpoint enabled yet (please update and restart nettransfer-dashboard on your VPS, or enter a fallback Session Cookie in settings).",
+                    )
                 } else {
-                    "拉取云端列表需先注册设备，或在设置中填写面板 Session Cookie。"
+                    Env.strOr(
+                        R.string.clipboard_err_fetch_needs_auth,
+                        "Register this device first, or enter a panel Session Cookie in settings to fetch cloud items.",
+                    )
                 }
             )
         }
         val detail = CloudClipboardProtocol.readErrorDetail(panelResp.bodyText, panelResp.statusCode, panelResp.reasonPhrase)
-        throw IllegalStateException("云剪切板拉取失败：$detail")
+        throw IllegalStateException(
+            Env.strOr(R.string.clipboard_err_fetch_failed, "Failed to fetch cloud clipboard: $detail", detail)
+        )
     }
 
     fun deleteItem(identity: NetTransferIdentity, itemId: String) {
         val cleanId = itemId.trim()
-        require(cleanId.isNotEmpty()) { "Clipboard item ID is empty." }
+        require(cleanId.isNotEmpty()) {
+            Env.strOr(R.string.clipboard_err_item_id_empty, "Clipboard item ID is empty.")
+        }
         val cleanUrl = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
         val emptyBody = ByteArray(0)
 
@@ -1864,7 +1978,9 @@ object CloudClipboardClient {
             if (agentResp.statusCode in 200..299) return
             if (agentResp.statusCode != 404 && agentResp.statusCode != 405) {
                 val detail = CloudClipboardProtocol.readErrorDetail(agentResp.bodyText, agentResp.statusCode, agentResp.reasonPhrase)
-                throw IllegalStateException("删除云剪切板条目失败：$detail")
+                throw IllegalStateException(
+                    Env.strOr(R.string.clipboard_err_delete_failed, "Failed to delete cloud clipboard entry: $detail", detail)
+                )
             }
         }
 
@@ -1883,7 +1999,9 @@ object CloudClipboardClient {
         )
         if (panelResp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(panelResp.bodyText, panelResp.statusCode, panelResp.reasonPhrase)
-            throw IllegalStateException("删除云剪切板条目失败：$detail")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_delete_failed, "Failed to delete cloud clipboard entry: $detail", detail)
+            )
         }
     }
 
@@ -1926,7 +2044,9 @@ object CloudClipboardClient {
         )
         if (resp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("Tailnet 状态拉取失败：$detail")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_tailnet_fetch_failed, "Failed to fetch Tailnet status: $detail", detail)
+            )
         }
         return parseTailnetSummary(resp.bodyText)
     }
@@ -1947,7 +2067,10 @@ object CloudClipboardClient {
         )
         if (resp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw AgentHttpException(resp.statusCode, "心跳上报失败：$detail")
+            throw AgentHttpException(
+                resp.statusCode,
+                Env.strOr(R.string.clipboard_err_heartbeat_failed, "Heartbeat failed: $detail", detail),
+            )
         }
         return runCatching {
             CloudClipboardProtocol.json.decodeFromString<AgentHeartbeatReply>(resp.bodyText)
@@ -1974,7 +2097,10 @@ object CloudClipboardClient {
         )
         if (resp.statusCode !in 200..299) {
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw AgentHttpException(resp.statusCode, "远程输入轮询失败：$detail")
+            throw AgentHttpException(
+                resp.statusCode,
+                Env.strOr(R.string.clipboard_err_keyboard_poll_failed, "Remote input poll failed: $detail", detail),
+            )
         }
         val trimmed = resp.bodyText.trim()
         if (trimmed.isEmpty()) return RemoteKeyboardPollResponse()
@@ -2136,7 +2262,7 @@ object CloudClipboardStore {
     fun importIdentityJson(rawJson: String): NetTransferIdentity {
         val parsed = CloudClipboardProtocol.json.decodeFromString<NetTransferIdentity>(rawJson.trim())
         require(parsed.deviceId.isNotBlank() && parsed.privateKey.isNotBlank()) {
-            "agent.json 缺少 deviceId 或 privateKey。"
+            Env.strOr(R.string.clipboard_err_agent_json_missing_keys, "agent.json is missing deviceId or privateKey.")
         }
         val cleanUrl = CloudClipboardProtocol.validateVpsUrl(parsed.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL })
         val normalized = parsed.copy(
@@ -2856,7 +2982,9 @@ object RemoteKeyboardClient {
             }
             if (resp.statusCode != 404 && resp.statusCode != 405) {
                 val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-                throw IllegalStateException("获取设备列表失败：$detail")
+                throw IllegalStateException(
+                    Env.strOr(R.string.clipboard_err_fetch_devices_failed, "Failed to fetch device list: $detail", detail)
+                )
             }
         }
 
@@ -2877,7 +3005,9 @@ object RemoteKeyboardClient {
             return parseDevicesPayload(panelResp.bodyText, identity.deviceId)
         }
         val detail = CloudClipboardProtocol.readErrorDetail(panelResp.bodyText, panelResp.statusCode, panelResp.reasonPhrase)
-        throw IllegalStateException("获取设备列表失败：$detail")
+        throw IllegalStateException(
+            Env.strOr(R.string.clipboard_err_fetch_devices_failed, "Failed to fetch device list: $detail", detail)
+        )
     }
 
     internal fun parseDevicesPayload(bodyText: String, selfDeviceId: String = ""): List<RemoteDeviceSummary> {
@@ -3053,7 +3183,9 @@ object RemoteKeyboardClient {
                 }.getOrDefault(RemoteKeyboardSendResponse(accepted = request.events.size, targetOnline = true))
             }
             val detail = CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("VPS 转发失败：$detail")
+            throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_vps_relay_failed, "VPS relay failed: $detail", detail)
+            )
         }
 
         val panelResp = relayConnection.postJson(
@@ -3073,7 +3205,9 @@ object RemoteKeyboardClient {
             }.getOrDefault(RemoteKeyboardSendResponse(accepted = request.events.size, targetOnline = true))
         }
         val detail = CloudClipboardProtocol.readErrorDetail(panelResp.bodyText, panelResp.statusCode, panelResp.reasonPhrase)
-        throw IllegalStateException("VPS 转发失败：$detail")
+        throw IllegalStateException(
+            Env.strOr(R.string.clipboard_err_vps_relay_failed, "VPS relay failed: $detail", detail)
+        )
     }
 
     fun fetchDirectActivity(
@@ -3401,7 +3535,7 @@ object VmKeyboardBridgeClient {
             ?: return TailscaleBridgeProbeOutcome.BridgeUnreachable(bridgeHosts)
 
         var lastTarget = candidates.first()
-        var lastError = "目标未响应"
+        var lastError = Env.strOr(R.string.clipboard_err_target_no_response, "Target did not respond")
         for (ep in candidates) {
             lastTarget = ep
             val pingRes = pingTargetOverBridge(
@@ -3509,7 +3643,9 @@ object VmKeyboardBridgeClient {
             discoverBridgeHost(executor = executor, bridgePort = bridgePort, hosts = bridgeHosts)
         } else {
             bridgeHosts.firstOrNull { isBridgeHealthy(it, bridgePort) }?.also { cachedBridgeHost = it }
-        } ?: throw IllegalStateException("本地 VM 网桥不可达")
+        } ?: throw IllegalStateException(
+            Env.strOr(R.string.clipboard_err_vm_bridge_unreachable, "Local VM bridge unreachable")
+        )
 
         val resp = CloudClipboardClient.requestStream(
             url = "http://$discoveredHost:$bridgePort/keyboard/devices",
@@ -3524,7 +3660,13 @@ object VmKeyboardBridgeClient {
         if (resp.statusCode !in 200..299 || parsed == null || !parsed.ok) {
             val detail = parsed?.error?.takeIf { it.isNotBlank() }
                 ?: CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("VM 网桥获取设备失败：$detail")
+            throw IllegalStateException(
+                Env.strOr(
+                    R.string.clipboard_err_vm_bridge_devices_failed,
+                    "VM bridge failed to fetch devices: $detail",
+                    detail,
+                )
+            )
         }
         val filtered = parsed.devices
             .filter { !it.revoked && it.id.isNotBlank() && it.id != parsed.selfDeviceId }
@@ -3554,7 +3696,9 @@ object VmKeyboardBridgeClient {
             } else {
                 bridgeHosts.firstOrNull { isBridgeHealthy(it, bridgePort) }?.also { cachedBridgeHost = it }
             }
-            ?: throw IllegalStateException("本地 VM 网桥不可达")
+            ?: throw IllegalStateException(
+                Env.strOr(R.string.clipboard_err_vm_bridge_unreachable, "Local VM bridge unreachable")
+            )
 
         val bodyBytes = CloudClipboardProtocol.json.encodeToString(request).toByteArray(StandardCharsets.UTF_8)
         val resp = persistentBridgeConnection.postJson(
@@ -3573,7 +3717,13 @@ object VmKeyboardBridgeClient {
             }
             val detail = parsed?.error?.takeIf { it.isNotBlank() }
                 ?: CloudClipboardProtocol.readErrorDetail(resp.bodyText, resp.statusCode, resp.reasonPhrase)
-            throw IllegalStateException("VM 网桥转发失败：$detail")
+            throw IllegalStateException(
+                Env.strOr(
+                    R.string.clipboard_err_vm_bridge_relay_failed,
+                    "VM bridge relay failed: $detail",
+                    detail,
+                )
+            )
         }
         return RemoteKeyboardSendResponse(
             accepted = parsed.accepted.takeIf { it > 0 } ?: request.events.size,

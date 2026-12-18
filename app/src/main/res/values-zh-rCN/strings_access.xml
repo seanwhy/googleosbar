@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="access_notices_label">BentoBar 通知图标</string>
+
+    <string name="access_camera_title">摄像头</string>
+    <string name="access_camera_explain">用于“镜子”与“注意力监测”：仅在设备本地处理，不会录制或发送任何内容。</string>
+    <string name="access_camera_allow">允许使用摄像头</string>
+
+    <string name="access_notices_title">其他应用的通知</string>
+    <string name="access_notices_explain">用于“通知图标”：在状态栏及其弹出面板中显示其他应用的通知。BentoBar 不会保存或发送任何通知内容。</string>
+    <string name="access_notices_allow">允许通知读取权限</string>
+
+    <string name="access_do_not_disturb_title">勿扰模式</string>
+    <string name="access_do_not_disturb_explain">用于“专注”：在专注时段开启勿扰模式，并在结束后自动关闭。</string>
+    <string name="access_do_not_disturb_allow">允许勿扰模式权限</string>
+
+    <string name="access_write_settings_title">修改系统设置</string>
+    <string name="access_write_settings_explain">用于“亮度”：直接从状态栏调节屏幕亮度。</string>
+    <string name="access_write_settings_allow">允许修改系统设置</string>
+
+    <string name="access_overlay_title">显示在其他应用上层</string>
+    <string name="access_overlay_explain">允许“节日欢庆”在屏幕边缘绘制雪花、小精灵托马斯、彩灯串和五彩纸屑。它们不会拦截触控操作，关闭开关后即会消失。</string>
+    <string name="access_overlay_allow">允许显示在其他应用上层</string>
+</resources>

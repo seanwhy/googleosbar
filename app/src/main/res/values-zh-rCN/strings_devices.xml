@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_devices_title">设备电量</string>
+    <string name="item_devices_desc">鼠标、键盘或手写笔的电量，低电量时显示</string>
+    <string name="trigger_devices">任一设备电量低于 %1$s 时</string>
+    <string name="trigger_devices_short">电量低于 %1$s 时显示</string>
+    <string name="devices_none">暂无报告电量的设备</string>
+    <string name="devices_note">包含向 Android 报告电量的鼠标、键盘、手写笔和游戏手柄。耳机不在此列：读取耳机电量需要蓝牙权限，而 BentoBar 不会请求该权限。</string>
+    <string name="devices_level_charging">%1$s · 正在充电</string>
+    <string name="devices_unknown">电量未知</string>
+    <string name="devices_bluetooth_settings">蓝牙设置</string>
+    <string name="devices_desc_unknown">%1$s，电量未知</string>
+
+    <plurals name="devices_count">
+        <item quantity="other">%1$d 个设备</item>
+    </plurals>
+    <plurals name="devices_desc">
+        <item quantity="other">%1$s 电量百分之 %2$d</item>
+    </plurals>
+    <plurals name="devices_desc_low">
+        <item quantity="other">%1$s 电量百分之 %2$d，电量低</item>
+    </plurals>
+    <plurals name="devices_desc_charging">
+        <item quantity="other">%1$s 电量百分之 %2$d，正在充电</item>
+    </plurals>
+</resources>

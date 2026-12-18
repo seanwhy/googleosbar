@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_tailnet_title">Tailscale &amp; NetTransfer</string>
+    <string name="item_tailnet_desc">Tailscale 组网状态、节点列表与本机 NetTransfer 守护进程控制</string>
+    <string name="trigger_tailnet">当节点有告警或本机 NetTransfer 代理停止时显示</string>
+    <string name="trigger_tailnet_short">有告警时显示</string>
+
+    <!-- Actions and daemon controller -->
+    <string name="tailnet_action_running">正在执行 %1$s…</string>
+    <string name="tailnet_action_succeeded">操作成功</string>
+    <string name="tailnet_action_failed">操作失败</string>
+
+    <!-- Built-in auto-updater -->
+    <string name="tailnet_auto_update_fallback_note">v0.4.0+ Agent 已内置随服务端自动静默更新；此处保留启停/重启/注册/手动触发与日志排查</string>
+    <string name="tailnet_auto_update_builtin_server">v0.4.0+ 已内置随服务端自动静默更新</string>
+    <string name="tailnet_auto_update_upgrade_hint">当前 v%1$s，升级至 v0.4.0+ 后支持自动更新</string>
+    <string name="tailnet_auto_update_builtin">v0.4.0+ Agent 已内置自动静默更新</string>
+
+    <!-- Bar state, accessibility description, and tooltip -->
+    <string name="tailnet_bar_offline">离线</string>
+    <string name="tailnet_agent_vm_disconnected">VM 未连接</string>
+    <string name="tailnet_agent_unknown">未知</string>
+    <string name="tailnet_agent_not_installed">NetTransfer 未安装</string>
+    <string name="tailnet_agent_active_version">NetTransfer %1$s</string>
+    <string name="tailnet_agent_active_running">NetTransfer 运行中</string>
+    <string name="tailnet_agent_stopped">NetTransfer 已停止 (%1$s)</string>
+    <string name="tailnet_nodes_online_summary">%1$d/%2$d 节点在线</string>
+    <string name="tailnet_not_ready">Tailnet 未就绪</string>
+    <string name="tailnet_tip_summary">Tailscale %1$s · %2$s</string>
+    <string name="tailnet_tip_alert">告警：%1$s</string>
+    <string name="tailnet_state_desc">Tailscale %1$s，%2$s</string>
+
+    <!-- Menu header and alerts -->
+    <string name="tailnet_subtitle_stats">%1$d/%2$d 在线 · 直连 %3$d%% · 主 DERP %4$s</string>
+    <string name="tailnet_subtitle_loading">正在刷新 Tailscale 与本机服务状态…</string>
+    <string name="tailnet_subtitle_idle">Tailscale 与 NetTransfer 控制台</string>
+    <string name="tailnet_action_refresh">刷新</string>
+    <string name="tailnet_action_open_dashboard">打开 Tailnet 大屏</string>
+    <plurals name="tailnet_vps_alert">
+        <item quantity="other">告警：%1$d 项 — %2$s</item>
+    </plurals>
+    <string name="tailnet_vps_error">云端摘要异常：%1$s</string>
+
+    <!-- Tailscale nodes section -->
+    <string name="tailnet_section_nodes">Tailscale 节点 (%1$d)</string>
+    <string name="tailnet_nodes_unconfigured">尚未配置 NetTransfer 身份且未连接本地 Linux 守护进程。</string>
+    <string name="tailnet_nodes_empty">暂无可显示的节点信息。</string>
+    <string name="tailnet_node_offline">离线</string>
+    <string name="tailnet_node_direct_rtt">%1$dms · 直连</string>
+    <string name="tailnet_node_direct">直连</string>
+    <string name="tailnet_node_via_rtt">%1$dms · %2$s</string>
+    <string name="tailnet_node_online">在线</string>
+    <string name="tailnet_node_service_alert">服务异常</string>
+    <string name="tailnet_action_copy_ip">复制 IP</string>
+    <string name="tailnet_toast_copied_ip">已复制 %1$s</string>
+    <string name="tailnet_nodes_collapse">收起节点列表</string>
+    <string name="tailnet_nodes_expand_all">展开全部 %1$d 个节点</string>
+
+    <!-- Local NetTransfer daemon section -->
+    <string name="tailnet_section_local_agent">本机 NetTransfer 后台</string>
+    <string name="tailnet_vm_unreachable">未检测到本机 Linux 守护进程 (port 19876)。请确认 Debian Terminal 正在运行。</string>
+    <string name="tailnet_launch_terminal">启动 Linux 终端并重试</string>
+    <string name="tailnet_row_status">运行状态</string>
+    <string name="tailnet_agent_state_not_installed">未安装</string>
+    <string name="tailnet_agent_state_running_pid">运行中 (PID %1$d)</string>
+    <string name="tailnet_agent_state_running">运行中</string>
+    <string name="tailnet_agent_state_stopped">已停止 (%1$s)</string>
+    <string name="tailnet_row_version_arch">版本 / 架构</string>
+    <string name="tailnet_row_registration">注册状态</string>
+    <string name="tailnet_reg_revoked">已吊销</string>
+    <string name="tailnet_reg_registered">已注册 (%1$s…)</string>
+    <string name="tailnet_reg_unregistered">未注册</string>
+    <string name="tailnet_row_auto_update">自动更新</string>
+    <string name="tailnet_update_available">发现新版本 %1$s (当前 %2$s)</string>
+    <string name="tailnet_update_latest">已是最新 v%1$s</string>
+    <string name="tailnet_btn_stop">停止</string>
+    <string name="tailnet_btn_start">启动</string>
+    <string name="tailnet_btn_restart">重启</string>
+    <string name="tailnet_btn_check_update">检查更新</string>
+    <string name="tailnet_btn_upgrade">一键升级</string>
+    <string name="tailnet_btn_rollback">回滚</string>
+    <string name="tailnet_enroll_code_label">输入面板注册码</string>
+    <string name="tailnet_btn_enroll">注册</string>
+    <string name="tailnet_logs_hide">隐藏运行日志</string>
+    <string name="tailnet_logs_show">查看最近日志 (%1$d)</string>
+</resources>

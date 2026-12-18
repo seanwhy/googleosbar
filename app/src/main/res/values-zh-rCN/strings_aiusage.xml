@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="aiusage_problem_timeout">网络请求超时</string>
+    <string name="aiusage_problem_error">网络异常 / 获取失败</string>
+    <string name="aiusage_problem_stale">数据已过期（超时未更新）</string>
+    <string name="aiusage_problem_unreachable">无法连接用量守护进程</string>
+    <string name="aiusage_problem_unconfigured">未配置凭证</string>
+
+    <string name="aiusage_record_age">%1$s (%2$s前)</string>
+    <string name="aiusage_state_desc">%1$s：%2$s</string>
+    <string name="aiusage_starting_terminal">正在启动终端守护进程…</string>
+    <string name="aiusage_last_inline">上次 %1$s</string>
+    <string name="aiusage_label_unconfigured">%1$s 未配置</string>
+    <string name="aiusage_label_starting">%1$s 启动终端中</string>
+    <string name="aiusage_label_timeout">%1$s 超时</string>
+
+    <string name="aiusage_summary_5h_weekly">5小时 %1$d%% · 每周 %2$d%%</string>
+    <string name="aiusage_summary_weekly_remaining">每周剩余 %1$d%%</string>
+    <string name="aiusage_summary_remaining">剩余 %1$d%%</string>
+
+    <string name="aiusage_starting_terminal_minimized">已自动启动终端并尝试收起至后台，等待用量守护进程就绪后将自动刷新</string>
+    <string name="aiusage_starting_terminal_note">已自动启动终端，等待后台用量守护进程就绪后将自动刷新</string>
+    <string name="aiusage_reason">原因：%1$s</string>
+    <string name="aiusage_stale_lag">快照已滞后 %1$s 未更新</string>
+    <string name="aiusage_last_ok_with_time">上次成功记录 · %1$s</string>
+    <string name="aiusage_last_ok">上次成功记录</string>
+    <string name="aiusage_no_history">暂无历史成功记录，请检查网络或代理设置后重试</string>
+    <string name="aiusage_launch_terminal">启动终端</string>
+    <string name="aiusage_last_updated">最近更新：%1$s</string>
+
+    <string name="aiusage_gemini_models_cached">Gemini 模型 (缓存)</string>
+    <string name="aiusage_gemini_models_primary">Gemini 模型 (圆环主数据源)</string>
+    <string name="aiusage_5h_remaining_inner">5 小时剩余 (内环)</string>
+    <string name="aiusage_weekly_remaining_outer">每周剩余 (外环/圆心)</string>
+    <string name="aiusage_claude_gpt_models">Claude &amp; GPT 模型</string>
+    <string name="aiusage_5h_remaining">5 小时剩余</string>
+    <string name="aiusage_weekly_remaining">每周剩余</string>
+    <string name="aiusage_grok_cycle_value">%1$d%% (已用 %2$d%%) · %3$s</string>
+
+    <string name="aiusage_antigravity_subtitle">Gemini 模型 · 5 小时与每周配额</string>
+    <string name="aiusage_codex_subtitle">OpenAI ChatGPT %1$s · 5 小时与每周配额</string>
+    <string name="aiusage_grok_subtitle">xAI %1$s · 每周配额</string>
+    <string name="aiusage_grok_bot_subtitle">Grok Bot 每周限额</string>
+
+    <string name="aiusage_retry_now">立即重试获取</string>
+    <string name="aiusage_open_antigravity">打开 Antigravity</string>
+    <string name="aiusage_open_codex">打开 Codex / ChatGPT</string>
+    <string name="aiusage_open_grok">打开 Grok</string>
+    <string name="aiusage_open_grok_bot">打开 Grok Bot</string>
+
+    <string name="aiusage_staged_timeout">请求超时（演示）</string>
+    <string name="aiusage_staged_ws_timeout">WS 超时（演示）</string>
+
+    <string name="aiusage_ready">已就绪</string>
+    <string name="aiusage_countdown_days_hours">%1$d天 %2$d小时</string>
+    <string name="aiusage_countdown_hours_mins">%1$d小时 %2$d分钟</string>
+    <string name="aiusage_countdown_mins">%1$d分钟</string>
+
+    <string name="aiusage_vm_bad_reply">VM 服务返回异常 (HTTP %1$d)</string>
+    <string name="aiusage_vm_unreachable">无法连接本机 Linux 守护进程 (port %1$d)</string>
+</resources>

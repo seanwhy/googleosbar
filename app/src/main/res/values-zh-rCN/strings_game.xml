@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_title">前往雪橇</string>
+    <string name="game_shortcuts">前往雪橇</string>
+
+    <string name="game_level_of">第 %1$d 关 / 共 %2$d 关</string>
+    <string name="game_level_1">雪中挖洞</string>
+    <string name="game_level_2">登上屋顶</string>
+    <string name="game_level_3">轻盈着陆</string>
+    <string name="game_level_4">翻越高墙</string>
+    <string name="game_level_5">守住防线</string>
+    <string name="game_level_6">登顶飞越</string>
+    <string name="game_level_7">跨越鸿沟</string>
+    <string name="game_level_8">回家过节</string>
+
+    <string name="game_tip_1">选择“挖掘”，然后点击雪地平台上的小精灵。其余同伴会顺着它挖出的洞一起下去。</string>
+    <string name="game_tip_2">雪橇就在上方的冰台上。选择“建造”，并在冰阶前方不远处点击一只小精灵：它会用礼物盒铺出一条阶梯。</string>
+    <string name="game_tip_3">这处悬崖太高，不能直接往下跳。在每只小精灵走到崖边前给它指派“滑翔”：滑翔的小精灵会乘着大雪花轻轻飘落。</string>
+    <string name="game_tip_4">会“攀爬”的小精灵能爬上高墙。先派一只上去，等它走到墙顶时再给它指派“挖掘”：它会给大家开出一条通道。</string>
+    <string name="game_tip_5">这道鸿沟需要连续“建造”两次。给走在建造者身后的小精灵下达“拦路”，避免大家抢先掉下去；等桥搭好后，再用“拦路”点击它一次就能放行。</string>
+    <string name="game_tip_6">能力可以叠加：同一只小精灵可以同时拥有“攀爬”和“滑翔”。先爬上冰塔，再到另一侧轻盈着陆。</string>
+    <string name="game_tip_7">先向下挖到冰层，拦住后面的同伴，再搭桥跨过去。最先下去的那只小精灵正适合担当建造者。</string>
+    <string name="game_tip_8">五种本领，全部用上。先往下挖掘，守住队伍，派一名滑翔者先行下去搭梯登上高台，最后再翻过那堵高墙。</string>
+
+    <string name="game_goal">护送 %1$d 只小精灵（共 %2$d 只）到达雪橇。</string>
+    <string name="game_home_line">已到家 %1$d/%2$d · 需 %3$d 只</string>
+    <string name="game_home_line_out">已到家 %1$d/%2$d · 需 %3$d 只 · %4$d 只掉队</string>
+
+    <string name="game_start">开始</string>
+    <string name="game_pause">暂停</string>
+    <string name="game_go_on">继续</string>
+    <string name="game_faster">加速</string>
+    <string name="game_restart">重新开始</string>
+    <string name="game_levels">关卡</string>
+
+    <string name="game_job_climb">攀爬</string>
+    <string name="game_job_glide">滑翔</string>
+    <string name="game_job_stop">拦路</string>
+    <string name="game_job_build">建造</string>
+    <string name="game_job_dig">挖掘</string>
+    <plurals name="game_job_left">
+        <item quantity="other">剩余 %1$d</item>
+    </plurals>
+    <string name="game_job_none">已用完</string>
+    <string name="game_job_chip">%1$s × %2$d</string>
+    <string name="game_end_round">让大家回家</string>
+    <string name="game_end_round_again">再按一次结束本回合</string>
+    <string name="game_all_levels">全部关卡</string>
+
+    <string name="game_note_paused">已暂停，此时仍可指派任务。</string>
+    <string name="game_note_stoppers">场上只剩正在拦路的小精灵了。用“拦路”再点它一次就能放行。</string>
+    <string name="game_note_cant_win">剩下的小精灵太少，这次已经无法过关了。</string>
+    <string name="game_note_enough">到达雪橇的小精灵已够数。可以继续护送，或直接结束本回合。</string>
+
+    <string name="game_hint_none">本关的“%1$s”已经用完了</string>
+    <string name="game_hint_ground_stop">只有站在地面上的小精灵才能拦路</string>
+    <string name="game_hint_ground_build">只有站在地面上的小精灵才能建造</string>
+    <string name="game_hint_ground_dig">只有站在地面上的小精灵才能挖掘</string>
+    <string name="game_hint_ice">冰层挖不动：请找一处雪地试试</string>
+    <string name="game_hint_climbs">这只小精灵已经会攀爬了</string>
+    <string name="game_hint_glides">这只小精灵已经会滑翔了</string>
+    <string name="game_hint_digging">这只小精灵已经在挖掘了</string>
+
+    <string name="game_done">第 %1$d 关已完成</string>
+    <string name="game_level">第 %1$d 关</string>
+    <string name="game_won_thomas_alone">托马斯坐上了雪橇</string>
+    <plurals name="game_won_thomas">
+        <item quantity="other">托马斯和 %1$d 位伙伴坐上了雪橇</item>
+    </plurals>
+    <plurals name="game_won">
+        <item quantity="other">%1$d 只小精灵坐上了雪橇</item>
+    </plurals>
+    <string name="game_won_needed">本关需要 %1$d 只。</string>
+    <string name="game_lost_none">没有小精灵到达雪橇</string>
+    <plurals name="game_lost">
+        <item quantity="other">有 %1$d 只到达了雪橇</item>
+    </plurals>
+    <string name="game_lost_needs">这一关需要 %1$d 只。其他小精灵正在火炉旁暖和呢。</string>
+    <string name="game_all_done">全部关卡已完成</string>
+    <string name="game_all_done_text">托马斯向你致谢！随时可以从关卡列表重温任意一关。</string>
+    <string name="game_next_level">下一关</string>
+    <string name="game_play_again">再玩一次</string>
+    <string name="game_try_again">再试一次</string>
+
+    <string name="game_choose_level">选择关卡</string>
+    <string name="game_levels_open">所有关卡均已解锁</string>
+    <string name="game_levels_done">已完成 %1$d / %2$d 关</string>
+    <string name="game_back">返回游戏</string>
+    <string name="game_tile_need">护送 %1$d/%2$d 只回家</string>
+
+    <string name="game_scene">第 %1$d 关，%2$s：已有 %3$d/%4$d 只小精灵回家，需要 %5$d 只</string>
+    <string name="game_job_desc">%1$s，%2$s，按键 %3$s</string>
+</resources>

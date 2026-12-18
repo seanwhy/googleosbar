@@ -505,8 +505,8 @@ class AiUsageTerminalTest {
         val state = AntigravityItem.state(item)
         assertEquals(QuotaRingStatus.TIMEOUT, state.quotaRing?.status)
         assertEquals("TO", state.text)
-        assertEquals("Antigravity 启动终端中", state.label)
-        assertTrue(state.desc, "正在启动终端守护进程" in state.desc)
+        assertEquals("Antigravity starting terminal", state.label)
+        assertTrue(state.desc, "Starting terminal daemon" in state.desc)
     }
 
     // ---- auto-minimize rules & orchestration -----------------------------------------------

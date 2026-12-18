@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_air_title">空气质量与紫外线</string>
+    <string name="item_air_desc">查看指定城市或当前位置的 US AQI / EU AQI、PM2.5 与紫外线指数</string>
+    <string name="trigger_air">当 AQI 达到 %1$s 或以上，或 UV 达到 6 或以上时</string>
+    <string name="trigger_air_short">AQI≥%1$s 或 UV≥6 时显示</string>
+
+    <string name="air_good">优</string>
+    <string name="air_moderate">良</string>
+    <string name="air_sensitive">对敏感人群不适</string>
+    <string name="air_unhealthy">不健康</string>
+    <string name="air_very_unhealthy">非常不健康</string>
+    <string name="air_hazardous">危险</string>
+
+    <string name="air_uv_low">低</string>
+    <string name="air_uv_moderate">中等</string>
+    <string name="air_uv_high">高</string>
+    <string name="air_uv_very_high">很高</string>
+    <string name="air_uv_extreme">极高</string>
+
+    <string name="air_bar_aqi">AQI %1$d</string>
+    <string name="air_bar_eaqi">EAQI %1$d</string>
+    <string name="air_bar_uv">UV %1$s</string>
+    <string name="air_bar_both">%1$s · UV %2$s</string>
+    <string name="air_subtitle">%1$s · UV %2$s (%3$s)</string>
+    <string name="air_pm25">PM2.5</string>
+    <string name="air_pm10">PM10</string>
+    <string name="air_ozone">臭氧 (O₃)</string>
+    <string name="air_uv_index">紫外线指数</string>
+    <string name="air_uv_peak">今日最高紫外线</string>
+    <string name="air_ugm3">%1$s µg/m³</string>
+    <string name="air_scale_label">标准</string>
+    <string name="air_scale_us">US AQI</string>
+    <string name="air_scale_eu">EU AQI</string>
+    <string name="air_show_label">状态栏显示</string>
+    <string name="air_show_aqi">AQI</string>
+    <string name="air_show_aqi_uv">AQI 与紫外线</string>
+    <string name="air_show_uv">紫外线指数</string>
+    <string name="air_note">空气质量与紫外线数据由 Open-Meteo 提供 · %1$s</string>
+    <string name="air_subtitle_uv">UV %1$s (%2$s)</string>
+    <string name="air_desc_live">%1$s：%2$s (%3$s)，UV %4$s</string>
+    <string name="air_desc_aqi">%1$s：%2$s (%3$s)</string>
+    <string name="air_desc_uv">%1$s：UV %2$s</string>
+    <string name="air_desc_no_location">空气质量：无法获取位置</string>
+    <string name="air_desc_not_set_up">空气质量：未配置</string>
+    <string name="air_desc_off">空气质量：已关闭</string>
+    <string name="air_desc_loading">空气质量：加载中</string>
+    <string name="air_desc_no_reading">空气质量：暂无数据</string>
+</resources>

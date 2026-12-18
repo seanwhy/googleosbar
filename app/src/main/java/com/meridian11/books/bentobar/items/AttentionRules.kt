@@ -1,5 +1,7 @@
 package com.meridian11.books.bentobar.items
 
+import androidx.annotation.StringRes
+import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.util.Fmt
 import com.meridian11.books.bentobar.util.Sym
 import kotlin.math.abs
@@ -10,13 +12,19 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Six directional attention states for the status bar and menu. */
-enum class AttentionDirection(val label: String) {
-    FOCUSED("专注"),
-    LEFT("看左"),
-    RIGHT("看右"),
-    DOWN("低头"),
-    UP("抬头"),
-    AWAY("离开"),
+enum class AttentionDirection(
+    @StringRes val labelRes: Int,
+    private val defaultLabel: String,
+) {
+    FOCUSED(R.string.attention_dir_focused, "Focused"),
+    LEFT(R.string.attention_dir_left, "Left"),
+    RIGHT(R.string.attention_dir_right, "Right"),
+    DOWN(R.string.attention_dir_down, "Down"),
+    UP(R.string.attention_dir_up, "Up"),
+    AWAY(R.string.attention_dir_away, "Away");
+
+    val label: String
+        get() = Env.strOr(labelRes, defaultLabel)
 }
 
 /** Operational lifecycle of the attention monitor. */
@@ -35,14 +43,18 @@ enum class AttentionRunState {
 /** Debounce & alert escalation presets. */
 enum class AttentionSensitivity(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
+    private val defaultLabel: String,
     val leaveMs: Long,
     val alertMs: Long,
     val returnMs: Long,
 ) {
-    FAST("fast", "实时", 500L, 10_000L, 300L),
-    BALANCED("balanced", "平衡", 1_500L, 15_000L, 500L),
-    RELAXED("relaxed", "宽松", 3_000L, 30_000L, 500L);
+    FAST("fast", R.string.attention_opt_fast, "Fast", 500L, 10_000L, 300L),
+    BALANCED("balanced", R.string.attention_opt_balanced, "Balanced", 1_500L, 15_000L, 500L),
+    RELAXED("relaxed", R.string.attention_opt_relaxed, "Relaxed", 3_000L, 30_000L, 500L);
+
+    val label: String
+        get() = Env.strOr(labelRes, defaultLabel)
 
     companion object {
         fun of(key: String): AttentionSensitivity = entries.firstOrNull { it.key == key } ?: BALANCED
@@ -352,38 +364,44 @@ object AttentionRules {
                 icon = Sym.VISIBILITY_OFF,
                 filled = false,
                 text = null,
-                desc = "注意力监测已关闭",
-                tooltip = "注意力监测已关闭（点击开启）",
+                desc = Env.strOr(R.string.attention_bar_off_desc, "Attention monitor off"),
+                tooltip = Env.strOr(R.string.attention_bar_off_tooltip, "Attention monitor off (click to turn on)"),
                 active = false,
                 tone = Tone.NORMAL,
                 widthKey = "attn",
             )
-            AttentionRunState.STARTING -> ItemState(
-                icon = Sym.VISIBILITY,
-                filled = false,
-                text = "启动中",
-                desc = "注意力监测正在启动",
-                tooltip = "注意力监测正在启动",
-                active = false,
-                tone = Tone.NORMAL,
-                widthKey = "attn",
-            )
-            AttentionRunState.PAUSED_HIDDEN -> ItemState(
-                icon = Sym.VISIBILITY_OFF,
-                filled = false,
-                text = "已暂停",
-                desc = "注意力监测已暂停",
-                tooltip = "注意力监测已暂停",
-                active = false,
-                tone = Tone.NORMAL,
-                widthKey = "attn",
-            )
+            AttentionRunState.STARTING -> {
+                val desc = Env.strOr(R.string.attention_bar_starting_desc, "Attention monitor starting")
+                ItemState(
+                    icon = Sym.VISIBILITY,
+                    filled = false,
+                    text = Env.strOr(R.string.attention_bar_starting, "Starting"),
+                    desc = desc,
+                    tooltip = desc,
+                    active = false,
+                    tone = Tone.NORMAL,
+                    widthKey = "attn",
+                )
+            }
+            AttentionRunState.PAUSED_HIDDEN -> {
+                val desc = Env.strOr(R.string.attention_bar_paused_desc, "Attention monitor paused")
+                ItemState(
+                    icon = Sym.VISIBILITY_OFF,
+                    filled = false,
+                    text = Env.strOr(R.string.attention_bar_paused, "Paused"),
+                    desc = desc,
+                    tooltip = desc,
+                    active = false,
+                    tone = Tone.NORMAL,
+                    widthKey = "attn",
+                )
+            }
             AttentionRunState.PAUSED_BUSY -> ItemState(
                 icon = Sym.VIDEOCAM_OFF,
                 filled = false,
-                text = "占用",
-                desc = "摄像头被其他应用占用",
-                tooltip = "摄像头正被占用，空闲后自动恢复",
+                text = Env.strOr(R.string.attention_bar_busy, "Busy"),
+                desc = Env.strOr(R.string.attention_bar_busy_desc, "Camera in use by another app"),
+                tooltip = Env.strOr(R.string.attention_bar_busy_tooltip, "Camera busy; resumes automatically when free"),
                 active = false,
                 tone = Tone.NORMAL,
                 widthKey = "attn",
@@ -391,43 +409,54 @@ object AttentionRules {
             AttentionRunState.NO_PERMISSION -> ItemState(
                 icon = Sym.VISIBILITY_OFF,
                 filled = false,
-                text = "需权限",
-                desc = "需要摄像头权限",
-                tooltip = "点击授权摄像头权限",
+                text = Env.strOr(R.string.attention_bar_no_permission, "No access"),
+                desc = Env.strOr(R.string.attention_bar_no_permission_desc, "Camera permission needed"),
+                tooltip = Env.strOr(R.string.attention_bar_no_permission_tooltip, "Click to grant camera permission"),
                 active = false,
                 tone = Tone.WARN,
                 widthKey = "attn",
             )
-            AttentionRunState.NO_CAMERA -> ItemState(
-                icon = Sym.VIDEOCAM_OFF,
-                filled = false,
-                text = "无镜头",
-                desc = "未检测到可用摄像头",
-                tooltip = "未检测到可用摄像头",
-                active = false,
-                tone = Tone.WARN,
-                widthKey = "attn",
-            )
+            AttentionRunState.NO_CAMERA -> {
+                val desc = Env.strOr(R.string.attention_bar_no_camera_desc, "No usable camera detected")
+                ItemState(
+                    icon = Sym.VIDEOCAM_OFF,
+                    filled = false,
+                    text = Env.strOr(R.string.attention_bar_no_camera, "No camera"),
+                    desc = desc,
+                    tooltip = desc,
+                    active = false,
+                    tone = Tone.WARN,
+                    widthKey = "attn",
+                )
+            }
             AttentionRunState.REFUSED -> ItemState(
                 icon = Sym.VIDEOCAM_OFF,
                 filled = false,
-                text = "已拒绝",
-                desc = "系统拒绝打开摄像头",
-                tooltip = "系统暂时拒绝打开摄像头",
+                text = Env.strOr(R.string.attention_bar_refused, "Refused"),
+                desc = Env.strOr(R.string.attention_bar_refused_desc, "System refused camera access"),
+                tooltip = Env.strOr(R.string.attention_bar_refused_tooltip, "System temporarily refused to open camera"),
                 active = false,
                 tone = Tone.WARN,
                 widthKey = "attn",
             )
-            AttentionRunState.FAILED -> ItemState(
-                icon = Sym.ERROR,
-                filled = false,
-                text = "异常",
-                desc = "注意力监测出现异常",
-                tooltip = snapshot.errorDetail?.takeIf { it.isNotBlank() }?.let { "注意力监测异常：$it" } ?: "注意力监测出现异常，点击查看",
-                active = false,
-                tone = Tone.WARN,
-                widthKey = "attn",
-            )
+            AttentionRunState.FAILED -> {
+                val detail = snapshot.errorDetail?.takeIf { it.isNotBlank() }
+                val tooltip = if (detail != null) {
+                    Env.strOr(R.string.attention_bar_failed_tooltip_detail, "Attention monitor error: $detail", detail)
+                } else {
+                    Env.strOr(R.string.attention_bar_failed_tooltip, "Attention monitor error; click for details")
+                }
+                ItemState(
+                    icon = Sym.ERROR,
+                    filled = false,
+                    text = Env.strOr(R.string.attention_bar_failed, "Error"),
+                    desc = Env.strOr(R.string.attention_bar_failed_desc, "Attention monitor error"),
+                    tooltip = tooltip,
+                    active = false,
+                    tone = Tone.WARN,
+                    widthKey = "attn",
+                )
+            }
             AttentionRunState.RUNNING -> {
                 val dir = snapshot.direction
                 val label = dir.label
@@ -438,13 +467,24 @@ object AttentionRules {
                     snapshot.alerting -> Tone.ALERT
                     else -> Tone.WARN
                 }
-                val statsPart = if (snapshot.stats.totalMs > 0L) "（专注率 ${snapshot.stats.focusPercent}%）" else ""
+                val desc = Env.strOr(R.string.attention_bar_running_desc, "Attention: $label", label)
+                val tooltip = if (snapshot.stats.totalMs > 0L) {
+                    val pct = snapshot.stats.focusPercent
+                    Env.strOr(
+                        R.string.attention_bar_running_tooltip_stats,
+                        "Attention: $label (focus rate $pct%)",
+                        label,
+                        pct,
+                    )
+                } else {
+                    desc
+                }
                 ItemState(
                     icon = directionIcon(dir),
                     filled = true,
                     text = text,
-                    desc = "注意力：$label",
-                    tooltip = "注意力：$label$statsPart",
+                    desc = desc,
+                    tooltip = tooltip,
                     active = dir != AttentionDirection.FOCUSED,
                     tone = tone,
                     widthKey = if (showDuration) "attn-dur" else "attn",

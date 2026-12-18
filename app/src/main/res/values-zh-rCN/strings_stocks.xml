@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_stocks_title">美股行情</string>
+    <string name="item_stocks_desc">轮流显示自选美股价格；需使用您自己的 Finnhub 密钥</string>
+    <string name="trigger_stocks">当自选股单日涨跌幅达到 %1$s 或以上时</string>
+    <string name="trigger_stocks_short">涨跌幅达 %1$s 时显示</string>
+    <string name="stocks_consent">股价数据由行情服务 Finnhub 提供，需使用您自己申请的免费密钥。BentoBar 仅向 Finnhub 发送您的密钥、关注的股票代码及搜索词，不发送其他信息。Finnhub 会看到您的 IP 地址并知晓发出请求的密钥。仅支持美国股票与 ETF。</string>
+
+    <string name="stocks_key_section">Finnhub 密钥</string>
+    <string name="stocks_get_key">获取免费密钥</string>
+    <string name="stocks_save_key">保存密钥</string>
+    <string name="stocks_key_help">仅保存在本机，保存后不再显示，也不会随设置一同复制。</string>
+    <string name="stocks_key_saved">密钥已保存</string>
+    <string name="stocks_replace_key">更换密钥</string>
+    <string name="stocks_remove_key">移除 Finnhub 密钥</string>
+    <string name="stocks_remove_key_help">移除密钥后将同时删除已获取的行情数据。</string>
+    <string name="stocks_add_key">添加密钥…</string>
+    <string name="stocks_turn_on">开启美股行情</string>
+
+    <string name="stocks_section">自选股</string>
+    <string name="stocks_search_label">股票代码或公司名称</string>
+    <string name="stocks_searching">搜索中…</string>
+    <string name="stocks_nothing_found">未找到结果。仅支持关注美国股票与 ETF。</string>
+    <string name="stocks_search_no_answer">Finnhub 暂无响应，请稍后重试。</string>
+    <string name="stocks_search_slow">请求过于频繁，请一分钟后再试。</string>
+    <string name="stocks_following">已关注</string>
+    <string name="stocks_full">单个项目最多关注 10 只股票。</string>
+    <string name="stocks_need_key">请先在上方保存密钥以搜索股票。</string>
+    <string name="stocks_none_added">暂无自选股。</string>
+    <string name="stocks_turn_label">每只股票显示时长</string>
+    <string name="stocks_turn_help">关注多只股票时，状态栏会轮流显示。</string>
+    <string name="stocks_move_up">上移 %1$s</string>
+    <string name="stocks_move_down">下移 %1$s</string>
+    <string name="stocks_remove">移除 %1$s</string>
+
+    <string name="stocks_bar">%1$s %2$s %3$s</string>
+    <string name="stocks_bar_short">%1$s %2$s</string>
+    <string name="stocks_up">▲%1$s%%</string>
+    <string name="stocks_down">▼%1$s%%</string>
+    <string name="stocks_flat">%1$s%%</string>
+    <string name="stocks_tooltip_not_current">%1$s · 非最新行情</string>
+
+    <string name="stocks_none_yet">暂无自选股</string>
+    <string name="stocks_add_stocks">添加股票…</string>
+    <string name="stocks_edit">编辑自选股…</string>
+    <string name="stocks_site">Finnhub.io</string>
+    <string name="stocks_change">%1$s (%2$s)</string>
+    <string name="stocks_percent">%1$s%%</string>
+    <string name="stocks_range">日内 %1$s – %2$s</string>
+    <string name="stocks_market_open">交易中 · %1$s 收盘</string>
+    <string name="stocks_market_closed">已休市 · %1$s 开盘</string>
+    <string name="stocks_note">行情由 Finnhub 提供 · %1$s</string>
+    <string name="stocks_updated_not_current">非最新行情，更新于 %1$s</string>
+    <string name="stocks_not_current">非最新行情</string>
+    <string name="stocks_no_answer">Finnhub 暂无响应</string>
+    <string name="stocks_slow_down">请求过于频繁：将在几分钟后重试</string>
+    <string name="stocks_key_refused">Finnhub 拒绝了该密钥</string>
+    <string name="stocks_no_access">不在 Finnhub 免费方案范围内</string>
+    <string name="stocks_not_found">Finnhub 未收录此股票</string>
+    <string name="stocks_waiting">正在等待报价</string>
+
+    <string name="stocks_desc">%1$s %2$s，%3$s</string>
+    <string name="stocks_desc_price">%1$s %2$s</string>
+    <string name="stocks_desc_not_current">%1$s %2$s，非最新行情</string>
+    <string name="stocks_desc_up">上涨百分之%1$s</string>
+    <string name="stocks_desc_down">下跌百分之%1$s</string>
+    <string name="stocks_desc_flat">持平</string>
+    <string name="stocks_desc_all">美股行情：%1$s。</string>
+    <string name="stocks_list">%1$s；%2$s</string>
+    <string name="stocks_desc_no_key">美股行情：未配置</string>
+    <string name="stocks_desc_off">美股行情：已关闭</string>
+    <string name="stocks_desc_none">美股行情：尚未添加股票</string>
+    <string name="stocks_desc_loading">美股行情：加载中</string>
+    <string name="stocks_desc_no_prices">美股行情：暂无报价</string>
+</resources>

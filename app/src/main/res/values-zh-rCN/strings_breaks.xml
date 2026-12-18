@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_breaks_title">休息提醒</string>
+    <string name="item_breaks_desc">距离下次休息的时间，仅在亮屏时计时</string>
+    <string name="trigger_breaks">当需要休息时</string>
+    <string name="trigger_breaks_short">需要休息时显示</string>
+    <string name="breaks_due">休息</string>
+    <string name="breaks_desc">距离下次休息还有 %1$s</string>
+    <string name="breaks_desc_due">已连续用屏 %1$s，该休息了</string>
+    <string name="breaks_time_for_one">该休息一下了</string>
+    <string name="breaks_next_in">距离下次休息还有 %1$s</string>
+    <string name="breaks_worked">距上次休息</string>
+    <string name="breaks_next">下次休息</string>
+    <string name="breaks_now">现在</string>
+    <string name="breaks_note">息屏或隐藏 BentoBar 达 %1$d 分钟即计为一次休息。仅统计亮屏与隐藏状态，不监测键盘、鼠标或屏幕内容。</string>
+    <string name="breaks_took_one">我已休息</string>
+    <string name="breaks_every">休息间隔</string>
+    <string name="breaks_rest">休息时长</string>
+</resources>

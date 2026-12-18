@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_heat_title">设备温度</string>
+    <string name="item_heat_desc">在 Android 因设备过热而降频时显示；菜单中可查看发热程度</string>
+    <string name="trigger_heat">设备达到“%1$s”及以上状态，以及降温后 1 分钟内</string>
+    <string name="trigger_heat_short">达到%1$s时显示</string>
+    <string name="heat_rule_warm">微热</string>
+    <string name="heat_rule_hot">发热</string>
+    <string name="heat_rule_very_hot">过热</string>
+    <string name="heat_note" formatted="false">达到 100% 时，Android 会明显降低设备速度以降温；轻度降频可能在此之前就已开始。Android 不会向应用提供 CPU 温度或风扇转速。</string>
+    <string name="heat_note_no_level">Android 不会向应用提供 CPU 温度或风扇转速。</string>
+    <string name="heat_bar_warm">微热</string>
+    <string name="heat_bar_hot">发热</string>
+    <string name="heat_bar_very_hot">过热</string>
+    <string name="heat_bar_critical">严重过热</string>
+    <string name="heat_bar_too_hot">温度过高</string>
+    <string name="heat_bar_temp_word">%1$s · %2$s</string>
+    <string name="heat_level">发热程度</string>
+    <string name="heat_battery_temp">电池温度</string>
+    <string name="heat_temp_c">%1$s\u00A0°C</string>
+    <string name="heat_temp_f">%1$s\u00A0°F</string>
+    <string name="heat_cpu_load">CPU 负载</string>
+    <string name="heat_show_state">状态</string>
+    <string name="heat_desc">设备温度：%1$s</string>
+
+    <plurals name="heat_desc_temp">
+        <item quantity="other">设备温度：%1$s，电池 %2$d 度</item>
+    </plurals>
+</resources>

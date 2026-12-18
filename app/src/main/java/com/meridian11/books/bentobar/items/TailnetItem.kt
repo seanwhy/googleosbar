@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
@@ -116,7 +118,7 @@ object TailnetController {
         if (_state.value.acting) return
         _state.value = _state.value.copy(
             acting = true,
-            actionMessage = "正在执行 $action...",
+            actionMessage = Env.strOr(R.string.tailnet_action_running, "Running $action…", action),
             actionOk = true,
         )
         executor.execute {
@@ -124,9 +126,14 @@ object TailnetController {
                 val timeoutMs = if (action == "upgrade" || action == "enroll") 90_000 else 30_000
                 val reply = TailnetVmBridge.postAction(action = action, code = code, timeoutMs = timeoutMs)
                 val nextUpdate = if (action == "check_update") reply else _state.value.updateReply
+                val fallbackMsg = if (reply.ok) {
+                    Env.strOr(R.string.tailnet_action_succeeded, "Action succeeded")
+                } else {
+                    Env.strOr(R.string.tailnet_action_failed, "Action failed")
+                }
                 val fresh = collectSnapshot(
                     previous = _state.value,
-                    actionMessage = reply.message.ifBlank { if (reply.ok) "操作成功" else "操作失败" },
+                    actionMessage = reply.message.ifBlank { fallbackMsg },
                     actionOk = reply.ok,
                     updateReply = nextUpdate,
                 )
@@ -203,20 +210,21 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
 
     override fun state(item: ItemConfig): ItemState = buildState(TailnetController.state.value)
 
-    internal const val AUTO_UPDATE_FALLBACK_NOTE =
-        "v0.4.0+ Agent 已内置随服务端自动静默更新；此处保留启停/重启/注册/手动触发与日志排查"
-
     internal fun builtInAutoUpdateSummary(agent: VmNetTransferAgentStatus): Pair<String, Boolean> {
         val updater = agent.builtInUpdater
         return if (agent.isV040OrNewer) {
             val hasWarn = updater != null && (updater.failureCount > 0 || updater.lastError.isNotBlank())
             val label = updater?.summary?.takeIf { it.isNotBlank() }
-                ?: "v0.4.0+ 已内置随服务端自动静默更新"
+                ?: Env.strOr(R.string.tailnet_auto_update_builtin_server, "v0.4.0+ built-in silent server auto-update")
             label to hasWarn
         } else if (agent.version.isNotBlank()) {
-            "当前 v${agent.version}，升级至 v0.4.0+ 后支持自动更新" to true
+            Env.strOr(
+                R.string.tailnet_auto_update_upgrade_hint,
+                "Currently v${agent.version}; upgrade to v0.4.0+ for auto-updates",
+                agent.version,
+            ) to true
         } else {
-            "v0.4.0+ Agent 已内置自动静默更新" to false
+            Env.strOr(R.string.tailnet_auto_update_builtin, "v0.4.0+ Agent built-in silent auto-update") to false
         }
     }
 
@@ -242,7 +250,7 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
         val text = when {
             online >= 0 && total > 0 -> "$online/$total"
             snap.loading -> "…"
-            !snap.vmReachable && vps == null -> "离线"
+            !snap.vmReachable && vps == null -> Env.strOr(R.string.tailnet_bar_offline, "Offline")
             else -> "--"
         }
         val tone = when {
@@ -251,33 +259,38 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
             else -> Tone.NORMAL
         }
         val agentDesc = when {
-            !snap.vmReachable -> "VM 未连接"
-            agent == null -> "未知"
-            !agent.installed -> "NetTransfer 未安装"
-            agent.active -> "NetTransfer ${agent.version.ifBlank { "运行中" }}"
-            else -> "NetTransfer 已停止 (${agent.state})"
+            !snap.vmReachable -> Env.strOr(R.string.tailnet_agent_vm_disconnected, "VM not connected")
+            agent == null -> Env.strOr(R.string.tailnet_agent_unknown, "Unknown")
+            !agent.installed -> Env.strOr(R.string.tailnet_agent_not_installed, "NetTransfer not installed")
+            agent.active -> if (agent.version.isNotBlank()) {
+                Env.strOr(R.string.tailnet_agent_active_version, "NetTransfer ${agent.version}", agent.version)
+            } else {
+                Env.strOr(R.string.tailnet_agent_active_running, "NetTransfer running")
+            }
+            else -> Env.strOr(R.string.tailnet_agent_stopped, "NetTransfer stopped (${agent.state})", agent.state)
         }
-        val tailnetDesc = if (online >= 0 && total >= 0) "$online/$total 节点在线" else "Tailnet 未就绪"
+        val tailnetDesc = if (online >= 0 && total >= 0) {
+            Env.strOr(R.string.tailnet_nodes_online_summary, "$online/$total nodes online", online, total)
+        } else {
+            Env.strOr(R.string.tailnet_not_ready, "Tailnet not ready")
+        }
         val updaterSummary = agent?.builtInUpdater?.summary?.takeIf { it.isNotBlank() }
         val tip = buildString {
-            append("Tailscale ")
-            append(tailnetDesc)
-            append(" · ")
-            append(agentDesc)
+            append(Env.strOr(R.string.tailnet_tip_summary, "Tailscale $tailnetDesc · $agentDesc", tailnetDesc, agentDesc))
             updaterSummary?.let {
                 append("\n")
                 append(it)
             }
             vps?.topAlert?.takeIf { it.isNotBlank() }?.let {
-                append("\n告警: ")
-                append(it)
+                append("\n")
+                append(Env.strOr(R.string.tailnet_tip_alert, "Alert: $it", it))
             }
         }
         return ItemState(
             icon = icon,
             filled = online > 0 || (agent?.active == true),
             text = text,
-            desc = "Tailscale $tailnetDesc，$agentDesc",
+            desc = Env.strOr(R.string.tailnet_state_desc, "Tailscale $tailnetDesc, $agentDesc", tailnetDesc, agentDesc),
             active = hasAlert || (!snap.vmReachable && vps == null),
             tone = tone,
             tooltip = tip,
@@ -298,29 +311,35 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
         val directRatioPct = ((vps?.directRatio ?: vmTailnet?.directRatio ?: 0.0) * 100.0).toInt()
         val primaryDerp = (vps?.primaryDerp ?: vmTailnet?.primaryDerp).orEmpty().ifBlank { "--" }
         val derpMs = vps?.primaryDerpMs?.let { String.format(Locale.US, "%.1f ms", it) }
+        val derpLabel = if (derpMs != null) "$primaryDerp ($derpMs)" else primaryDerp
 
         val subtitle = when {
-            totalCount > 0 -> "$onlineCount/$totalCount 在线 · 直连 $directRatioPct% · 主 DERP $primaryDerp" +
-                (derpMs?.let { " ($it)" } ?: "")
-            snap.loading -> "正在刷新 Tailscale 与本机服务状态…"
-            else -> "Tailscale 与 NetTransfer 控制台"
+            totalCount > 0 -> stringResource(
+                R.string.tailnet_subtitle_stats,
+                onlineCount,
+                totalCount,
+                directRatioPct,
+                derpLabel,
+            )
+            snap.loading -> stringResource(R.string.tailnet_subtitle_loading)
+            else -> stringResource(R.string.tailnet_subtitle_idle)
         }
 
         MenuCard(
             icon = icon,
-            title = "Tailscale & NetTransfer",
+            title = stringResource(R.string.item_tailnet_title),
             subtitle = subtitle,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SmallIconButton(
                         sym = Sym.REFRESH,
-                        label = "刷新",
+                        label = stringResource(R.string.tailnet_action_refresh),
                         enabled = !snap.loading && !snap.acting,
                         onClick = { TailnetController.refresh(force = true) },
                     )
                     SmallIconButton(
                         sym = Sym.LAN,
-                        label = "打开 Tailnet 大屏",
+                        label = stringResource(R.string.tailnet_action_open_dashboard),
                         onClick = {
                             openExternalUrl("${snap.dashboardUrl.trimEnd('/')}/tailnet")
                             host.close()
@@ -330,21 +349,21 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
             },
         ) {
             vps?.topAlert?.takeIf { it.isNotBlank() }?.let { alert ->
-                MenuNote("告警：${vps.alertCount} 项 — $alert")
+                MenuNote(pluralStringResource(R.plurals.tailnet_vps_alert, vps.alertCount, vps.alertCount, alert))
             }
             snap.vpsError?.takeIf { it.isNotBlank() }?.let { err ->
-                MenuNote("云端摘要异常：$err")
+                MenuNote(stringResource(R.string.tailnet_vps_error, err))
             }
 
             // 1. Tailscale Nodes
             val displayNodes = buildDisplayNodes(vps, vmTailnet)
-            SectionLabel("Tailscale 节点 (${displayNodes.size})")
+            SectionLabel(stringResource(R.string.tailnet_section_nodes, displayNodes.size))
             if (displayNodes.isEmpty()) {
                 MenuNote(
                     if (!snap.identityRegistered && !snap.vmReachable) {
-                        "尚未配置 NetTransfer 身份且未连接本地 Linux 守护进程。"
+                        stringResource(R.string.tailnet_nodes_unconfigured)
                     } else {
-                        "暂无可显示的节点信息。"
+                        stringResource(R.string.tailnet_nodes_empty)
                     }
                 )
             } else {
@@ -352,25 +371,27 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                 visible.forEach { node ->
                     val nameLabel = node.displayName.ifBlank { node.name }.ifBlank { node.ip }
                     val modeText = when {
-                        !node.online -> "离线"
+                        !node.online -> stringResource(R.string.tailnet_node_offline)
                         node.mode.equals("direct", ignoreCase = true) -> {
-                            node.rttMs?.let { "${it.toInt()}ms · 直连" } ?: "直连"
+                            node.rttMs?.let { stringResource(R.string.tailnet_node_direct_rtt, it.toInt()) }
+                                ?: stringResource(R.string.tailnet_node_direct)
                         }
                         node.mode.isNotBlank() -> {
                             val via = if (node.relay.isNotBlank()) "${node.mode}(${node.relay})" else node.mode
-                            node.rttMs?.let { "${it.toInt()}ms · $via" } ?: via
+                            node.rttMs?.let { stringResource(R.string.tailnet_node_via_rtt, it.toInt(), via) } ?: via
                         }
-                        else -> "在线"
+                        else -> stringResource(R.string.tailnet_node_online)
                     }
+                    val serviceAlertText = if (node.serviceAlert) stringResource(R.string.tailnet_node_service_alert) else null
                     val subLine = buildString {
                         if (node.ip.isNotBlank()) append(node.ip)
                         if (node.os.isNotBlank()) {
                             if (isNotEmpty()) append(" · ")
                             append(node.os)
                         }
-                        if (node.serviceAlert) {
+                        if (serviceAlertText != null) {
                             if (isNotEmpty()) append(" · ")
-                            append("服务异常")
+                            append(serviceAlertText)
                         }
                     }.ifBlank { null }
                     MenuEntry(
@@ -380,12 +401,13 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                         detail = modeText,
                         trailing = if (node.ip.isNotBlank()) {
                             {
+                                val copiedMsg = stringResource(R.string.tailnet_toast_copied_ip, node.ip)
                                 SmallIconButton(
                                     sym = Sym.CONTENT_COPY,
-                                    label = "复制 IP",
+                                    label = stringResource(R.string.tailnet_action_copy_ip),
                                     onClick = {
                                         Env.copy(node.ip)
-                                        Toast.makeText(Env.app, "已复制 ${node.ip}", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
                                     },
                                 )
                             }
@@ -404,7 +426,13 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                         onClick = { showAllNodes = !showAllNodes },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (showAllNodes) "收起节点列表" else "展开全部 ${displayNodes.size} 个节点")
+                        Text(
+                            if (showAllNodes) {
+                                stringResource(R.string.tailnet_nodes_collapse)
+                            } else {
+                                stringResource(R.string.tailnet_nodes_expand_all, displayNodes.size)
+                            }
+                        )
                     }
                 }
             }
@@ -412,10 +440,10 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
             MenuDivider()
 
             // 2. Local NetTransfer Daemon Management
-            SectionLabel("本机 NetTransfer 后台")
+            SectionLabel(stringResource(R.string.tailnet_section_local_agent))
             val agent = snap.vmStatus?.agent
             if (!snap.vmReachable || agent == null) {
-                MenuNote("未检测到本机 Linux 守护进程 (port 19876)。请确认 Debian Terminal 正在运行。")
+                MenuNote(stringResource(R.string.tailnet_vm_unreachable))
                 Spacer(Modifier.height(6.dp))
                 FilledTonalButton(
                     onClick = {
@@ -424,46 +452,50 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("启动 Linux 终端并重试")
+                    Text(stringResource(R.string.tailnet_launch_terminal))
                 }
             } else {
                 val stateLabel = when {
-                    !agent.installed -> "未安装"
-                    agent.active -> if (agent.pid > 0) "运行中 (PID ${agent.pid})" else "运行中"
-                    else -> "已停止 (${agent.state})"
+                    !agent.installed -> stringResource(R.string.tailnet_agent_state_not_installed)
+                    agent.active -> if (agent.pid > 0) {
+                        stringResource(R.string.tailnet_agent_state_running_pid, agent.pid)
+                    } else {
+                        stringResource(R.string.tailnet_agent_state_running)
+                    }
+                    else -> stringResource(R.string.tailnet_agent_state_stopped, agent.state)
                 }
                 InfoRow(
-                    "运行状态",
+                    stringResource(R.string.tailnet_row_status),
                     stateLabel,
                     if (agent.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
                 InfoRow(
-                    "版本 / 架构",
+                    stringResource(R.string.tailnet_row_version_arch),
                     "${agent.version.ifBlank { "--" }} / ${agent.arch.ifBlank { "--" }}",
                 )
                 InfoRow(
-                    "注册状态",
+                    stringResource(R.string.tailnet_row_registration),
                     when {
-                        agent.revoked -> "已吊销"
-                        agent.registered -> "已注册 (${agent.deviceId.take(8)}…)"
-                        else -> "未注册"
+                        agent.revoked -> stringResource(R.string.tailnet_reg_revoked)
+                        agent.registered -> stringResource(R.string.tailnet_reg_registered, agent.deviceId.take(8))
+                        else -> stringResource(R.string.tailnet_reg_unregistered)
                     },
                     if (agent.registered && !agent.revoked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
                 )
                 val (autoUpdateText, autoUpdateWarn) = builtInAutoUpdateSummary(agent)
                 InfoRow(
-                    "自动更新",
+                    stringResource(R.string.tailnet_row_auto_update),
                     autoUpdateText,
                     if (autoUpdateWarn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
-                MenuNote(agent.autoUpdateNote.takeIf { it.isNotBlank() } ?: AUTO_UPDATE_FALLBACK_NOTE)
+                MenuNote(agent.autoUpdateNote.takeIf { it.isNotBlank() } ?: stringResource(R.string.tailnet_auto_update_fallback_note))
 
                 snap.updateReply?.let { up ->
                     val updateLine = when {
                         up.latestVersion.isNotBlank() && up.hasUpdate ->
-                            "发现新版本 ${up.latestVersion} (当前 ${up.currentVersion})"
+                            stringResource(R.string.tailnet_update_available, up.latestVersion, up.currentVersion)
                         up.latestVersion.isNotBlank() ->
-                            "已是最新 v${up.latestVersion}"
+                            stringResource(R.string.tailnet_update_latest, up.latestVersion)
                         else -> up.message
                     }
                     if (updateLine.isNotBlank()) {
@@ -489,14 +521,17 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                         enabled = !snap.acting && agent.binaryExists,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text(if (agent.active) "停止" else "启动", maxLines = 1)
+                        Text(
+                            stringResource(if (agent.active) R.string.tailnet_btn_stop else R.string.tailnet_btn_start),
+                            maxLines = 1,
+                        )
                     }
                     FilledTonalButton(
                         onClick = { TailnetController.runAction("restart") },
                         enabled = !snap.acting && agent.binaryExists,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("重启", maxLines = 1)
+                        Text(stringResource(R.string.tailnet_btn_restart), maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -509,21 +544,21 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                         enabled = !snap.acting,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("检查更新", maxLines = 1)
+                        Text(stringResource(R.string.tailnet_btn_check_update), maxLines = 1)
                     }
                     FilledTonalButton(
                         onClick = { TailnetController.runAction("upgrade") },
                         enabled = !snap.acting,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("一键升级", maxLines = 1)
+                        Text(stringResource(R.string.tailnet_btn_upgrade), maxLines = 1)
                     }
                     if (agent.hasBackup) {
                         OutlinedButton(
                             onClick = { TailnetController.runAction("rollback") },
                             enabled = !snap.acting,
                         ) {
-                            Text("回滚", maxLines = 1)
+                            Text(stringResource(R.string.tailnet_btn_rollback), maxLines = 1)
                         }
                     }
                 }
@@ -538,7 +573,7 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                         OutlinedTextField(
                             value = enrollCode,
                             onValueChange = { enrollCode = it },
-                            label = { Text("输入面板注册码") },
+                            label = { Text(stringResource(R.string.tailnet_enroll_code_label)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -551,7 +586,7 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                             },
                             enabled = !snap.acting && enrollCode.trim().isNotEmpty(),
                         ) {
-                            Text("注册")
+                            Text(stringResource(R.string.tailnet_btn_enroll))
                         }
                     }
                 }
@@ -561,7 +596,13 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                         onClick = { showLogs = !showLogs },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (showLogs) "隐藏运行日志" else "查看最近日志 (${agent.recentLogs.size})")
+                        Text(
+                            if (showLogs) {
+                                stringResource(R.string.tailnet_logs_hide)
+                            } else {
+                                stringResource(R.string.tailnet_logs_show, agent.recentLogs.size)
+                            }
+                        )
                     }
                     if (showLogs) {
                         Column(

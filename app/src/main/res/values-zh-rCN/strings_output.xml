@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_output_title">耳机与输出</string>
+    <string name="item_output_desc">音频播放位置：耳机、USB、显示器或扬声器</string>
+    <string name="trigger_output">通过内置扬声器以外的设备播放音频时</string>
+    <string name="trigger_output_short">非扬声器输出时显示</string>
+    <string name="output_kind_speaker">扬声器</string>
+    <string name="output_kind_wired">有线耳机</string>
+    <string name="output_kind_bluetooth">蓝牙</string>
+    <string name="output_kind_usb">USB 音频</string>
+    <string name="output_kind_display">显示器</string>
+    <string name="output_kind_other">其他输出</string>
+    <string name="output_desc">正通过 %1$s 播放声音</string>
+    <string name="output_none">无音频输出</string>
+    <string name="output_goes_to">声音输出至 %1$s</string>
+    <string name="output_in_use">使用中</string>
+    <string name="output_media_volume">媒体音量</string>
+    <string name="output_muted">已静音</string>
+    <string name="output_note">由 Android 决定音频输出设备；可在“声音设置”中进行选择。</string>
+    <string name="output_sound_settings">声音设置</string>
+    <string name="output_bluetooth_settings">蓝牙设置</string>
+    <string name="output_show_name">显示名称</string>
+    <string name="output_show_name_help">在图标旁显示耳机或显示器自身的名称。</string>
+</resources>

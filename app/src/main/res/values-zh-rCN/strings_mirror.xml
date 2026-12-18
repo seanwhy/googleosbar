@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_mirror_title">Mirror</string>
+    <string name="item_mirror_desc">在弹出面板中显示摄像头画面，通话前快速查看仪表</string>
+
+    <string name="mirror_private">仅您本人可见，不会录制或发送任何内容。</string>
+    <string name="mirror_picture">摄像头画面</string>
+    <string name="mirror_close">关闭 Mirror</string>
+    <string name="mirror_opening">正在打开摄像头…</string>
+    <string name="mirror_no_camera">未找到可用摄像头。</string>
+    <string name="mirror_refused">Android 未允许 BentoBar 使用摄像头。</string>
+    <string name="mirror_camera_settings">摄像头权限</string>
+    <string name="mirror_busy">其他应用正在使用摄像头。</string>
+    <string name="mirror_failed">摄像头未能启动。请关闭 Mirror 后重新打开。</string>
+
+    <string name="mirror_size">大小</string>
+    <string name="mirror_size_s">小</string>
+    <string name="mirror_size_m">中</string>
+    <string name="mirror_size_l">大</string>
+    <string name="mirror_flip">镜像翻转</string>
+    <string name="mirror_flip_help">像照镜子一样左右镜像显示。关闭后则按他人看到的视角显示。</string>
+</resources>

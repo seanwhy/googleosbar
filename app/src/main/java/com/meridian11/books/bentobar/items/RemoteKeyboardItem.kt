@@ -90,7 +90,7 @@ object RemoteKeyboardItem : ItemType(
         val transportMode: String, // "auto" | "tailscale" | "direct" | "relay"
         val customDirectAddress: String = "",
         val startedAtMs: Long = System.currentTimeMillis(),
-        val activeChannelLabel: String = "连接中…",
+        val activeChannelLabel: String = Env.strOr(R.string.keyboard_channel_connecting, "Connecting…"),
         val channelKind: ChannelKind = ChannelKind.PROBING,
         val verifiedTailscaleBridge: VerifiedTailscaleBridge? = null,
         val consecutiveTailscaleFailures: Int = 0,
@@ -165,7 +165,11 @@ object RemoteKeyboardItem : ItemType(
     override fun onIdle() {
         SmartKeyboardRouter.onBarIdle()
         if (activeSessionState.value != null) {
-            stopMapping(reason = "状态栏已隐藏，自动结束远程键盘映射", keepConnections = false, fromSmartRouter = true)
+            stopMapping(
+                reason = Env.strOr(R.string.keyboard_stop_bar_hidden, "Status bar hidden; remote keyboard mapping ended"),
+                keepConnections = false,
+                fromSmartRouter = true,
+            )
         }
     }
 
@@ -270,7 +274,7 @@ object RemoteKeyboardItem : ItemType(
     override fun onClick(item: ItemConfig): Boolean {
         ensureInitialized()
         if (activeSessionState.value != null && item.optBool("clickToStop", true)) {
-            stopMapping(reason = "已通过状态栏点击关闭远程键盘映射")
+            stopMapping(reason = Env.strOr(R.string.keyboard_stop_bar_click, "Remote keyboard mapping stopped via status bar click"))
             return true
         }
         if (activeSessionState.value == null && item.optBool("clickToStart", false)) {
@@ -304,7 +308,13 @@ object RemoteKeyboardItem : ItemType(
                 val sc = deviceShortcutOf(cfg, dev.id) ?: continue
                 if (sc.matches(event)) {
                     if (!dev.online) {
-                        toastOnMain("${dev.displayTitle} 当前离线，无法开启键盘映射")
+                        toastOnMain(
+                            Env.strOr(
+                                R.string.keyboard_toast_device_offline,
+                                "${dev.displayTitle} is offline; cannot start keyboard mapping",
+                                dev.displayTitle,
+                            ),
+                        )
                         return true
                     }
                     if (session?.target?.id == dev.id) {
@@ -336,7 +346,13 @@ object RemoteKeyboardItem : ItemType(
             // 1. Check primary exit shortcut (e.g. Ctrl + Alt + Q)
             if (exitShortcut.matches(event)) {
                 val label = exitShortcut.format()
-                stopMapping(reason = "已按退出组合键 ($label)，恢复本机键盘输入")
+                stopMapping(
+                    reason = Env.strOr(
+                        R.string.keyboard_stop_exit_shortcut,
+                        "Pressed exit shortcut ($label); restored local keyboard input",
+                        label,
+                    ),
+                )
                 return true
             }
 
@@ -358,7 +374,12 @@ object RemoteKeyboardItem : ItemType(
                 lastEscDownMs = now
                 if (consecutiveEscCount >= 3) {
                     consecutiveEscCount = 0
-                    stopMapping(reason = "已连按 3 次 Esc，恢复本机键盘输入")
+                    stopMapping(
+                        reason = Env.strOr(
+                            R.string.keyboard_stop_triple_esc,
+                            "Pressed Esc 3 times; restored local keyboard input",
+                        ),
+                    )
                     return true
                 }
             } else if (event.keyCode != KeyEvent.KEYCODE_ESCAPE) {
@@ -417,8 +438,13 @@ object RemoteKeyboardItem : ItemType(
             id.sessionCookie.isBlank() &&
             !bridgeReady
         ) {
-            errorMessageState.value = "请先在设置或云剪切板中完成 VPS 设备注册，或确认 Debian VM 桥接在线。"
-            if (!fromSmartRouter) toastOnMain("请先注册 VPS 设备凭证")
+            errorMessageState.value = Env.strOr(
+                R.string.keyboard_err_register_vps_first,
+                "Register this device in Settings or Cloud clipboard first, or ensure the Debian VM bridge is online.",
+            )
+            if (!fromSmartRouter) {
+                toastOnMain(Env.strOr(R.string.keyboard_toast_register_vps_first, "Register VPS device credentials first"))
+            }
             return
         }
 
@@ -455,19 +481,19 @@ object RemoteKeyboardItem : ItemType(
             }
             mode == RemoteKeyboardProtocol.MODE_TAILSCALE -> {
                 initialKind = ChannelKind.PROBING
-                initialChannel = "Tailscale 探测中…"
+                initialChannel = Env.strOr(R.string.keyboard_channel_probing_ts, "Probing Tailscale…")
             }
             mode == RemoteKeyboardProtocol.MODE_DIRECT -> {
                 initialKind = ChannelKind.PROBING
-                initialChannel = "LAN 直连探测中…"
+                initialChannel = Env.strOr(R.string.keyboard_channel_probing_lan, "Probing LAN direct…")
             }
             mode == RemoteKeyboardProtocol.MODE_RELAY -> {
                 initialKind = ChannelKind.RELAY
-                initialChannel = "VPS 中转"
+                initialChannel = Env.strOr(R.string.keyboard_channel_vps_relay, "VPS Relay")
             }
             else -> {
                 initialKind = ChannelKind.PROBING
-                initialChannel = "TS 优先探测中…"
+                initialChannel = Env.strOr(R.string.keyboard_channel_probing_auto, "Probing TS first…")
             }
         }
 
@@ -488,7 +514,12 @@ object RemoteKeyboardItem : ItemType(
         activeSessionState.value = session
         errorMessageState.value = null
         val exitHint = exitShortcutOf(item).format()
-        statusMessageState.value = "正在控制 ${target.displayTitle} · 按 $exitHint 退出"
+        statusMessageState.value = Env.strOr(
+            R.string.keyboard_status_controlling,
+            "Controlling ${target.displayTitle} · Press $exitHint to exit",
+            target.displayTitle,
+            exitHint,
+        )
         Ticker.refresh(type)
 
         if (!fromSmartRouter) {
@@ -503,16 +534,25 @@ object RemoteKeyboardItem : ItemType(
 
         if (showToast) {
             val toastText = if (fromSmartRouter) {
-                "智能切换键盘 → ${target.displayTitle}"
+                Env.strOr(
+                    R.string.keyboard_toast_smart_switched,
+                    "Smart switched keyboard → ${target.displayTitle}",
+                    target.displayTitle,
+                )
             } else {
-                "已开启远程键盘映射 → ${target.displayTitle} (按 $exitHint 或点状态栏退出)"
+                Env.strOr(
+                    R.string.keyboard_toast_started,
+                    "Remote keyboard mapping on → ${target.displayTitle} (press $exitHint or tap bar to exit)",
+                    target.displayTitle,
+                    exitHint,
+                )
             }
             toastOnMain(toastText)
         }
     }
 
     fun stopMapping(
-        reason: String? = "已停止远程键盘映射",
+        reason: String? = Env.strOr(R.string.keyboard_stop_default, "Remote keyboard mapping stopped"),
         silent: Boolean = false,
         fromSmartRouter: Boolean = false,
         keepConnections: Boolean = false,
@@ -688,16 +728,20 @@ object RemoteKeyboardItem : ItemType(
 
     internal fun formatTailscaleChannelLabel(bridge: VerifiedTailscaleBridge): String {
         val modeTag = when {
-            bridge.direct -> "TS 直连"
+            bridge.direct -> Env.strOr(R.string.keyboard_channel_ts_direct, "TS Direct")
             bridge.relay.isNotBlank() -> "TS DERP(${bridge.relay})"
-            else -> "TS 通道"
+            else -> Env.strOr(R.string.keyboard_channel_ts_generic, "TS Channel")
         }
         val rttSuffix = if (bridge.rttMs > 0) " · ${bridge.rttMs}ms" else ""
         return "$modeTag (${bridge.targetEndpoint.host}:${bridge.targetEndpoint.port}$rttSuffix)"
     }
 
     internal fun formatDirectChannelLabel(ep: DirectTargetEndpoint, rttMs: Int): String {
-        val kind = if (RemoteKeyboardProtocol.isTailscaleIpv4(ep.host)) "TS 直连" else "LAN 直连"
+        val kind = if (RemoteKeyboardProtocol.isTailscaleIpv4(ep.host)) {
+            Env.strOr(R.string.keyboard_channel_ts_direct, "TS Direct")
+        } else {
+            Env.strOr(R.string.keyboard_channel_lan_direct, "LAN Direct")
+        }
         val rttSuffix = if (rttMs > 0) " · ${rttMs}ms" else ""
         return "$kind (${ep.host}:${ep.port}$rttSuffix)"
     }
@@ -710,13 +754,13 @@ object RemoteKeyboardItem : ItemType(
                 val prefix = if (bridge != null && !bridge.direct && bridge.relay.isNotBlank()) {
                     "TS DERP"
                 } else {
-                    "TS 直连"
+                    Env.strOr(R.string.keyboard_channel_ts_direct, "TS Direct")
                 }
                 "$prefix$rttPart"
             }
-            ChannelKind.DIRECT -> "LAN 直连$rttPart"
-            ChannelKind.RELAY -> "VPS 中转$rttPart"
-            ChannelKind.PROBING -> "探测中…"
+            ChannelKind.DIRECT -> "${Env.strOr(R.string.keyboard_channel_lan_direct, "LAN Direct")}$rttPart"
+            ChannelKind.RELAY -> "${Env.strOr(R.string.keyboard_channel_vps_relay, "VPS Relay")}$rttPart"
+            ChannelKind.PROBING -> Env.strOr(R.string.keyboard_channel_probing, "Probing…")
         }
     }
 
@@ -737,10 +781,14 @@ object RemoteKeyboardItem : ItemType(
                                 verifiedTailscaleBridge = null,
                                 verifiedDirectEndpoint = null,
                                 channelKind = ChannelKind.PROBING,
-                                activeChannelLabel = "未发现 Tailscale IP",
+                                activeChannelLabel = Env.strOr(R.string.keyboard_channel_no_ts_ip, "No Tailscale IP found"),
                             )
                         }
-                        errorMessageState.value = "未发现 ${session.target.displayTitle} 的 Tailscale IP (100.64.0.0/10)，请确认对端在线或在下方填写 100.x 地址"
+                        errorMessageState.value = Env.strOr(
+                            R.string.keyboard_err_no_ts_ip_probe,
+                            "No Tailscale IP (100.64.0.0/10) found for ${session.target.displayTitle}; ensure the peer is online or enter a 100.x address below",
+                            session.target.displayTitle,
+                        )
                         Ticker.refresh(type)
                         return@execute
                     }
@@ -806,10 +854,20 @@ object RemoteKeyboardItem : ItemType(
                                         verifiedTailscaleBridge = null,
                                         verifiedDirectEndpoint = null,
                                         channelKind = ChannelKind.PROBING,
-                                        activeChannelLabel = "TS 桥接未启动 (${primary.host})",
+                                        activeChannelLabel = Env.strOr(
+                                            R.string.keyboard_channel_ts_bridge_down,
+                                            "TS bridge off (${primary.host})",
+                                            primary.host,
+                                        ),
                                     )
                                 }
-                                errorMessageState.value = "Tailscale 桥接未连接 (VM :${VmKeyboardBridgeClient.BRIDGE_PORT} 未响应) 且本机直连 ${primary.host}:${primary.port} 不通"
+                                errorMessageState.value = Env.strOr(
+                                    R.string.keyboard_err_ts_bridge_unreachable,
+                                    "Tailscale bridge disconnected (VM :${VmKeyboardBridgeClient.BRIDGE_PORT} unresponsive) and direct ${primary.host}:${primary.port} failed",
+                                    VmKeyboardBridgeClient.BRIDGE_PORT,
+                                    primary.host,
+                                    primary.port,
+                                )
                                 Ticker.refresh(type)
                                 return@execute
                             }
@@ -821,10 +879,20 @@ object RemoteKeyboardItem : ItemType(
                                         verifiedTailscaleBridge = null,
                                         verifiedDirectEndpoint = null,
                                         channelKind = ChannelKind.PROBING,
-                                        activeChannelLabel = "TS 目标未通 (${outcome.endpoint.host})",
+                                        activeChannelLabel = Env.strOr(
+                                            R.string.keyboard_channel_ts_target_unreachable,
+                                            "TS unreachable (${outcome.endpoint.host})",
+                                            outcome.endpoint.host,
+                                        ),
                                     )
                                 }
-                                errorMessageState.value = "强制 Tailscale 失败: ${outcome.endpoint.host}:${outcome.endpoint.port} (${outcome.detail})"
+                                errorMessageState.value = Env.strOr(
+                                    R.string.keyboard_err_forced_ts_failed,
+                                    "Forced Tailscale failed: ${outcome.endpoint.host}:${outcome.endpoint.port} (${outcome.detail})",
+                                    outcome.endpoint.host,
+                                    outcome.endpoint.port,
+                                    outcome.detail,
+                                )
                                 Ticker.refresh(type)
                                 return@execute
                             }
@@ -882,16 +950,24 @@ object RemoteKeyboardItem : ItemType(
                         if (cur.verifiedDirectEndpoint != null) cur
                         else cur.copy(
                             channelKind = ChannelKind.PROBING,
-                            activeChannelLabel = "直连未通 ($primaryHint)",
+                            activeChannelLabel = Env.strOr(
+                                R.string.keyboard_channel_direct_unreachable,
+                                "Direct failed ($primaryHint)",
+                                primaryHint,
+                            ),
                         )
                     }
-                    errorMessageState.value = "直连探测未通 ($primaryHint)：请检查目标端口、防火墙或同一局域网连接"
+                    errorMessageState.value = Env.strOr(
+                        R.string.keyboard_err_direct_probe_failed,
+                        "Direct probe failed ($primaryHint): check target port, firewall, or LAN connection",
+                        primaryHint,
+                    )
                 } else {
                     updateActiveSession(sessionId) { cur ->
                         if (cur.verifiedTailscaleBridge != null || cur.verifiedDirectEndpoint != null) cur
                         else cur.copy(
                             channelKind = ChannelKind.RELAY,
-                            activeChannelLabel = "VPS 中转",
+                            activeChannelLabel = Env.strOr(R.string.keyboard_channel_vps_relay, "VPS Relay"),
                         )
                     }
                 }
@@ -906,7 +982,7 @@ object RemoteKeyboardItem : ItemType(
             val arrow = when (event.action) {
                 "down" -> "↓"
                 "up" -> "↑"
-                else -> "文本"
+                else -> Env.strOr(R.string.keyboard_key_text_label, "Text")
             }
             cur.copy(
                 sentKeyCount = cur.sentKeyCount + 1L,
@@ -969,7 +1045,7 @@ object RemoteKeyboardItem : ItemType(
                 }
             }
         }
-        throw lastErr ?: IllegalStateException("VPS 转发失败")
+        throw lastErr ?: IllegalStateException(Env.strOr(R.string.keyboard_err_vps_relay_failed, "VPS relay failed"))
     }
 
     private fun dispatchBatch(session: ActiveSession, batch: List<RemoteKeyboardEvent>) {
@@ -996,7 +1072,10 @@ object RemoteKeyboardItem : ItemType(
         if (currentSession.transportMode == RemoteKeyboardProtocol.MODE_TAILSCALE) {
             val tsCandidates = tailscaleCandidatesFor(currentSession)
             if (tsCandidates.isEmpty()) {
-                errorMessageState.value = "未发现目标设备的 Tailscale IP (100.64.0.0/10)，请确认对端运行 Tailscale 或切换为自动模式。"
+                errorMessageState.value = Env.strOr(
+                    R.string.keyboard_err_no_ts_ip_switch_auto,
+                    "No Tailscale IP (100.64.0.0/10) found for target device; ensure Tailscale is running on the peer or switch to Auto mode.",
+                )
                 Ticker.refresh(type)
                 return
             }
@@ -1055,9 +1134,22 @@ object RemoteKeyboardItem : ItemType(
                             return
                         }
                         updateActiveSession(sessionId) { cur ->
-                            cur.copy(channelKind = ChannelKind.PROBING, activeChannelLabel = "TS 发送失败 (${fwd.detail})")
+                            cur.copy(
+                                channelKind = ChannelKind.PROBING,
+                                activeChannelLabel = Env.strOr(
+                                    R.string.keyboard_channel_ts_send_failed,
+                                    "TS send failed (${fwd.detail})",
+                                    fwd.detail,
+                                ),
+                            )
                         }
-                        errorMessageState.value = "Tailscale 发送失败: ${outcome.bridge.targetEndpoint.host}:${outcome.bridge.targetEndpoint.port} (${fwd.detail})"
+                        errorMessageState.value = Env.strOr(
+                            R.string.keyboard_err_ts_send_failed,
+                            "Tailscale send failed: ${outcome.bridge.targetEndpoint.host}:${outcome.bridge.targetEndpoint.port} (${fwd.detail})",
+                            outcome.bridge.targetEndpoint.host,
+                            outcome.bridge.targetEndpoint.port,
+                            fwd.detail,
+                        )
                         Ticker.refresh(type)
                         return
                     }
@@ -1091,9 +1183,21 @@ object RemoteKeyboardItem : ItemType(
                         }
                         val firstEp = tsCandidates.first()
                         updateActiveSession(sessionId) { cur ->
-                            cur.copy(channelKind = ChannelKind.PROBING, activeChannelLabel = "TS 桥接未连接")
+                            cur.copy(
+                                channelKind = ChannelKind.PROBING,
+                                activeChannelLabel = Env.strOr(
+                                    R.string.keyboard_channel_ts_bridge_disconnected,
+                                    "TS bridge offline",
+                                ),
+                            )
                         }
-                        errorMessageState.value = "Tailscale 桥接未连接 (VM :${VmKeyboardBridgeClient.BRIDGE_PORT} 未响应) 且直连 ${firstEp.host}:${firstEp.port} 失败"
+                        errorMessageState.value = Env.strOr(
+                            R.string.keyboard_err_ts_bridge_send_failed,
+                            "Tailscale bridge disconnected (VM :${VmKeyboardBridgeClient.BRIDGE_PORT} unresponsive) and direct ${firstEp.host}:${firstEp.port} failed",
+                            VmKeyboardBridgeClient.BRIDGE_PORT,
+                            firstEp.host,
+                            firstEp.port,
+                        )
                         Ticker.refresh(type)
                         return
                     }
@@ -1101,10 +1205,20 @@ object RemoteKeyboardItem : ItemType(
                         updateActiveSession(sessionId) { cur ->
                             cur.copy(
                                 channelKind = ChannelKind.PROBING,
-                                activeChannelLabel = "TS 未通 (${outcome.detail})",
+                                activeChannelLabel = Env.strOr(
+                                    R.string.keyboard_channel_ts_unreachable_detail,
+                                    "TS failed (${outcome.detail})",
+                                    outcome.detail,
+                                ),
                             )
                         }
-                        errorMessageState.value = "强制 Tailscale 未通: ${outcome.endpoint.host}:${outcome.endpoint.port} (${outcome.detail})"
+                        errorMessageState.value = Env.strOr(
+                            R.string.keyboard_err_forced_ts_unreachable,
+                            "Forced Tailscale unreachable: ${outcome.endpoint.host}:${outcome.endpoint.port} (${outcome.detail})",
+                            outcome.endpoint.host,
+                            outcome.endpoint.port,
+                            outcome.detail,
+                        )
                         Ticker.refresh(type)
                         return
                     }
@@ -1117,7 +1231,10 @@ object RemoteKeyboardItem : ItemType(
         if (currentSession.transportMode == RemoteKeyboardProtocol.MODE_DIRECT) {
             val candidates = directCandidatesFor(currentSession)
             if (candidates.isEmpty()) {
-                errorMessageState.value = "未找到目标设备的局域网 IP，请填写直连地址或切换为自动模式。"
+                errorMessageState.value = Env.strOr(
+                    R.string.keyboard_err_no_lan_ip,
+                    "No LAN IP found for target device; enter a direct address or switch to Auto mode.",
+                )
                 return
             }
             val tcpTargets = if (currentSession.verifiedDirectEndpoint != null) {
@@ -1128,6 +1245,7 @@ object RemoteKeyboardItem : ItemType(
             var deliveredEp: DirectTargetEndpoint? = null
             var deliveredRttMs = 0
             val failures = ArrayList<Pair<DirectTargetEndpoint, String>>()
+            val unresponsiveMsg = Env.strOr(R.string.keyboard_err_target_unresponsive, "Target unresponsive")
             for (ep in tcpTargets) {
                 val t0 = System.nanoTime()
                 val res = RemoteKeyboardClient.sendDirectTcpWithStatus(ep, payloadBytes)
@@ -1136,7 +1254,7 @@ object RemoteKeyboardItem : ItemType(
                     deliveredRttMs = ((System.nanoTime() - t0) / 1_000_000L).toInt().coerceAtLeast(1)
                     break
                 }
-                val reason = res.detail.takeIf { it.isNotBlank() } ?: "目标未响应"
+                val reason = res.detail.takeIf { it.isNotBlank() } ?: unresponsiveMsg
                 failures.add(ep to reason)
             }
             if (deliveredEp == null && !isStoppingReleaseAll) {
@@ -1167,21 +1285,29 @@ object RemoteKeyboardItem : ItemType(
                 errorMessageState.value = null
             } else {
                 val summary = if (failures.isNotEmpty()) {
-                    failures.take(2).joinToString("；") { (ep, reason) -> "${ep.host}:${ep.port} ($reason)" }
+                    failures.take(2).joinToString("; ") { (ep, reason) -> "${ep.host}:${ep.port} ($reason)" }
                 } else {
                     val firstEp = candidates.first()
-                    "${firstEp.host}:${firstEp.port} (目标未响应)"
+                    "${firstEp.host}:${firstEp.port} ($unresponsiveMsg)"
                 }
-                val firstFailure = failures.firstOrNull()?.second ?: "目标未响应"
+                val firstFailure = failures.firstOrNull()?.second ?: unresponsiveMsg
                 updateActiveSession(sessionId) { cur ->
                     val switched = cur.channelKind != ChannelKind.PROBING || cur.verifiedDirectEndpoint != null
                     cur.copy(
                         verifiedDirectEndpoint = null,
                         channelKind = ChannelKind.PROBING,
-                        activeChannelLabel = "直连未通 ($firstFailure)",
+                        activeChannelLabel = Env.strOr(
+                            R.string.keyboard_channel_direct_unreachable,
+                            "Direct failed ($firstFailure)",
+                            firstFailure,
+                        ),
                     ).also { if (switched) Ticker.refresh(type) }
                 }
-                errorMessageState.value = "局域网直连失败: $summary"
+                errorMessageState.value = Env.strOr(
+                    R.string.keyboard_err_lan_direct_failed,
+                    "LAN direct failed: $summary",
+                    summary,
+                )
                 Ticker.refresh(type)
             }
             return
@@ -1255,7 +1381,7 @@ object RemoteKeyboardItem : ItemType(
                         cur.copy(
                             verifiedDirectEndpoint = null,
                             channelKind = ChannelKind.RELAY,
-                            activeChannelLabel = "VPS 中转",
+                            activeChannelLabel = Env.strOr(R.string.keyboard_channel_vps_relay, "VPS Relay"),
                             consecutiveDirectFailures = 0,
                         )
                     }
@@ -1295,9 +1421,17 @@ object RemoteKeyboardItem : ItemType(
                 val label = if (hasDirect) {
                     cur.activeChannelLabel
                 } else if (reply.targetReceiverReady) {
-                    "VPS 中转 (对端已连接 · ${relayRtt}ms)"
+                    Env.strOr(
+                        R.string.keyboard_channel_vps_relay_ready,
+                        "VPS Relay (peer ready · ${relayRtt}ms)",
+                        relayRtt,
+                    )
                 } else {
-                    "VPS 中转 (等待对端 · ${relayRtt}ms)"
+                    Env.strOr(
+                        R.string.keyboard_channel_vps_relay_waiting,
+                        "VPS Relay (waiting for peer · ${relayRtt}ms)",
+                        relayRtt,
+                    )
                 }
                 cur.copy(
                     channelKind = targetKind,
@@ -1309,7 +1443,7 @@ object RemoteKeyboardItem : ItemType(
             }
             errorMessageState.value = null
         }.onFailure { e ->
-            errorMessageState.value = e.message ?: "发送按键失败"
+            errorMessageState.value = e.message ?: Env.strOr(R.string.keyboard_err_send_keys_failed, "Failed to send keys")
             Ticker.refresh(type)
         }
     }
@@ -1326,7 +1460,12 @@ object RemoteKeyboardItem : ItemType(
             sentAtMs = System.currentTimeMillis(),
         )
         enqueueEvent(ev, session)
-        statusMessageState.value = "已发送文本 (${cleaned.length} 字符) 到 ${session.target.displayTitle}"
+        statusMessageState.value = Env.strOr(
+            R.string.keyboard_status_sent_text,
+            "Sent text (${cleaned.length} chars) to ${session.target.displayTitle}",
+            cleaned.length,
+            session.target.displayTitle,
+        )
     }
 
     fun refreshDevices(quiet: Boolean = false) {
@@ -1368,13 +1507,29 @@ object RemoteKeyboardItem : ItemType(
                     }
                 }
                 if (!quiet) {
-                    val viaHint = if (useDirectVps) "" else "（经由 VM 网桥）"
-                    statusMessageState.value = "已同步 ${list.size} 台设备$viaHint"
+                    statusMessageState.value = if (useDirectVps) {
+                        pluralOr(
+                            R.plurals.keyboard_status_synced_devices,
+                            list.size,
+                            "Synced ${list.size} device",
+                            "Synced ${list.size} devices",
+                        )
+                    } else {
+                        pluralOr(
+                            R.plurals.keyboard_status_synced_devices_bridge,
+                            list.size,
+                            "Synced ${list.size} device (via VM bridge)",
+                            "Synced ${list.size} devices (via VM bridge)",
+                        )
+                    }
                 }
                 errorMessageState.value = null
             }.onFailure { e ->
                 if (!quiet) {
-                    errorMessageState.value = e.message ?: "拉取设备列表失败"
+                    errorMessageState.value = e.message ?: Env.strOr(
+                        R.string.keyboard_err_fetch_devices_failed,
+                        "Failed to fetch device list",
+                    )
                 }
             }
             Ticker.refresh(type)
@@ -1421,7 +1576,7 @@ object RemoteKeyboardItem : ItemType(
                 val prefix = if (smartEnabled) "✦ " else ""
                 "$prefix${session.target.displayTitle.take(7)} · $badge"
             }
-            session == null && smartEnabled && showTextInBar -> "✦ 本机"
+            session == null && smartEnabled && showTextInBar -> Env.strOr(R.string.keyboard_bar_smart_local, "✦ Local")
             else -> null
         }
 
@@ -1431,7 +1586,10 @@ object RemoteKeyboardItem : ItemType(
 
         val statusSummary = when {
             session != null -> buildString {
-                if (smartEnabled) append("[智能:${smartSnap.reason.label}] ")
+                if (smartEnabled) {
+                    append(Env.strOr(R.string.keyboard_desc_smart_prefix, "[Smart:${smartSnap.reason.label}]", smartSnap.reason.label))
+                    append(" ")
+                }
                 append(session.target.displayTitle)
                 append(" [")
                 append(shortChannelBadge(session))
@@ -1440,47 +1598,71 @@ object RemoteKeyboardItem : ItemType(
                     append(" ")
                     append(channelIp)
                 }
-                append(" · 已发 ")
-                append(session.sentKeyCount)
-                append("/")
-                append(session.ackedKeyCount)
-                append(" 键 · 按 ")
-                append(exitShortcut.format())
-                append("退出")
+                append(" · ")
+                val exitFmt = exitShortcut.format()
+                append(
+                    Env.strOr(
+                        R.string.keyboard_desc_active_stats,
+                        "Sent ${session.sentKeyCount}/${session.ackedKeyCount} keys · Press $exitFmt to exit",
+                        session.sentKeyCount,
+                        session.ackedKeyCount,
+                        exitFmt,
+                    ),
+                )
             }
-            smartEnabled -> "智能联动 (${smartSnap.reason.label}) · ${smartSnap.detail}"
+            smartEnabled -> Env.strOr(
+                R.string.keyboard_desc_smart_idle,
+                "Smart routing (${smartSnap.reason.label}) · ${smartSnap.detail}",
+                smartSnap.reason.label,
+                smartSnap.detail,
+            )
             error != null -> error
             devices.any { it.isKeyboardMenuVisible } -> {
                 val onlineCount = devices.count { it.isKeyboardMenuVisible }
-                "就绪 · $onlineCount 台可映射电脑在线"
+                pluralOr(
+                    R.plurals.keyboard_desc_ready_count,
+                    onlineCount,
+                    "Ready · $onlineCount mappable computer online",
+                    "Ready · $onlineCount mappable computers online",
+                )
             }
-            devices.isNotEmpty() -> "暂无在线的可映射电脑"
-            identityState.value.isRegistered -> "就绪 · 点击选择目标电脑开启映射"
-            bridgeIdentityState.value?.identityReady == true ->
-                "已通过 VM 网桥接入 (${bridgeIdentityState.value?.selfDisplayName?.ifBlank { "googlebook" }})"
-            else -> "未注册 VPS 设备"
+            devices.isNotEmpty() -> Env.strOr(R.string.keyboard_desc_none_online, "No mappable computers online")
+            identityState.value.isRegistered -> Env.strOr(
+                R.string.keyboard_desc_ready_click,
+                "Ready · Click to pick a target computer",
+            )
+            bridgeIdentityState.value?.identityReady == true -> {
+                val selfName = bridgeIdentityState.value?.selfDisplayName?.ifBlank { "googlebook" } ?: "googlebook"
+                Env.strOr(
+                    R.string.keyboard_desc_vm_bridge_connected,
+                    "Connected via VM bridge ($selfName)",
+                    selfName,
+                )
+            }
+            else -> Env.strOr(R.string.keyboard_desc_unregistered, "VPS device not registered")
         }
 
+        val itemTitle = Env.strOr(R.string.item_remote_keyboard_title, "Remote keyboard")
         return ItemState(
             icon = iconName,
             filled = session != null,
             text = barText,
-            label = session?.target?.displayTitle ?: stringResourceSafe(R.string.item_remote_keyboard_title, "远程键盘映射"),
+            label = session?.target?.displayTitle ?: itemTitle,
             active = session != null,
             tone = when {
                 session != null -> Tone.ACCENT
                 error != null -> Tone.WARN
                 else -> Tone.NORMAL
             },
-            desc = "远程键盘映射: $statusSummary",
-            tooltip = "远程键盘映射 · $statusSummary",
+            desc = Env.strOr(R.string.keyboard_state_desc, "$itemTitle: $statusSummary", itemTitle, statusSummary),
+            tooltip = Env.strOr(R.string.keyboard_state_tooltip, "$itemTitle · $statusSummary", itemTitle, statusSummary),
             textLimit = 22,
             widthKey = if (session != null) "rk_active" else null,
         )
     }
 
-    private fun stringResourceSafe(resId: Int, fallback: String): String =
-        runCatching { Env.app.getString(resId) }.getOrDefault(fallback)
+    private fun pluralOr(resId: Int, count: Int, oneFallback: String, otherFallback: String): String =
+        runCatching { Env.plural(resId, count, count) }.getOrDefault(if (count == 1) oneFallback else otherFallback)
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { item, host ->
         rememberTick()
@@ -1504,12 +1686,25 @@ object RemoteKeyboardItem : ItemType(
         }
 
         val bridgeReady = bridgeInfo?.identityReady == true
+        val localLabel = stringResource(R.string.keyboard_local_device)
         val subtitle = when {
-            session != null -> "映射中 → ${session!!.target.displayTitle} · ${session!!.activeChannelLabel}"
-            loading -> "正在同步设备列表…"
-            id.isRegistered -> "已连接 (${id.displayName.ifBlank { "本机" }}) · 退出键 ${exitShortcut.format()}"
-            bridgeReady -> "已通过 VM 网桥接入 (${bridgeInfo?.selfDisplayName?.ifBlank { "googlebook" }}) · 退出键 ${exitShortcut.format()}"
-            else -> "未注册设备 · 请先在设置或云剪切板中绑定 VPS"
+            session != null -> stringResource(
+                R.string.keyboard_menu_sub_mapping,
+                session!!.target.displayTitle,
+                session!!.activeChannelLabel,
+            )
+            loading -> stringResource(R.string.keyboard_menu_sub_loading)
+            id.isRegistered -> stringResource(
+                R.string.keyboard_menu_sub_connected,
+                id.displayName.ifBlank { localLabel },
+                exitShortcut.format(),
+            )
+            bridgeReady -> stringResource(
+                R.string.keyboard_menu_sub_bridge,
+                bridgeInfo?.selfDisplayName?.ifBlank { "googlebook" } ?: "googlebook",
+                exitShortcut.format(),
+            )
+            else -> stringResource(R.string.keyboard_menu_sub_unregistered)
         }
 
         MenuCard(
@@ -1524,7 +1719,7 @@ object RemoteKeyboardItem : ItemType(
             trailing = {
                 SmallIconButton(
                     sym = Sym.REFRESH,
-                    label = "刷新设备列表",
+                    label = stringResource(R.string.keyboard_btn_refresh_devices),
                     enabled = !loading,
                 ) {
                     refreshDevices(quiet = false)
@@ -1548,23 +1743,25 @@ object RemoteKeyboardItem : ItemType(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "本机键盘已接管 → ${active.target.displayTitle}",
+                                text = stringResource(R.string.keyboard_banner_active, active.target.displayTitle),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val statsText = stringResource(
+                                R.string.keyboard_banner_stats,
+                                active.sentKeyCount,
+                                active.ackedKeyCount,
+                            )
                             Text(
                                 text = buildString {
                                     append(shortChannelBadge(active))
                                     append(" · ")
                                     append(active.activeChannelLabel)
-                                    append(" · 已发 ")
-                                    append(active.sentKeyCount)
-                                    append(" / 已达 ")
-                                    append(active.ackedKeyCount)
-                                    append(" 键")
+                                    append(" · ")
+                                    append(statsText)
                                     if (active.lastKeyLabel.isNotBlank()) {
                                         append(" (")
                                         append(active.lastKeyLabel)
@@ -1577,31 +1774,37 @@ object RemoteKeyboardItem : ItemType(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "退出方式：按 ${exitShortcut.format()} / 连按 3 次 Esc / 点击状态栏图标",
+                                text = stringResource(R.string.keyboard_banner_exit_ways, exitShortcut.format()),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                             )
                         }
                         Spacer(Modifier.width(8.dp))
                         FilledTonalButton(
-                            onClick = { stopMapping(reason = "已手动关闭远程键盘映射") },
+                            onClick = {
+                                stopMapping(
+                                    reason = Env.strOr(
+                                        R.string.keyboard_stop_manual,
+                                        "Remote keyboard mapping stopped manually",
+                                    ),
+                                )
+                            },
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             ),
                         ) {
-                            Text("停止映射", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.keyboard_btn_stop_mapping), fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     if (!active.targetReceiverReady && !active.target.keyboardActive) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (active.target.isMac) {
-                                "提示：请确认 Mac 电脑已运行最新版 nettransfer-agentd 并开启了辅助功能（Accessibility）权限。"
-                            } else {
-                                "提示：请确认目标 Windows 电脑已运行最新版 SafetyGuard（并在「云剪切板 › 远程键盘映射接收」中保持开启）。"
-                            },
+                            text = stringResource(
+                                if (active.target.isMac) R.string.keyboard_hint_mac_receiver
+                                else R.string.keyboard_hint_win_receiver,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -1617,8 +1820,8 @@ object RemoteKeyboardItem : ItemType(
                     OutlinedTextField(
                         value = quickTypeText,
                         onValueChange = { quickTypeText = it },
-                        label = { Text("发送整段文字/密码到对端电脑") },
-                        placeholder = { Text("支持直接把本机剪贴板文字键入对端") },
+                        label = { Text(stringResource(R.string.keyboard_quick_type_label)) },
+                        placeholder = { Text(stringResource(R.string.keyboard_quick_type_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -1630,19 +1833,19 @@ object RemoteKeyboardItem : ItemType(
                             sendTextAsKeystrokes(toSend)
                         },
                     ) {
-                        Text("键入")
+                        Text(stringResource(R.string.keyboard_btn_type_send))
                     }
                 }
                 MenuEntry(
                     icon = Sym.CONTENT_PASTE,
-                    label = "将本机当前剪贴板文字直接键入对端电脑",
-                    sub = "适合在对端锁屏或无剪切板同步时输入文本",
+                    label = stringResource(R.string.keyboard_entry_type_clipboard),
+                    sub = stringResource(R.string.keyboard_entry_type_clipboard_sub),
                 ) {
                     val clip = CloudClipboardItem.readLocalClipboard()
                     if (!clip.isNullOrEmpty()) {
                         sendTextAsKeystrokes(clip)
                     } else {
-                        toastOnMain("本机剪贴板没有可键入的文字")
+                        toastOnMain(Env.strOr(R.string.keyboard_toast_clipboard_empty, "No text in local clipboard to type"))
                     }
                 }
                 MenuDivider()
@@ -1650,8 +1853,12 @@ object RemoteKeyboardItem : ItemType(
                 // Quick start button for the currently selected target PC
                 MenuEntry(
                     icon = Sym.BOLT,
-                    label = "开启键盘映射 → ${selectedTarget.displayTitle}",
-                    sub = "${selectedTarget.platformLabel} · 开启后本机按键将全部发往该电脑（按 ${exitShortcut.format()} 退出）",
+                    label = stringResource(R.string.keyboard_entry_start_mapping, selectedTarget.displayTitle),
+                    sub = stringResource(
+                        R.string.keyboard_entry_start_mapping_sub,
+                        selectedTarget.platformLabel,
+                        exitShortcut.format(),
+                    ),
                 ) {
                     host.close()
                     startMapping(selectedTarget, item)
@@ -1662,8 +1869,13 @@ object RemoteKeyboardItem : ItemType(
             SmartKeyboardMenuCard(item = item, devices = devices, host = host)
 
             // 2. Transport mode selector
-            SectionLabel("传输通道模式")
-            val modeLabels = listOf("自动 (TS 优先)", "强制 Tailscale", "局域网直连", "VPS 中转")
+            SectionLabel(stringResource(R.string.keyboard_section_transport_mode))
+            val modeLabels = listOf(
+                stringResource(R.string.keyboard_mode_auto),
+                stringResource(R.string.keyboard_mode_tailscale),
+                stringResource(R.string.keyboard_mode_direct),
+                stringResource(R.string.keyboard_mode_relay),
+            )
             val modeValues = listOf(
                 RemoteKeyboardProtocol.MODE_AUTO,
                 RemoteKeyboardProtocol.MODE_TAILSCALE,
@@ -1690,7 +1902,7 @@ object RemoteKeyboardItem : ItemType(
             // 3. Target device list from vps.why.band
             MenuDivider()
             val desktopDevices = menuTargetsFor(devices, session?.target?.id)
-            SectionLabel("目标电脑列表 (${desktopDevices.size})")
+            SectionLabel(stringResource(R.string.keyboard_section_targets, desktopDevices.size))
 
             if (desktopDevices.isNotEmpty()) {
                 desktopDevices.forEach { dev ->
@@ -1699,26 +1911,48 @@ object RemoteKeyboardItem : ItemType(
                     val isCurrentlyMapped = session?.target?.id == dev.id
                     val tsIp = dev.tailscaleIpCandidates().firstOrNull()
                     val lanIp = dev.lanIpv4Addresses.firstOrNull { !RemoteKeyboardProtocol.isTailscaleIpv4(it) }
-                    val statusTag = buildString {
-                        append(dev.platformLabel)
-                        if (assignedShortcut != null) {
-                            append(" · 快捷键 ${assignedShortcut.format()}")
-                        }
-                        append(if (dev.online) " · 在线" else " · 离线")
-                        if (dev.keyboardActive) append(" · 接收就绪")
-                        if (!tsIp.isNullOrBlank()) append(" · TS $tsIp")
-                        if (!lanIp.isNullOrBlank()) append(" · LAN $lanIp")
-                        else if (dev.sourceIp.isNotBlank() && tsIp.isNullOrBlank()) append(" · ${dev.sourceIp}")
+                    val onlineTag = stringResource(
+                        if (dev.online) R.string.keyboard_device_online else R.string.keyboard_device_offline,
+                    )
+                    val shortcutTag = assignedShortcut?.let {
+                        stringResource(R.string.keyboard_device_shortcut_tag, it.format())
                     }
+                    val readyTag = if (dev.keyboardActive) stringResource(R.string.keyboard_device_ready) else null
+                    val tsTag = tsIp?.takeIf { it.isNotBlank() }?.let { "TS $it" }
+                    val lanTag = when {
+                        !lanIp.isNullOrBlank() -> "LAN $lanIp"
+                        dev.sourceIp.isNotBlank() && tsIp.isNullOrBlank() -> dev.sourceIp
+                        else -> null
+                    }
+                    val statusTag = listOfNotNull(
+                        dev.platformLabel,
+                        shortcutTag,
+                        onlineTag,
+                        readyTag,
+                        tsTag,
+                        lanTag,
+                    ).joinToString(" · ")
                     MenuEntry(
                         icon = if (isCurrentlyMapped) Sym.BOLT else if (isSelected) Sym.CHECK else Sym.DESKTOP_WINDOWS,
                         label = dev.displayTitle,
                         sub = statusTag,
-                        detail = if (isCurrentlyMapped) "映射中" else if (isSelected) "已选" else "点击开启",
+                        detail = stringResource(
+                            when {
+                                isCurrentlyMapped -> R.string.keyboard_device_detail_mapping
+                                isSelected -> R.string.keyboard_device_detail_selected
+                                else -> R.string.keyboard_device_detail_start
+                            },
+                        ),
                     ) {
                         Store.updateItem(item.id) { it.with("targetDeviceId", dev.id) }
                         if (isCurrentlyMapped) {
-                            stopMapping(reason = "已停止对 ${dev.displayTitle} 的键盘映射")
+                            stopMapping(
+                                reason = Env.strOr(
+                                    R.string.keyboard_stop_device,
+                                    "Stopped keyboard mapping to ${dev.displayTitle}",
+                                    dev.displayTitle,
+                                ),
+                            )
                         } else {
                             host.close()
                             startMapping(dev, item.with("targetDeviceId", dev.id))
@@ -1727,11 +1961,10 @@ object RemoteKeyboardItem : ItemType(
                 }
             } else {
                 MenuNote(
-                    if (id.isRegistered || bridgeReady) {
-                        "当前没有在线且支持键盘映射的桌面设备（仅显示在线的 Windows / macOS 设备）。"
-                    } else {
-                        "尚未连接云服务器。请打开下方设置填写面板地址与注册码（与云剪切板共用同一设备凭证），或确认 Debian VM 守护服务已运行。"
-                    }
+                    stringResource(
+                        if (id.isRegistered || bridgeReady) R.string.keyboard_note_no_online_devices
+                        else R.string.keyboard_note_not_connected,
+                    ),
                 )
             }
 
@@ -1739,23 +1972,28 @@ object RemoteKeyboardItem : ItemType(
             if (session != null) {
                 MenuEntry(
                     icon = Sym.BOLT,
-                    label = "一键发送测试按键 (\"ok\") 到 ${session!!.target.displayTitle}",
-                    sub = "用于排查链路：在对端打开记事本/文本编辑，点击此项应立即键入 ok",
+                    label = stringResource(R.string.keyboard_entry_send_test, session!!.target.displayTitle),
+                    sub = stringResource(R.string.keyboard_entry_send_test_sub),
                 ) {
                     sendTextAsKeystrokes("ok")
                 }
             }
             MenuEntry(
                 icon = Sym.CONTENT_PASTE,
-                label = "复制 macOS 接收端一键更新命令",
+                label = stringResource(R.string.keyboard_entry_copy_mac_update),
                 sub = "curl -fsSL https://vps.why.band/download/update-keyboard-macos.sh | bash",
             ) {
                 copyToClipboard("curl -fsSL https://vps.why.band/download/update-keyboard-macos.sh | bash")
-                toastOnMain("已复制 macOS 一键更新命令，在 Mac 终端粘贴回车即可")
+                toastOnMain(
+                    Env.strOr(
+                        R.string.keyboard_toast_mac_update_copied,
+                        "Copied macOS update command; paste and run it in Mac Terminal",
+                    ),
+                )
             }
             MenuEntry(
                 icon = Sym.OPEN_IN_NEW,
-                label = "打开 VPS 设备管理面板",
+                label = stringResource(R.string.keyboard_entry_open_vps),
             ) {
                 host.close()
                 val targetUrl = id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }
@@ -1799,7 +2037,7 @@ object RemoteKeyboardItem : ItemType(
         }
 
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("退出键盘映射组合键 (安全锁恢复)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.keyboard_opt_exit_shortcut_header), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier
@@ -1840,20 +2078,29 @@ object RemoteKeyboardItem : ItemType(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (recordingShortcut) "请按下退出组合键 (如 Ctrl + Alt + Q)…" else "当前退出组合键：${currentExitShortcut.format()}",
+                        text = if (recordingShortcut) {
+                            stringResource(R.string.keyboard_opt_exit_recording)
+                        } else {
+                            stringResource(R.string.keyboard_opt_exit_current, currentExitShortcut.format())
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = if (recordingShortcut) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "键盘映射开启期间，本机所有按键均发往对端电脑，仅此组合键可在本地拦截并退出映射",
+                        text = stringResource(R.string.keyboard_opt_exit_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { recordingShortcut = !recordingShortcut }) {
-                    Text(if (recordingShortcut) "取消录制" else "录制退出键")
+                    Text(
+                        stringResource(
+                            if (recordingShortcut) R.string.keyboard_btn_cancel_record
+                            else R.string.keyboard_btn_record_exit,
+                        ),
+                    )
                 }
             }
 
@@ -1868,33 +2115,33 @@ object RemoteKeyboardItem : ItemType(
             }
 
             SwitchRow(
-                label = "启用紧急连按 3 次 Esc 退出映射",
+                label = stringResource(R.string.keyboard_opt_triple_esc),
                 checked = item.optBool("tripleEscExit", true),
-                help = "快速连续按 3 次 Esc 键时自动结束远程键盘映射并恢复本机输入",
+                help = stringResource(R.string.keyboard_opt_triple_esc_help),
             ) { enabled ->
                 set(item.with("tripleEscExit", if (enabled) null else "false"))
             }
 
             SwitchRow(
-                label = "映射开启时左键点击状态栏图标直接关闭映射",
+                label = stringResource(R.string.keyboard_opt_click_to_stop),
                 checked = item.optBool("clickToStop", true),
-                help = "用鼠标直接点击状态栏上的远程键盘图标即可一键停止映射",
+                help = stringResource(R.string.keyboard_opt_click_to_stop_help),
             ) { enabled ->
                 set(item.with("clickToStop", if (enabled) null else "false"))
             }
 
             SwitchRow(
-                label = "未映射时左键点击状态栏图标直接开启映射",
+                label = stringResource(R.string.keyboard_opt_click_to_start),
                 checked = item.optBool("clickToStart", false),
-                help = "开启后左键点击直接开始控制默认目标电脑（右键打开菜单切换设备）",
+                help = stringResource(R.string.keyboard_opt_click_to_start_help),
             ) { enabled ->
                 set(item.with("clickToStart", if (enabled) "true" else null))
             }
 
             SwitchRow(
-                label = "映射开启时在状态栏显示目标电脑名称",
+                label = stringResource(R.string.keyboard_opt_show_active_text),
                 checked = item.optBool("showActiveText", true),
-                help = "在图标旁显示当前受控电脑名称，清晰提示本机键盘正处于远程映射状态",
+                help = stringResource(R.string.keyboard_opt_show_active_text_help),
             ) { enabled ->
                 set(item.with("showActiveText", if (enabled) null else "false"))
             }
@@ -1902,9 +2149,9 @@ object RemoteKeyboardItem : ItemType(
 
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("各设备快捷启用键 (免开菜单直接接管控制)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.keyboard_opt_device_shortcuts_header), style = MaterialTheme.typography.labelLarge)
             Text(
-                text = "为每台目标电脑绑定专属快捷键（如 Alt + 1、Alt + 2、Ctrl + Alt + M），在任何界面按下即可瞬间激活键盘接管",
+                text = stringResource(R.string.keyboard_opt_device_shortcuts_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1966,12 +2213,13 @@ object RemoteKeyboardItem : ItemType(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = if (isRecordingThis) {
-                                        "请按下专属快捷键 (例如 Alt + 1 或 Ctrl + Alt + 1)…"
-                                    } else if (currentShortcut != null) {
-                                        "当前快捷启用键：${currentShortcut.format()}"
-                                    } else {
-                                        "未配置快捷键 (可点击下方预设或录制)"
+                                    text = when {
+                                        isRecordingThis -> stringResource(R.string.keyboard_opt_device_shortcut_recording)
+                                        currentShortcut != null -> stringResource(
+                                            R.string.keyboard_opt_device_shortcut_current,
+                                            currentShortcut.format(),
+                                        )
+                                        else -> stringResource(R.string.keyboard_opt_device_shortcut_none)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (isRecordingThis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1979,12 +2227,18 @@ object RemoteKeyboardItem : ItemType(
                             }
                             Spacer(Modifier.width(8.dp))
                             OutlinedButton(onClick = { recordingDeviceId = if (isRecordingThis) null else dev.id }) {
-                                Text(if (isRecordingThis) "取消" else "录制按键")
+                                Text(
+                                    stringResource(
+                                        if (isRecordingThis) R.string.keyboard_btn_cancel
+                                        else R.string.keyboard_btn_record_key,
+                                    ),
+                                )
                             }
                         }
 
                         // Preset chips row
-                        val presetLabels = RemoteKeyboardProtocol.DEVICE_ACTIVATION_SHORTCUT_PRESETS.map { it.format() } + listOf("清除快捷键")
+                        val presetLabels = RemoteKeyboardProtocol.DEVICE_ACTIVATION_SHORTCUT_PRESETS.map { it.format() } +
+                            listOf(stringResource(R.string.keyboard_btn_clear_shortcut))
                         val selectedIdx = RemoteKeyboardProtocol.DEVICE_ACTIVATION_SHORTCUT_PRESETS.indexOfFirst { it == currentShortcut }.takeIf { it >= 0 }
                         ChipRow(
                             labels = presetLabels,
@@ -2000,21 +2254,21 @@ object RemoteKeyboardItem : ItemType(
                     }
                 }
             } else {
-                MenuNote("尚未获取到目标桌面电脑列表，请在下方刷新或配置 VPS 后再行设定快捷键。")
+                MenuNote(stringResource(R.string.keyboard_opt_no_devices_for_shortcuts))
             }
         }
 
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("直连与打洞覆盖配置 (可选)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.keyboard_opt_direct_header), style = MaterialTheme.typography.labelLarge)
             var directAddressInput by remember(item.options["directAddress"]) {
                 mutableStateOf(item.opt("directAddress", ""))
             }
             TextRow(
-                label = "自定义对端直连地址 / SSH 隧道端口 (IP:Port)",
+                label = stringResource(R.string.keyboard_opt_direct_label),
                 value = directAddressInput,
-                placeholder = "例如 192.168.1.50:19878 或 127.0.0.1:19878",
-                help = "留空则自动根据 VPS 下发的设备局域网 IP 与来源 IP 探测 19878 端口；若走本地 SSH 隧道可填转发地址",
+                placeholder = stringResource(R.string.keyboard_opt_direct_placeholder),
+                help = stringResource(R.string.keyboard_opt_direct_help),
             ) { next ->
                 directAddressInput = next
                 set(item.with("directAddress", next.trim().takeIf { it.isNotEmpty() }))
@@ -2026,16 +2280,16 @@ object RemoteKeyboardItem : ItemType(
             val receiveEnabled by RemoteKeyboardReceiver.receiveEnabledState.collectAsState()
             val receiveStatus by RemoteKeyboardReceiver.statusState.collectAsState()
             val lastReceived by RemoteKeyboardReceiver.lastEventSummaryState.collectAsState()
-            Text("本机接收远程文字与链接", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.keyboard_opt_receive_header), style = MaterialTheme.typography.labelLarge)
             SwitchRow(
-                label = "允许本机接收远程文字与链接",
+                label = stringResource(R.string.keyboard_opt_receive_enable),
                 checked = receiveEnabled,
-                help = "开启后可从其他设备右键直接输入、粘贴或打开链接到当前屏幕（锁屏或息屏时自动暂停）",
+                help = stringResource(R.string.keyboard_opt_receive_enable_help),
             ) { enabled ->
                 RemoteKeyboardReceiver.setReceiveEnabled(enabled)
             }
             InfoRow(
-                label = "本机接收状态",
+                label = stringResource(R.string.keyboard_opt_receive_status),
                 value = RemoteKeyboardReceiver.statusLabel(receiveStatus),
                 valueColor = when (receiveStatus) {
                     ReceiveStatus.RECEIVING -> MaterialTheme.colorScheme.primary
@@ -2045,7 +2299,7 @@ object RemoteKeyboardItem : ItemType(
             )
             if (!lastReceived.isNullOrBlank()) {
                 InfoRow(
-                    label = "最近收到",
+                    label = stringResource(R.string.keyboard_opt_receive_last),
                     value = lastReceived!!,
                 )
             }
@@ -2053,21 +2307,31 @@ object RemoteKeyboardItem : ItemType(
 
         Spacer(Modifier.height(8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("云服务器与设备列表状态 (共享 NetTransfer 凭证)", style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.keyboard_opt_cloud_header), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
             val bridgeReady = bridgeInfo?.identityReady == true
+            val localLabel = stringResource(R.string.keyboard_local_device)
             InfoRow(
-                label = "VPS 凭证状态",
+                label = stringResource(R.string.keyboard_opt_vps_status),
                 value = when {
-                    id.isRegistered -> "已注册 (${id.displayName.ifBlank { "本机" }})"
-                    bridgeReady -> "已通过 VM 网桥接入 (${bridgeInfo?.selfDisplayName?.ifBlank { "googlebook" }})"
-                    else -> "未注册设备"
+                    id.isRegistered -> stringResource(
+                        R.string.keyboard_opt_vps_registered,
+                        id.displayName.ifBlank { localLabel },
+                    )
+                    bridgeReady -> stringResource(
+                        R.string.keyboard_desc_vm_bridge_connected,
+                        bridgeInfo?.selfDisplayName?.ifBlank { "googlebook" } ?: "googlebook",
+                    )
+                    else -> stringResource(R.string.keyboard_recv_status_unregistered)
                 },
                 valueColor = if (id.isRegistered || bridgeReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             InfoRow(
-                label = "可映射桌面设备",
-                value = "${devices.count { it.isKeyboardMenuVisible }} 台在线（已隐藏离线及 Linux 服务器）",
+                label = stringResource(R.string.keyboard_opt_mappable_devices),
+                value = stringResource(
+                    R.string.keyboard_opt_mappable_count,
+                    devices.count { it.isKeyboardMenuVisible },
+                ),
             )
             if (errorMsg != null) {
                 Text(
@@ -2092,7 +2356,7 @@ object RemoteKeyboardItem : ItemType(
                     enabled = !loading,
                     onClick = { refreshDevices(quiet = false) },
                 ) {
-                    Text("刷新设备列表")
+                    Text(stringResource(R.string.keyboard_btn_refresh_devices))
                 }
             }
         }

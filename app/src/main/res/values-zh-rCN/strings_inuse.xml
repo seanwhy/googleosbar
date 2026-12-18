@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_inuse_title">摄像头与麦克风</string>
+    <string name="item_inuse_desc">有应用使用摄像头或麦克风时显示；支持将麦克风静音</string>
+    <string name="trigger_inuse">有应用使用摄像头或麦克风，或麦克风已静音时</string>
+    <string name="trigger_inuse_short">使用时显示</string>
+
+    <string name="inuse_desc_none">摄像头和麦克风未使用</string>
+    <string name="inuse_desc_camera">摄像头正在使用</string>
+    <string name="inuse_desc_mic">麦克风正在使用</string>
+    <string name="inuse_desc_both">摄像头和麦克风正在使用</string>
+    <string name="inuse_desc_muted">麦克风已静音</string>
+    <string name="inuse_desc_camera_muted">摄像头正在使用，麦克风已静音</string>
+
+    <string name="inuse_camera">摄像头</string>
+    <string name="inuse_microphone">麦克风</string>
+    <string name="inuse_in_use">使用中</string>
+    <string name="inuse_not_in_use">未使用</string>
+    <string name="inuse_muted">已静音</string>
+    <string name="inuse_in_use_muted">使用中，已静音</string>
+    <string name="inuse_time_in_use">使用时长</string>
+
+    <string name="inuse_mute">为所有应用静音麦克风</string>
+    <string name="inuse_unmute">取消麦克风静音</string>
+    <string name="inuse_mute_note">通话应用自身的麦克风按钮不会显示此状态。当您移除此项目或关闭 BentoBar 时，将自动取消静音。</string>
+    <string name="inuse_mute_refused">此设备不允许 BentoBar 将麦克风静音。</string>
+    <string name="inuse_muted_elsewhere">Android 或其他应用已将麦克风静音，BentoBar 会保持该状态不变。</string>
+
+    <string name="inuse_privacy">摄像头与麦克风隐私</string>
+    <string name="inuse_privacy_note">BentoBar 无法关闭摄像头，但可在 Android 隐私设置中关闭。</string>
+
+    <string name="inuse_option_time">显示使用时长</string>
+    <string name="inuse_option_click">点击静音与取消静音</string>
+    <string name="inuse_option_click_help">关闭时点击将打开菜单。通话应用自身的麦克风按钮不会显示此静音状态。</string>
+</resources>

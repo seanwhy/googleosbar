@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI usage quotas. Every name here starts with aiusage_. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="aiusage_problem_timeout">Request timed out</string>
+    <string name="aiusage_problem_error">Network error / fetch failed</string>
+    <string name="aiusage_problem_stale">Snapshot expired (not updated)</string>
+    <string name="aiusage_problem_unreachable">Cannot connect to usage daemon</string>
+    <string name="aiusage_problem_unconfigured">Credentials not configured</string>
+
+    <string name="aiusage_record_age">%1$s (%2$s ago)</string>
+    <string name="aiusage_state_desc">%1$s: %2$s</string>
+    <string name="aiusage_starting_terminal">Starting terminal daemon…</string>
+    <string name="aiusage_last_inline">last %1$s</string>
+    <string name="aiusage_label_unconfigured">%1$s unconfigured</string>
+    <string name="aiusage_label_starting">%1$s starting terminal</string>
+    <string name="aiusage_label_timeout">%1$s timed out</string>
+
+    <string name="aiusage_summary_5h_weekly">5h %1$d%% · Weekly %2$d%%</string>
+    <string name="aiusage_summary_weekly_remaining">Weekly %1$d%% remaining</string>
+    <string name="aiusage_summary_remaining">%1$d%% remaining</string>
+
+    <string name="aiusage_starting_terminal_minimized">Terminal launched and minimized; will refresh automatically once the usage daemon is ready</string>
+    <string name="aiusage_starting_terminal_note">Terminal launched; will refresh automatically once the background usage daemon is ready</string>
+    <string name="aiusage_reason">Reason: %1$s</string>
+    <string name="aiusage_stale_lag">Snapshot is %1$s behind (not updated)</string>
+    <string name="aiusage_last_ok_with_time">Last successful record · %1$s</string>
+    <string name="aiusage_last_ok">Last successful record</string>
+    <string name="aiusage_no_history">No successful history yet; check your network or proxy settings and try again</string>
+    <string name="aiusage_launch_terminal">Launch terminal</string>
+    <string name="aiusage_last_updated">Last updated: %1$s</string>
+
+    <string name="aiusage_gemini_models_cached">Gemini Models (Cached)</string>
+    <string name="aiusage_gemini_models_primary">Gemini Models (Ring Source)</string>
+    <string name="aiusage_5h_remaining_inner">5-Hour Remaining (Inner Ring)</string>
+    <string name="aiusage_weekly_remaining_outer">Weekly Remaining (Outer Ring / Center)</string>
+    <string name="aiusage_claude_gpt_models">Claude &amp; GPT Models</string>
+    <string name="aiusage_5h_remaining">5-Hour Remaining</string>
+    <string name="aiusage_weekly_remaining">Weekly Remaining</string>
+    <string name="aiusage_grok_cycle_value">%1$d%% (used %2$d%%) · %3$s</string>
+
+    <string name="aiusage_antigravity_subtitle">Gemini Models · 5h &amp; Weekly Quotas</string>
+    <string name="aiusage_codex_subtitle">OpenAI ChatGPT %1$s · 5h &amp; Weekly Quotas</string>
+    <string name="aiusage_grok_subtitle">xAI %1$s · Weekly Quota</string>
+    <string name="aiusage_grok_bot_subtitle">Weekly Grok Bot Limit</string>
+
+    <string name="aiusage_retry_now">Retry now</string>
+    <string name="aiusage_open_antigravity">Open Antigravity</string>
+    <string name="aiusage_open_codex">Open Codex / ChatGPT</string>
+    <string name="aiusage_open_grok">Open Grok</string>
+    <string name="aiusage_open_grok_bot">Open Grok Bot</string>
+
+    <string name="aiusage_staged_timeout">Request timed out (staged)</string>
+    <string name="aiusage_staged_ws_timeout">WS timed out (staged)</string>
+
+    <string name="aiusage_ready">Ready</string>
+    <string name="aiusage_countdown_days_hours">%1$dd %2$dh</string>
+    <string name="aiusage_countdown_hours_mins">%1$dh %2$dm</string>
+    <string name="aiusage_countdown_mins">%1$dm</string>
+
+    <string name="aiusage_vm_bad_reply">VM service returned an unexpected response (HTTP %1$d)</string>
+    <string name="aiusage_vm_unreachable">Cannot connect to local Linux daemon (port %1$d)</string>
+</resources>

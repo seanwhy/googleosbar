@@ -240,6 +240,8 @@ class AttentionRulesTest {
         assertNull(off.text)
         assertFalse(off.active)
         assertEquals(Tone.NORMAL, off.tone)
+        assertEquals("Attention monitor off", off.desc)
+        assertEquals("Attention monitor off (click to turn on)", off.tooltip)
 
         val focused = AttentionRules.barState(
             AttentionSnapshot(
@@ -253,7 +255,9 @@ class AttentionRulesTest {
         )
         assertEquals(Sym.VISIBILITY, focused.icon)
         assertTrue(focused.filled)
-        assertEquals("专注 1m", focused.text)
+        assertEquals("Focused 1m", focused.text)
+        assertEquals("Attention: Focused", focused.desc)
+        assertEquals("Attention: Focused", focused.tooltip)
         assertFalse(focused.active)
         assertEquals(Tone.NORMAL, focused.tone)
 
@@ -269,7 +273,7 @@ class AttentionRulesTest {
             showDuration = false,
         )
         assertEquals(Sym.ARROW_BACK, warnLeft.icon)
-        assertEquals("看左", warnLeft.text)
+        assertEquals("Left", warnLeft.text)
         assertTrue(warnLeft.active)
         assertEquals(Tone.WARN, warnLeft.tone)
 
@@ -280,13 +284,66 @@ class AttentionRulesTest {
                 direction = AttentionDirection.AWAY,
                 alerting = true,
                 directionSinceMs = 0L,
+                stats = AttentionStats(totalMs = 10_000L, focusedMs = 8_000L),
             ),
             nowMs = 20_000L,
             showDuration = true,
         )
-        assertEquals("离开 20s", alertAway.text)
+        assertEquals("Away 20s", alertAway.text)
+        assertEquals("Attention: Away (focus rate 80%)", alertAway.tooltip)
         assertEquals(Tone.ALERT, alertAway.tone)
         assertTrue(alertAway.active)
+
+        val failedWithDetail = AttentionRules.barState(
+            AttentionSnapshot(runState = AttentionRunState.FAILED, errorDetail = "timeout"),
+            nowMs = 1_000L,
+            showDuration = false,
+        )
+        assertEquals("Error", failedWithDetail.text)
+        assertEquals("Attention monitor error: timeout", failedWithDetail.tooltip)
+    }
+
+    @Test fun englishDefaultsAndLocaleFilesHaveZeroHanAndExactParity() {
+        val hanRegex = Regex("\\p{IsHan}")
+        for (dir in AttentionDirection.entries) {
+            assertFalse("${dir.name} default label contains Han: ${dir.label}", hanRegex.containsMatchIn(dir.label))
+        }
+        assertEquals(listOf("Fast", "Balanced", "Relaxed"), AttentionSensitivity.entries.map { it.label })
+        for (runState in AttentionRunState.entries) {
+            val st = AttentionRules.barState(AttentionSnapshot(runState = runState), nowMs = 5_000L, showDuration = true)
+            listOfNotNull(st.text, st.desc, st.tooltip).forEach { s ->
+                assertFalse("$runState contains Han: $s", hanRegex.containsMatchIn(s))
+            }
+        }
+
+        val enPath = "src/main/res/values/strings_attention.xml"
+        val zhPath = "src/main/res/values-zh-rCN/strings_attention.xml"
+        val enNames = StringFiles.names(enPath)
+        val zhNames = StringFiles.names(zhPath)
+        assertEquals("EN and ZH-CN strings_attention.xml keys must match in order", enNames, zhNames)
+        enNames.forEach { name ->
+            assertTrue(
+                "Invalid prefix for $name",
+                name.startsWith("attention_") || name.startsWith("item_attention_") || name.startsWith("trigger_attention"),
+            )
+        }
+
+        val enTexts = StringFiles.file(enPath)
+        val zhTexts = StringFiles.file(zhPath)
+        assertEquals(enNames.toSet(), enTexts.keys)
+        assertEquals(zhNames.toSet(), zhTexts.keys)
+
+        val placeholderRegex = Regex("""%(?:\d+\$)?[+\-# 0,(]*(?:\d+)?(?:\.\d+)?[a-zA-Z%]""")
+        for (key in enNames) {
+            val enVal = enTexts.getValue(key)
+            val zhVal = zhTexts.getValue(key)
+            assertFalse("$key in values/strings_attention.xml must not contain Han: $enVal", hanRegex.containsMatchIn(enVal))
+            assertFalse("$key in values/strings_attention.xml must use Unicode ellipsis: $enVal", "..." in enVal)
+            assertFalse("$key in values-zh-rCN/strings_attention.xml must use Unicode ellipsis: $zhVal", "..." in zhVal)
+            val enPlaceholders = placeholderRegex.findAll(enVal).map { it.value }.sorted().toList()
+            val zhPlaceholders = placeholderRegex.findAll(zhVal).map { it.value }.sorted().toList()
+            assertEquals("Placeholders mismatch for $key", enPlaceholders, zhPlaceholders)
+        }
     }
 
     @Test fun attentionOpenCoordinatesWithInUseRules() {

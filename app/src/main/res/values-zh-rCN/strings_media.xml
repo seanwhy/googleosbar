@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_media_title">正在播放</string>
+    <string name="item_media_desc">显示当前播放内容，支持暂停和切歌；播放时自动显示</string>
+    <string name="trigger_media">正在播放时，以及暂停后的 %1$s 内</string>
+    <string name="trigger_media_short">播放时显示</string>
+    <string name="media_nothing">未在播放</string>
+    <string name="media_playing">正在播放</string>
+    <string name="media_player_paused">%1$s · 已暂停</string>
+    <string name="media_app_playing">%1$s 正在播放</string>
+    <string name="media_app_paused">%1$s 已暂停</string>
+    <string name="media_bar_both">%1$s · %2$s</string>
+    <string name="media_track_by">%1$s，%2$s</string>
+    <string name="media_track_album">%1$s，%2$s</string>
+    <string name="media_position">播放进度</string>
+    <string name="media_position_state">已播放 %1$s，共 %2$s</string>
+    <string name="media_other_players">其他播放器</string>
+    <string name="media_other_pause">暂停 %1$s</string>
+    <string name="media_other_play">播放 %1$s</string>
+    <string name="media_open_player">打开 %1$s</string>
+    <string name="media_access_lead">查看正在播放的内容</string>
+    <string name="media_access_explain">Android 仅向拥有通知读取权限的应用提供曲目标题、艺人及封面图片。BentoBar 已配置让 Android 不向其推送任何通知；它仅读取媒体播放器上报的播放状态，且所有信息仅保留在本机。</string>
+    <string name="media_access_restricted">开关呈灰色无法开启？请点击该开关，点按“确定”，然后在“应用信息”中开启“允许受限设置”。</string>
+    <string name="media_access_allow">允许通知读取权限</string>
+    <string name="media_show_title">标题</string>
+    <string name="media_show_both">标题与艺人</string>
+    <string name="media_show_artist">艺人</string>
+    <string name="media_show_needs_access">开启通知读取权限后即可显示</string>
+    <string name="media_click">点击操作</string>
+    <string name="media_click_menu">打开菜单</string>
+    <string name="media_click_toggle">播放或暂停</string>
+    <string name="media_desc_playing_by">正在播放：%1$s，%2$s</string>
+    <string name="media_desc_playing">正在播放：%1$s</string>
+    <string name="media_desc_paused">已暂停：%1$s</string>
+    <string name="media_desc_playing_unknown">正在播放媒体</string>
+    <string name="media_desc_paused_unknown">播放已暂停</string>
+</resources>

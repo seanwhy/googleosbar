@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cpu_also_hot">设备发热时也显示</string>
+    <string name="cpu_also_hot_help">“发热”指 Android 已开始对设备降频减速。</string>
+    <string name="trigger_cpu_hot">CPU 负载高于 %1$s 或设备发热时</string>
+    <string name="trigger_cpu_hot_short">CPU 高于 %1$s 或发热时显示</string>
+    <string name="cpu_heat">温控状态</string>
+    <string name="cpu_state_desc_hot">CPU 占用 %1$s，设备发热</string>
+</resources>

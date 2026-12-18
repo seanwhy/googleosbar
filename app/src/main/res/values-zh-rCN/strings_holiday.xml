@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="item_holiday_title">节日欢庆</string>
+    <string name="item_holiday_desc">圣诞和新年倒计时，还有飘雪、小精灵托马斯和节日彩灯</string>
+
+    <plurals name="holiday_bar_days">
+        <item quantity="other">圣诞还有 %1$d 天</item>
+    </plurals>
+    <string name="holiday_bar_eve">平安夜</string>
+    <string name="holiday_bar_christmas">圣诞快乐</string>
+    <plurals name="holiday_bar_days_to">
+        <item quantity="other">%1$d 天到 %2$d</item>
+    </plurals>
+    <string name="holiday_bar_hours_to">%1$d 小时到 %2$d</string>
+    <string name="holiday_bar_minutes_to">%1$d 分钟到 %2$d</string>
+    <string name="holiday_bar_happy">%1$d 新年快乐</string>
+
+    <plurals name="holiday_desc_days">
+        <item quantity="other">距离圣诞节还有 %1$d 天</item>
+    </plurals>
+    <plurals name="holiday_desc_days_to">
+        <item quantity="other">距离 %2$d 年还有 %1$d 天</item>
+    </plurals>
+    <plurals name="holiday_desc_hours_to">
+        <item quantity="other">距离 %2$d 年还有 %1$d 小时</item>
+    </plurals>
+    <plurals name="holiday_desc_minutes_to">
+        <item quantity="other">距离 %2$d 年还有 %1$d 分钟</item>
+    </plurals>
+    <string name="holiday_until">持续至 %1$s</string>
+    <string name="holiday_back_on">%1$s 回归</string>
+
+    <string name="holiday_bar_snow">状态栏飘雪</string>
+    <string name="holiday_sides">屏幕两侧飘雪</string>
+    <string name="holiday_how_much">雪量</string>
+    <string name="holiday_amount_light">小雪</string>
+    <string name="holiday_amount_steady">中雪</string>
+    <string name="holiday_amount_heavy">大雪</string>
+    <string name="holiday_settle">在任务栏积雪</string>
+    <string name="holiday_sweep">扫除积雪</string>
+    <string name="holiday_elf">小精灵托马斯</string>
+    <string name="holiday_elf_left">还剩 %1$d 分钟</string>
+    <string name="holiday_elf_no_end">直到你送他回家</string>
+    <string name="holiday_elf_going">正在回家</string>
+    <string name="holiday_deer">驯鹿来串门</string>
+    <string name="holiday_deer_help">偶尔来访；托马斯会躲到屏幕边上，直到它小跑离开</string>
+    <string name="holiday_shovel">帮忙铲雪</string>
+    <string name="holiday_shovel_help">他会在积雪较深的地方清出一段空地</string>
+    <string name="holiday_snowman">堆雪人</string>
+    <string name="holiday_snowman_help">偶尔堆一个；在他回家后会慢慢融化</string>
+    <string name="holiday_lights">节日彩灯</string>
+    <string name="holiday_confetti">午夜彩纸</string>
+    <string name="holiday_confetti_detail">跨年夜</string>
+    <string name="holiday_play" tools:ignore="UnusedResources">和托马斯一起玩</string>
+    <string name="holiday_ask">屏幕两侧飘雪、小精灵托马斯、节日彩灯和午夜彩纸会绘制在其他应用边缘，因此 Android 需要你允许一次。</string>
+    <string name="holiday_note">应用全屏或系统面板打开时会自动暂停。节日季将在 %1$s 结束。</string>
+    <string name="holiday_paused_motion">已暂停：已开启“无动画”</string>
+    <string name="holiday_paused_system">已暂停：Android 设置中已关闭动画</string>
+    <string name="holiday_paused_presenting">演示模式期间已暂停</string>
+
+    <string name="holiday_how_much_snow">降雪大小</string>
+    <string name="holiday_snow_for">飘雪时长</string>
+    <string name="holiday_snow_for_15m">15 分钟</string>
+    <string name="holiday_snow_for_1h">1 小时</string>
+    <string name="holiday_snow_for_always">直到我关闭</string>
+    <string name="holiday_elf_for">托马斯来访时长</string>
+    <string name="holiday_elf_for_10m">10 分钟</string>
+    <string name="holiday_elf_for_always">直到我送他回家</string>
+    <string name="holiday_light_colors">彩灯配色</string>
+    <string name="holiday_lights_classic">经典</string>
+    <string name="holiday_lights_warm">暖白</string>
+    <string name="holiday_lights_mint">BentoBar 薄荷绿</string>
+    <string name="holiday_privacy">“节日欢庆”会使用 Android 的“显示在其他应用上层”权限，在其他应用边缘绘制屏幕两侧飘雪、小精灵托马斯及其来访伙伴、节日彩灯和午夜彩纸；该权限会在你添加此组件时请求，若尚未授权，也会在其菜单中提示。所有特效中只有托马斯会响应点击或轻触——范围包括他本人以及他行走时身前的一小块区域，且仅在他行走或站立时有效：点击他会让他转身、跳跃或拿出铲子铲雪；当他正在忙碌时，点击他会像屏幕其他区域一样直接穿透到下方的应用。其他特效元素均不响应点击，也不会读取屏幕上的任何内容。当其中任意特效正在显示时，Android 会显示其自带的静音通知：“BentoBar 正在其他应用上层显示”。你开启了哪些特效仅保存在本机上，不会包含在你的状态栏布局、复制的布局或备份中。任何信息都不会被发送。</string>
+    <string name="holiday_options_note">这些设置仅属于本机：将布局复制到其他设备时不会自动开启任何特效。当应用全屏、系统面板打开、处于“演示模式”或开启“无动画”时，特效会自动暂停；移除该组件会结束所有特效，节日季将在 %1$s 结束。</string>
+</resources>

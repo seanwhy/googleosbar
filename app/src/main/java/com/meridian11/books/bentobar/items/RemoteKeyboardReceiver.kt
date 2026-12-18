@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.BarService
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.CountDownLatch
@@ -49,21 +50,36 @@ object RemoteKeyboardTextRules {
         sourceName: String,
         outcome: ExecutionOutcome,
     ): String {
-        val fromSuffix = sourceName.trim().takeIf { it.isNotEmpty() }?.let { "来自 $it" }.orEmpty()
+        val cleanSource = sourceName.trim()
         return when {
             action == "gesture" && gesture == "open-url" -> when (outcome) {
-                ExecutionOutcome.OPENED_URL -> if (fromSuffix.isNotEmpty()) "已打开链接 ($fromSuffix)" else "已打开链接"
-                ExecutionOutcome.CLIPBOARD_ONLY -> "无法打开链接，已复制到剪贴板"
-                else -> "链接无效，无法打开"
+                ExecutionOutcome.OPENED_URL -> if (cleanSource.isNotEmpty()) {
+                    Env.strOr(R.string.keyboard_recv_opened_url_from, "Opened link (from $cleanSource)", cleanSource)
+                } else {
+                    Env.strOr(R.string.keyboard_recv_opened_url, "Opened link")
+                }
+                ExecutionOutcome.CLIPBOARD_ONLY ->
+                    Env.strOr(R.string.keyboard_recv_open_url_copied, "Could not open link; copied to clipboard")
+                else ->
+                    Env.strOr(R.string.keyboard_recv_open_url_invalid, "Invalid link; cannot open")
             }
-            outcome == ExecutionOutcome.SET_TEXT ->
-                if (fromSuffix.isNotEmpty()) "已输入$fromSuffix 的文字" else "已输入远程文字"
-            outcome == ExecutionOutcome.PASTED ->
-                if (fromSuffix.isNotEmpty()) "已粘贴$fromSuffix" else "已粘贴远程文字"
-            action == "gesture" && gesture == "clipboard" ->
-                if (fromSuffix.isNotEmpty()) "已复制$fromSuffix 到剪贴板" else "已复制到剪贴板"
+            outcome == ExecutionOutcome.SET_TEXT -> if (cleanSource.isNotEmpty()) {
+                Env.strOr(R.string.keyboard_recv_typed_from, "Entered text from $cleanSource", cleanSource)
+            } else {
+                Env.strOr(R.string.keyboard_recv_typed, "Entered remote text")
+            }
+            outcome == ExecutionOutcome.PASTED -> if (cleanSource.isNotEmpty()) {
+                Env.strOr(R.string.keyboard_recv_pasted_from, "Pasted from $cleanSource", cleanSource)
+            } else {
+                Env.strOr(R.string.keyboard_recv_pasted, "Pasted remote text")
+            }
+            action == "gesture" && gesture == "clipboard" -> if (cleanSource.isNotEmpty()) {
+                Env.strOr(R.string.keyboard_recv_copied_from, "Copied from $cleanSource to clipboard", cleanSource)
+            } else {
+                Env.strOr(R.string.keyboard_recv_copied, "Copied to clipboard")
+            }
             outcome == ExecutionOutcome.CLIPBOARD_ONLY ->
-                "已放入剪贴板，请按 Ctrl+V 粘贴"
+                Env.strOr(R.string.keyboard_recv_clipboard_paste_hint, "Copied to clipboard; press Ctrl+V to paste")
             else -> ""
         }
     }
@@ -165,12 +181,13 @@ object RemoteKeyboardReceiver {
     }
 
     fun statusLabel(status: ReceiveStatus = statusState.value): String = when (status) {
-        ReceiveStatus.RECEIVING -> "在线接收中"
-        ReceiveStatus.PAUSED_LOCKED -> "锁屏/息屏已暂停"
-        ReceiveStatus.DISABLED -> "已关闭"
-        ReceiveStatus.UNREGISTERED -> "未注册设备"
-        ReceiveStatus.SERVICE_OFF -> "无障碍服务未开启"
-        ReceiveStatus.ERROR -> lastErrorState.value?.takeIf { it.isNotBlank() } ?: "连接异常，重试中"
+        ReceiveStatus.RECEIVING -> Env.strOr(R.string.keyboard_recv_status_receiving, "Receiving online")
+        ReceiveStatus.PAUSED_LOCKED -> Env.strOr(R.string.keyboard_recv_status_paused_locked, "Paused (locked / screen off)")
+        ReceiveStatus.DISABLED -> Env.strOr(R.string.keyboard_recv_status_disabled, "Off")
+        ReceiveStatus.UNREGISTERED -> Env.strOr(R.string.keyboard_recv_status_unregistered, "Device not registered")
+        ReceiveStatus.SERVICE_OFF -> Env.strOr(R.string.keyboard_recv_status_service_off, "Accessibility service off")
+        ReceiveStatus.ERROR -> lastErrorState.value?.takeIf { it.isNotBlank() }
+            ?: Env.strOr(R.string.keyboard_recv_status_error_retry, "Connection error, retrying")
     }
 
     fun onServiceStarted() {
@@ -294,7 +311,11 @@ object RemoteKeyboardReceiver {
                 break
             } catch (e: AgentHttpException) {
                 if (e.statusCode == 403 || e.statusCode == 410) {
-                    lastErrorState.value = "设备凭证已失效 (${e.statusCode})"
+                    lastErrorState.value = Env.strOr(
+                        R.string.keyboard_recv_err_credentials_expired,
+                        "Device credentials expired (${e.statusCode})",
+                        e.statusCode,
+                    )
                     statusState.value = ReceiveStatus.ERROR
                     break
                 }
@@ -305,7 +326,7 @@ object RemoteKeyboardReceiver {
             } catch (e: Exception) {
                 if (Thread.currentThread().isInterrupted || workerGeneration.get() != generation) break
                 failures++
-                lastErrorState.value = e.message ?: "网络异常"
+                lastErrorState.value = e.message ?: Env.strOr(R.string.keyboard_recv_err_network, "Network error")
                 statusState.value = ReceiveStatus.ERROR
                 if (!sleepQuietly(RemoteKeyboardTextRules.nextBackoffMs(failures))) break
             }

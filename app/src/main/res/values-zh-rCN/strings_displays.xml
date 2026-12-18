@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_displays_title">显示器</string>
+    <string name="item_displays_desc">已连接的外接显示器、分辨率与刷新率；连接期间可保持屏幕常亮</string>
+    <string name="trigger_displays">连接外接显示器时</string>
+    <string name="trigger_displays_short">连接外接显示器时显示</string>
+
+    <string name="displays_none">仅内置显示器</string>
+    <string name="displays_built_in">内置显示器</string>
+    <string name="displays_external">外接显示器</string>
+    <string name="displays_keeping_awake">%1$s · 保持亮屏中</string>
+    <string name="displays_mode">%1$d × %2$d · %3$d Hz</string>
+    <string name="displays_mode_hdr">%1$d × %2$d · %3$d Hz · HDR</string>
+    <string name="displays_keep_awake">连接时保持亮屏</string>
+    <string name="displays_keep_awake_help">外接显示器连接期间，防止您的 Googlebook 屏幕自动熄灭</string>
+    <string name="displays_bar_label">状态栏显示</string>
+    <string name="displays_bar_res_hz">分辨率与 Hz (4K 60Hz)</string>
+    <string name="displays_bar_res">分辨率 (4K)</string>
+    <string name="displays_bar_count">数量</string>
+    <string name="displays_settings">显示设置</string>
+    <string name="displays_cast_settings">投屏与无线显示</string>
+    <string name="displays_desc_none">显示器：仅内置显示器</string>
+
+    <plurals name="displays_external_count">
+        <item quantity="other">%1$d 台外接显示器</item>
+    </plurals>
+    <plurals name="displays_desc_connected">
+        <item quantity="other">已连接 %1$d 台外接显示器：%2$s</item>
+    </plurals>
+</resources>

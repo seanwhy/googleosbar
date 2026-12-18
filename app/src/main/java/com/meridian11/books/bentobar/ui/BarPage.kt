@@ -351,7 +351,10 @@ internal class BarEdit(private val res: Resources, side: MutableState<PanelSide>
         if (turns) select(id)
         if (type.type == "cloud_clipboard" && !com.meridian11.books.bentobar.items.CloudClipboardItem.hasAllFilesAccess(com.meridian11.books.bentobar.items.Env.app)) {
             MainActivity.current?.let { act ->
-                Notice.post("已添加云剪切板 · 上传本地文件需开启文件读取权限", "去开启") {
+                Notice.post(
+                    res.getString(R.string.clipboard_notice_added_files_access),
+                    res.getString(R.string.clipboard_action_enable)
+                ) {
                     MainActivity.requestFilePermissions(act)
                 }
             }

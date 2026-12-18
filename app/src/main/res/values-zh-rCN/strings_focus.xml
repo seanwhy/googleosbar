@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_focus_title">专注</string>
+    <string name="item_focus_desc">一键开启限时勿扰，时间到自动结束</string>
+    <string name="trigger_focus">当专注时段进行时</string>
+    <string name="trigger_focus_short">专注期间显示</string>
+    <string name="focus_rule_name">BentoBar 专注</string>
+    <string name="focus_ready_desc">专注：点击开启 %1$s 勿扰</string>
+    <string name="focus_ready_endless_desc">专注：点击开启勿扰，直至手动结束</string>
+    <string name="focus_noaccess_desc">专注需要“勿扰”权限</string>
+    <string name="focus_left_desc">专注中，剩余 %1$s</string>
+    <string name="focus_endless_desc">专注已开启，直至手动结束</string>
+    <string name="focus_ready">未开始</string>
+    <string name="focus_needs_access">需要勿扰权限</string>
+    <string name="focus_left">剩余 %1$s</string>
+    <string name="focus_endless">持续开启直至手动结束</string>
+    <string name="focus_ends">结束于</string>
+    <string name="focus_start">开始</string>
+    <string name="focus_more">+10 分钟</string>
+    <string name="focus_end_now">立即结束</string>
+    <string name="focus_note">使用“BentoBar 专注”模式开启勿扰：允许通过的通知和来电可在 Android 设置中配置。</string>
+    <string name="focus_refused">Android 未能开启勿扰，请在系统的勿扰模式中检查“BentoBar 专注”。</string>
+    <string name="focus_length">时长</string>
+    <string name="focus_until_off">直到手动结束</string>
+    <string name="focus_dark">专注期间启用深色主题</string>
+    <string name="focus_dark_help">专注时段进行期间，系统将自动切换为深色主题。</string>
+</resources>

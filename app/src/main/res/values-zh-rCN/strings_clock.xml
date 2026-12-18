@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trigger_clock">当时区与本地时间不同时</string>
+    <string name="trigger_clock_short">异地时显示</string>
+
+    <string name="clock_same_time">无时差</string>
+    <string name="clock_night">当地夜间</string>
+    <string name="clock_add_city">添加城市</string>
+    <string name="clock_search_label">城市或时区</string>
+    <string name="clock_search_none">未找到匹配的城市或时区</string>
+    <string name="clock_search_added">已添加</string>
+    <string name="clock_search_region">%1$s (%2$s)</string>
+    <string name="clock_full">列表最多保存 8 个城市，请先移除一个再添加。</string>
+    <string name="clock_edit_cities">编辑城市</string>
+    <string name="clock_remove_city">移除 %1$s</string>
+
+    <string name="clock_plan">规划时间</string>
+    <string name="clock_plan_now">现在</string>
+    <string name="clock_plan_slider">时刻</string>
+    <string name="clock_plan_state">%2$s %1$s</string>
+    <string name="clock_plan_previous_day">前一天</string>
+    <string name="clock_plan_next_day">后一天</string>
+    <string name="clock_plan_subtitle">%1$s · %2$s</string>
+    <string name="clock_plan_copy">复制各地时间</string>
+    <string name="clock_plan_new_event">在 %1$s 新建日程</string>
+
+    <string name="clock_cities_section">世界时钟城市</string>
+    <string name="clock_cities_help">整个状态栏共用此列表，可在“世界时钟”菜单中添加城市。</string>
+    <string name="clock_cities_empty">尚未添加城市，可在“世界时钟”菜单中添加。</string>
+    <string name="clock_city_name">名称</string>
+    <string name="clock_city_remove">移除</string>
+</resources>

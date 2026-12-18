@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.MenuSurface
 import com.meridian11.books.bentobar.data.BarConfig
 import com.meridian11.books.bentobar.data.ItemConfig
@@ -156,7 +157,7 @@ class AttentionMenuTest {
                 AttentionMenu(item, Host)
             }
         }
-        rule.onNodeWithText("Allow the camera").assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.access_camera_allow)).assertIsDisplayed()
         assertEquals(0, fakeCamera.opens)
     }
 
@@ -169,18 +170,28 @@ class AttentionMenuTest {
         AttentionController.onBarLive()
         rule.waitForIdle()
 
+        val startText = context.getString(R.string.attention_menu_start)
+        val pauseText = context.getString(R.string.attention_menu_pause)
+        val calibrateText = context.getString(R.string.attention_menu_calibrate)
+        val resetCalText = context.getString(R.string.attention_menu_reset_cal)
+        val previewToggleText = context.getString(R.string.attention_menu_preview_toggle)
+        val previewWaitingText = context.getString(R.string.attention_menu_preview_waiting)
+        assertEquals("Start", startText)
+        assertEquals("Pause", pauseText)
+        assertEquals("Calibrate", calibrateText)
+
         // Default is OFF; preview is collapsed by default.
-        rule.onNodeWithText("开始监测").assertIsDisplayed()
-        rule.onNodeWithText("校准当前坐姿").assertIsNotEnabled()
-        rule.onNodeWithText("等待摄像头画面…").assertDoesNotExist()
+        rule.onNodeWithText(startText).assertIsDisplayed()
+        rule.onNodeWithText(calibrateText).assertIsNotEnabled()
+        rule.onNodeWithText(previewWaitingText).assertDoesNotExist()
 
         // Start monitoring -> starts FGS & Camera2 fake.
-        rule.onNodeWithText("开始监测").performClick()
+        rule.onNodeWithText(startText).performClick()
         rule.waitForIdle()
         assertEquals(1, fakeFgs.starts)
         assertEquals(1, fakeCamera.opens)
         assertEquals(AttentionRunState.RUNNING, AttentionController.state.value.runState)
-        rule.onNodeWithText("暂停监测").assertIsDisplayed()
+        rule.onNodeWithText(pauseText).assertIsDisplayed()
 
         // Deliver a frame and let background ML thread post result.
         val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
@@ -190,21 +201,22 @@ class AttentionMenuTest {
             AttentionController.state.value.lastPose != null
         }
         rule.waitForIdle()
-        rule.onNodeWithText("校准当前坐姿").assertIsEnabled().performClick()
+        rule.onNodeWithText(context.getString(R.string.attention_menu_head_pose)).assertIsDisplayed()
+        rule.onNodeWithText(calibrateText).assertIsEnabled().performClick()
         rule.waitForIdle()
         assertTrue(AttentionController.state.value.calibration.custom)
-        rule.onNodeWithText("重置校准").assertIsDisplayed()
+        rule.onNodeWithText(resetCalText).assertIsDisplayed()
 
         // Expand preview -> displays preview container; collapse -> hides it again.
-        rule.onNodeWithText("实时画面调试预览").performScrollTo().performClick()
+        rule.onNodeWithText(previewToggleText).performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("等待摄像头画面…").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("实时画面调试预览").performScrollTo().performClick()
+        rule.onNodeWithText(previewWaitingText).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(previewToggleText).performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("等待摄像头画面…").assertDoesNotExist()
+        rule.onNodeWithText(previewWaitingText).assertDoesNotExist()
 
         // Pause monitoring -> stops camera & FGS.
-        rule.onNodeWithText("暂停监测").performScrollTo().performClick()
+        rule.onNodeWithText(pauseText).performScrollTo().performClick()
         rule.waitForIdle()
         assertFalse(AttentionController.state.value.userEnabled)
         assertEquals(1, fakeCamera.closes)

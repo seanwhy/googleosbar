@@ -5,4 +5,84 @@
     <string name="item_tailnet_desc">Tailscale mesh status, nodes, and local NetTransfer daemon control</string>
     <string name="trigger_tailnet">Show when nodes have alerts or the local NetTransfer agent stops</string>
     <string name="trigger_tailnet_short">shows on alert</string>
+
+    <!-- Actions and daemon controller -->
+    <string name="tailnet_action_running">Running %1$s…</string>
+    <string name="tailnet_action_succeeded">Action succeeded</string>
+    <string name="tailnet_action_failed">Action failed</string>
+
+    <!-- Built-in auto-updater -->
+    <string name="tailnet_auto_update_fallback_note">v0.4.0+ Agent includes built-in silent auto-updates from the server; start/stop, restart, enroll, manual check, and log inspection remain here.</string>
+    <string name="tailnet_auto_update_builtin_server">v0.4.0+ built-in silent server auto-update</string>
+    <string name="tailnet_auto_update_upgrade_hint">Currently v%1$s; upgrade to v0.4.0+ for auto-updates</string>
+    <string name="tailnet_auto_update_builtin">v0.4.0+ Agent built-in silent auto-update</string>
+
+    <!-- Bar state, accessibility description, and tooltip -->
+    <string name="tailnet_bar_offline">Offline</string>
+    <string name="tailnet_agent_vm_disconnected">VM not connected</string>
+    <string name="tailnet_agent_unknown">Unknown</string>
+    <string name="tailnet_agent_not_installed">NetTransfer not installed</string>
+    <string name="tailnet_agent_active_version">NetTransfer %1$s</string>
+    <string name="tailnet_agent_active_running">NetTransfer running</string>
+    <string name="tailnet_agent_stopped">NetTransfer stopped (%1$s)</string>
+    <string name="tailnet_nodes_online_summary">%1$d/%2$d nodes online</string>
+    <string name="tailnet_not_ready">Tailnet not ready</string>
+    <string name="tailnet_tip_summary">Tailscale %1$s · %2$s</string>
+    <string name="tailnet_tip_alert">Alert: %1$s</string>
+    <string name="tailnet_state_desc">Tailscale %1$s, %2$s</string>
+
+    <!-- Menu header and alerts -->
+    <string name="tailnet_subtitle_stats">%1$d/%2$d online · %3$d%% direct · Primary DERP %4$s</string>
+    <string name="tailnet_subtitle_loading">Refreshing Tailscale and local service status…</string>
+    <string name="tailnet_subtitle_idle">Tailscale &amp; NetTransfer console</string>
+    <string name="tailnet_action_refresh">Refresh</string>
+    <string name="tailnet_action_open_dashboard">Open Tailnet dashboard</string>
+    <plurals name="tailnet_vps_alert">
+        <item quantity="one">Alert: %1$d item — %2$s</item>
+        <item quantity="other">Alerts: %1$d items — %2$s</item>
+    </plurals>
+    <string name="tailnet_vps_error">Cloud summary error: %1$s</string>
+
+    <!-- Tailscale nodes section -->
+    <string name="tailnet_section_nodes">Tailscale nodes (%1$d)</string>
+    <string name="tailnet_nodes_unconfigured">NetTransfer identity is not configured and the local Linux daemon is not connected.</string>
+    <string name="tailnet_nodes_empty">No node information available.</string>
+    <string name="tailnet_node_offline">Offline</string>
+    <string name="tailnet_node_direct_rtt">%1$dms · Direct</string>
+    <string name="tailnet_node_direct">Direct</string>
+    <string name="tailnet_node_via_rtt">%1$dms · %2$s</string>
+    <string name="tailnet_node_online">Online</string>
+    <string name="tailnet_node_service_alert">Service alert</string>
+    <string name="tailnet_action_copy_ip">Copy IP</string>
+    <string name="tailnet_toast_copied_ip">Copied %1$s</string>
+    <string name="tailnet_nodes_collapse">Collapse node list</string>
+    <string name="tailnet_nodes_expand_all">Show all %1$d nodes</string>
+
+    <!-- Local NetTransfer daemon section -->
+    <string name="tailnet_section_local_agent">Local NetTransfer daemon</string>
+    <string name="tailnet_vm_unreachable">Local Linux daemon not detected (port 19876). Make sure Debian Terminal is running.</string>
+    <string name="tailnet_launch_terminal">Launch Linux Terminal and retry</string>
+    <string name="tailnet_row_status">Status</string>
+    <string name="tailnet_agent_state_not_installed">Not installed</string>
+    <string name="tailnet_agent_state_running_pid">Running (PID %1$d)</string>
+    <string name="tailnet_agent_state_running">Running</string>
+    <string name="tailnet_agent_state_stopped">Stopped (%1$s)</string>
+    <string name="tailnet_row_version_arch">Version / Arch</string>
+    <string name="tailnet_row_registration">Registration</string>
+    <string name="tailnet_reg_revoked">Revoked</string>
+    <string name="tailnet_reg_registered">Registered (%1$s…)</string>
+    <string name="tailnet_reg_unregistered">Unregistered</string>
+    <string name="tailnet_row_auto_update">Auto-update</string>
+    <string name="tailnet_update_available">Update available: %1$s (current %2$s)</string>
+    <string name="tailnet_update_latest">Up to date (v%1$s)</string>
+    <string name="tailnet_btn_stop">Stop</string>
+    <string name="tailnet_btn_start">Start</string>
+    <string name="tailnet_btn_restart">Restart</string>
+    <string name="tailnet_btn_check_update">Check update</string>
+    <string name="tailnet_btn_upgrade">Upgrade</string>
+    <string name="tailnet_btn_rollback">Rollback</string>
+    <string name="tailnet_enroll_code_label">Dashboard enroll code</string>
+    <string name="tailnet_btn_enroll">Enroll</string>
+    <string name="tailnet_logs_hide">Hide recent logs</string>
+    <string name="tailnet_logs_show">Show recent logs (%1$d)</string>
 </resources>

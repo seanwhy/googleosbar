@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_weather_title">天气</string>
+    <string name="item_weather_desc">显示选定城市或当前位置的温度与天气，点击可查看预报</string>
+    <string name="trigger_weather">正在雨雪或未来 %1$s内可能出现雨雪时</string>
+    <string name="trigger_weather_short">雨雪前显示</string>
+    <string name="weather_consent">天气数据由免费天气服务 Open-Meteo 提供。BentoBar 仅会发送您搜索的城市名称及其坐标（使用“我的位置”时发送精确至约 10 公里范围的设备位置），不发送其他信息。与任何网站一样，Open-Meteo 会看到您的 IP 地址。</string>
+    <string name="weather_open_site">Open-Meteo.com</string>
+
+    <string name="weather_clear">晴</string>
+    <string name="weather_mostly_clear">大部晴朗</string>
+    <string name="weather_partly_cloudy">多云</string>
+    <string name="weather_cloudy">阴</string>
+    <string name="weather_fog">雾</string>
+    <string name="weather_drizzle">毛毛雨</string>
+    <string name="weather_freezing_drizzle">冻毛毛雨</string>
+    <string name="weather_light_rain">小雨</string>
+    <string name="weather_rain">中雨</string>
+    <string name="weather_heavy_rain">大雨</string>
+    <string name="weather_freezing_rain">冻雨</string>
+    <string name="weather_light_snow">小雪</string>
+    <string name="weather_snow">中雪</string>
+    <string name="weather_heavy_snow">大雪</string>
+    <string name="weather_showers">阵雨</string>
+    <string name="weather_heavy_showers">强阵雨</string>
+    <string name="weather_snow_showers">阵雪</string>
+    <string name="weather_thunderstorm">雷暴</string>
+    <string name="weather_thunderstorm_hail">雷暴伴冰雹</string>
+    <string name="weather_windy">大风</string>
+
+    <string name="weather_bar_rain">降雨</string>
+    <string name="weather_bar_snow">降雪</string>
+    <string name="weather_bar_storm">雷暴</string>
+    <string name="weather_bar_soon">%1$s · %3$s %2$s</string>
+    <string name="weather_bar_now">%1$s · %2$s</string>
+    <string name="weather_bar_high_low">%1$s ↑%2$s ↓%3$s</string>
+    <string name="weather_bar_label">%1$s %2$s</string>
+    <string name="weather_tooltip">%1$s · %2$s</string>
+
+    <string name="weather_subtitle">%1$s · 体感 %2$s</string>
+    <string name="weather_subtitle_there">%1$s · 体感 %2$s · 当地 %3$s</string>
+    <string name="weather_high_low">最高 %1$s · 最低 %2$s</string>
+    <string name="weather_rain_wind">降水 %1$d%% · 风速 %2$s</string>
+    <string name="weather_snow_wind">降雪 %1$d%% · 风速 %2$s</string>
+    <string name="weather_wind_mph">%1$d\u00A0mph</string>
+    <string name="weather_wind_kmh">%1$d\u00A0km/h</string>
+    <string name="weather_chance">%1$d%%</string>
+    <string name="weather_next_hours">逐小时预报</string>
+    <string name="weather_next_days">未来几天</string>
+    <string name="weather_sunrise">日出</string>
+    <string name="weather_sunset">日落</string>
+    <string name="weather_data_by">天气数据由 Open-Meteo.com 提供</string>
+    <string name="weather_note">天气数据由 Open-Meteo.com 提供 · %1$s</string>
+    <string name="weather_change_city">更换城市</string>
+
+    <string name="weather_here">我的位置</string>
+    <string name="weather_use_here">使用我的位置</string>
+    <string name="weather_use_city">使用 %1$s</string>
+    <string name="weather_here_current">地点：我的位置（精确至约 10 公里）</string>
+    <string name="weather_allow_location">允许位置权限</string>
+    <string name="weather_location_settings">位置设置</string>
+    <string name="weather_here_not_allowed">未授予位置权限</string>
+    <string name="weather_here_not_allowed_note">要显示您所在位置的天气，BentoBar 需要 Android 大致位置权限。仅向 Open-Meteo 发送精确至约 10 公里范围的位置，不发送其他信息。</string>
+    <string name="weather_here_off">位置信息已关闭</string>
+    <string name="weather_here_off_note">此设备的位置信息已关闭。请在 Android 设置中开启，或直接选择城市。</string>
+    <string name="weather_here_none">无法获取位置</string>
+    <string name="weather_here_none_note">Android 暂无法确定当前设备位置。BentoBar 会逐步降低重试频率（之后每半小时一次），您也可以直接选择城市。</string>
+    <string name="weather_up_to_date">已是最新</string>
+
+    <string name="weather_city_label">城市或城镇</string>
+    <string name="weather_two_letters">请至少输入两个字符。</string>
+    <string name="weather_searching">搜索中…</string>
+    <string name="weather_not_found">未找到匹配地点。请检查拼写，或尝试附近的较大城市。</string>
+    <string name="weather_search_no_answer">Open-Meteo 暂无响应，请稍后重试。</string>
+    <string name="weather_no_answer">无响应</string>
+    <string name="weather_no_answer_15">Open-Meteo 暂无响应，BentoBar 将在 15 分钟后重试。</string>
+    <string name="weather_no_answer_hour">Open-Meteo 暂无响应，BentoBar 将在 1 小时后重试。</string>
+    <string name="weather_not_turned_on">尚未开启</string>
+    <string name="weather_turn_on">开启天气服务</string>
+
+    <string name="weather_city_current">城市：%1$s</string>
+    <string name="weather_city_none">城市：尚未选择</string>
+    <string name="weather_show_temp">温度</string>
+    <string name="weather_show_high_low">温度及最高/最低温</string>
+    <string name="weather_show_feels">体感温度</string>
+    <string name="weather_show_sky">温度及天气状况</string>
+    <string name="weather_label_help">显示在温度前的标签，例如 SF</string>
+
+    <string name="weather_desc">%1$s：%2$s，%3$s。</string>
+    <string name="weather_desc_short">%1$s：%2$s。</string>
+    <string name="weather_desc_soon">%2$s 可能有%1$s。</string>
+    <string name="weather_desc_now">当前%1$s。</string>
+    <string name="weather_likely_now_desc">本小时可能有%1$s。</string>
+    <string name="weather_desc_not_set_up">天气：未配置</string>
+    <string name="weather_desc_loading">天气：加载中</string>
+    <string name="weather_desc_off">天气：已关闭</string>
+    <string name="weather_desc_no_reading">天气：暂无数据</string>
+    <string name="weather_desc_no_location">天气：无位置信息</string>
+
+    <string name="weather_high_low_desc">最高 %1$s 度，最低 %2$s 度。</string>
+    <string name="weather_chance_desc">降水概率百分之%1$d</string>
+    <string name="weather_list">%1$s，%2$s</string>
+    <string name="weather_sentence">%1$s。</string>
+    <string name="weather_day_high_low">最高 %1$s 度，最低 %2$s 度</string>
+
+    <plurals name="weather_degrees">
+        <item quantity="other">%1$s 度</item>
+    </plurals>
+    <plurals name="weather_wind_mph_desc">
+        <item quantity="other">风速每小时 %1$d 英里。</item>
+    </plurals>
+    <plurals name="weather_wind_kmh_desc">
+        <item quantity="other">风速每小时 %1$d 公里。</item>
+    </plurals>
+</resources>

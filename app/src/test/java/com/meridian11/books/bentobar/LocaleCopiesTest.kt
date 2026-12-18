@@ -125,4 +125,96 @@ class LocaleCopiesTest {
         for (type in listOf("media", "devices", "heat", "weather", "flight", "stocks", "displays", "air", "fx"))
             assertTrue("$type is not registered, or has lost its file", type in types && own["strings_$type.xml"] != null)
     }
+
+    @Test fun simplifiedChineseMatchesEveryDefaultFileAndKey() {
+        val default = files("values")
+        val zh = files("values-zh-rCN")
+        assertEquals("values-zh-rCN must have the exact same strings*.xml files as values", default.keys, zh.keys)
+        for ((file, enFile) in default) {
+            val zhFile = zh.getValue(file)
+            assertEquals("values-zh-rCN/$file keys differ from values/$file", kinds(enFile).toSet(), kinds(zhFile).toSet())
+        }
+    }
+
+    @Test fun simplifiedChinesePluralsUseOnlyOtherQuantity() {
+        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        for ((file, zhFile) in files("values-zh-rCN")) {
+            val raw = zhFile.readText()
+            assertTrue("values-zh-rCN/$file must not contain tools:locale", !raw.contains("tools:locale"))
+            val doc = dbf.newDocumentBuilder().parse(zhFile)
+            val plurals = doc.getElementsByTagName("plurals")
+            for (i in 0 until plurals.length) {
+                val el = plurals.item(i) as org.w3c.dom.Element
+                val pluralName = el.getAttribute("name")
+                val items = el.getElementsByTagName("item")
+                val quantities = (0 until items.length).map { (items.item(it) as org.w3c.dom.Element).getAttribute("quantity") }
+                assertEquals("values-zh-rCN/$file plurals/$pluralName must define only quantity=other", listOf("other"), quantities)
+            }
+        }
+    }
+
+    @Test fun simplifiedChinesePreservesFormatPlaceholders() {
+        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        val fmt = Regex("""%(?:[0-9]+\$)?[-#+ 0,(]*(?:\d+)?(?:\.\d+)?[a-zA-Z%]""")
+        fun extract(file: File): Map<String, Pair<Boolean, List<String>>> {
+            val doc = dbf.newDocumentBuilder().parse(file)
+            val out = LinkedHashMap<String, Pair<Boolean, List<String>>>()
+            val root = doc.documentElement
+            val nodes = root.childNodes
+            for (i in 0 until nodes.length) {
+                val node = nodes.item(i) as? org.w3c.dom.Element ?: continue
+                val key = node.getAttribute("name")
+                when (node.tagName) {
+                    "string" -> {
+                        val formatted = node.getAttribute("formatted") != "false"
+                        val specs = fmt.findAll(node.textContent).map { it.value }.sorted().toList()
+                        out["string/$key"] = formatted to specs
+                    }
+                    "plurals" -> {
+                        val items = node.getElementsByTagName("item")
+                        var otherText = ""
+                        for (j in 0 until items.length) {
+                            val item = items.item(j) as org.w3c.dom.Element
+                            if (item.getAttribute("quantity") == "other") otherText = item.textContent
+                        }
+                        val specs = fmt.findAll(otherText).map { it.value }.sorted().toList()
+                        out["plurals/$key"] = true to specs
+                    }
+                    "string-array" -> {
+                        val items = node.getElementsByTagName("item")
+                        out["string-array/$key"] = true to listOf(items.length.toString())
+                    }
+                }
+            }
+            return out
+        }
+        val zh = files("values-zh-rCN")
+        for ((file, enFile) in files("values")) {
+            val enMap = extract(enFile)
+            val zhMap = extract(zh.getValue(file))
+            assertEquals("Parsed entry mismatch in $file", enMap.keys, zhMap.keys)
+            for ((entry, pair) in enMap) {
+                val (formatted, enSpecs) = pair
+                if (!formatted) continue
+                val (_, zhSpecs) = zhMap.getValue(entry)
+                assertEquals("Placeholder mismatch in values-zh-rCN/$file $entry", enSpecs, zhSpecs)
+            }
+        }
+    }
+
+    @Test fun defaultValuesContainNoChinese() {
+        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        val han = Regex("""[\u4e00-\u9fff\u3400-\u4dbf]""")
+        for ((file, enFile) in files("values")) {
+            val doc = dbf.newDocumentBuilder().parse(enFile)
+            val nodes = doc.documentElement.childNodes
+            for (i in 0 until nodes.length) {
+                val node = nodes.item(i) as? org.w3c.dom.Element ?: continue
+                val key = node.getAttribute("name")
+                if (file == "strings.xml" && key == "look_language_zh") continue
+                val text = node.textContent
+                assertTrue("values/$file $key contains Han characters: $text", !han.containsMatchIn(text))
+            }
+        }
+    }
 }

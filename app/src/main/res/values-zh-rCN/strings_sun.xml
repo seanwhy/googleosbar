@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_sun_title">日出日落</string>
+    <string name="item_sun_desc">显示距离当前时区主要城市日出或日落的时间</string>
+    <string name="sun_sunrise">日出</string>
+    <string name="sun_sunset">日落</string>
+    <string name="sun_show_next">即将到来的时刻</string>
+    <string name="sun_length">昼长</string>
+    <string name="sun_rise_in">距日出还有 %1$s</string>
+    <string name="sun_set_in">距日落还有 %1$s</string>
+    <string name="sun_no_set">今日太阳不落</string>
+    <string name="sun_no_rise">今日太阳不升起</string>
+    <string name="sun_polar_day">太阳全天保持在地平线以上。</string>
+    <string name="sun_polar_night">太阳全天保持在地平线以下。</string>
+    <string name="sun_around">以本机时区的主要城市 %1$s 附近为准，完全在本地计算。</string>
+    <string name="sun_where_help">按本机时区的主要城市在本地计算，不使用位置信息。</string>
+    <string name="sun_nozone">BentoBar 无法确定该时区的地理位置</string>
+    <string name="sun_nozone_note">日出日落时间根据本机时区的主要城市计算，而当前时区没有对应城市。请在 Android 设置中选择您所在地区的时区。</string>
+    <string name="sun_desc_rise">%3$s 附近将于 %1$s后日出（%2$s）</string>
+    <string name="sun_desc_set">%3$s 附近将于 %1$s后日落（%2$s）</string>
+    <string name="sun_desc_polar">%2$s 附近%1$s</string>
+</resources>

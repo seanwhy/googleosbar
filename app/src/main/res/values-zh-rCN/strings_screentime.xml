@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_screentime_title">屏幕使用时间</string>
+    <string name="item_screentime_desc">今日亮屏时长，以及前台停留最久的应用</string>
+    <string name="trigger_screentime">今日屏幕使用时间达到 %1$s 及以上时</string>
+    <string name="trigger_screentime_short">满 %1$s 时显示</string>
+    <string name="screentime_desc">今日屏幕使用时间：%1$s</string>
+    <string name="screentime_desc_no_access">屏幕使用时间：需要使用情况访问权限</string>
+    <string name="screentime_desc_loading">屏幕使用时间：正在读取</string>
+    <string name="screentime_today">今日 %1$s</string>
+    <string name="screentime_needs_access">需要使用情况访问权限</string>
+    <string name="screentime_on_today">今日亮屏时间</string>
+    <string name="screentime_warns_from">满 %1$s 时状态栏将发出提醒。</string>
+    <string name="screentime_top">前台停留最久</string>
+    <string name="screentime_none">今日尚无前台应用记录</string>
+    <string name="screentime_launcher_only">仅列出在启动器中有入口的应用。</string>
+    <string name="screentime_side_by_side">多个应用可并排处于前台，因此各应用时长之和可能超过亮屏总时长。</string>
+    <string name="screentime_optin">查看今日亮屏时长</string>
+    <string name="screentime_explain">允许 BentoBar 读取今日屏幕亮灭时间及哪些应用处于前台，仅用于此项目。所有数据均仅保留在本机。</string>
+    <string name="screentime_usage_settings">使用情况访问权限设置</string>
+</resources>

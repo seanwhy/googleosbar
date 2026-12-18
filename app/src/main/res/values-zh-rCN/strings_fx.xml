@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_fx_title">汇率</string>
+    <string name="item_fx_desc">欧洲中央银行参考汇率与内置汇率换算器</string>
+    <string name="trigger_fx">当货币对单日涨跌幅达到 %1$s 或以上时</string>
+    <string name="trigger_fx_short">波动达 %1$s 时显示</string>
+
+    <string name="fx_consent">汇率数据来自 Frankfurter (api.frankfurter.dev)，提供欧洲中央银行发布的参考汇率，无需密钥。状态栏显示在屏幕上时，BentoBar 约每小时请求一次汇率表（若失败会提前重试）；与任何网站一样，Frankfurter 会看到您的 IP 地址。</string>
+    <string name="fx_turn_on">开启汇率服务</string>
+    <string name="fx_section">货币对</string>
+    <string name="fx_add_label">添加货币对（如 EUR/USD 或 USD/JPY）</string>
+    <string name="fx_add_button">添加</string>
+    <string name="fx_invalid_pair">请输入两个 3 位字母货币代码，如 EUR/USD。支持 USD、EUR、GBP、JPY、CHF、CAD、AUD 等 31 种货币。</string>
+    <string name="fx_full">单个项目最多关注 6 个货币对。</string>
+    <string name="fx_none_yet">暂无货币对</string>
+    <string name="fx_add_pairs">添加货币对…</string>
+    <string name="fx_edit">编辑货币对…</string>
+    <string name="fx_turn_label">每个货币对显示时长</string>
+    <string name="fx_turn_help">关注多个货币对时，状态栏会轮流显示。</string>
+    <string name="fx_convert_label">换算金额</string>
+    <string name="fx_converted">%1$s %2$s = %3$s %4$s</string>
+    <string name="fx_bar_up">%1$s %2$s ▲%3$s%%</string>
+    <string name="fx_bar_down">%1$s %2$s ▼%3$s%%</string>
+    <string name="fx_bar_flat">%1$s %2$s</string>
+    <string name="fx_note">欧洲中央银行参考汇率 (Frankfurter) · %1$s</string>
+    <string name="fx_site">Frankfurter.dev</string>
+    <string name="fx_move_up">上移 %1$s</string>
+    <string name="fx_move_down">下移 %1$s</string>
+    <string name="fx_remove">移除 %1$s</string>
+    <string name="fx_desc_not_set_up">汇率：未开启</string>
+    <string name="fx_desc_off">汇率：已关闭</string>
+    <string name="fx_desc_loading">汇率：加载中</string>
+    <string name="fx_desc_no_rates">汇率：暂无数据</string>
+    <string name="fx_desc_live">汇率：%1$s</string>
+    <string name="fx_desc_dated">%2$s 汇率：%1$s</string>
+    <string name="fx_desc_missing">汇率：暂无 %1$s 汇率</string>
+    <string name="fx_no_rate_for">暂无 %1$s 汇率。</string>
+    <string name="fx_no_rate">未发布汇率</string>
+    <string name="fx_rates_from">汇率日期：%1$s</string>
+</resources>

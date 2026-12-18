@@ -53,18 +53,19 @@ private fun isOfflineProblem(problem: QuotaProblem?): Boolean =
     problem == QuotaProblem.UNREACHABLE || problem == QuotaProblem.STALE
 
 private fun problemLabel(problem: QuotaProblem): String = when (problem) {
-    QuotaProblem.TIMEOUT -> "网络请求超时"
-    QuotaProblem.ERROR -> "网络异常 / 获取失败"
-    QuotaProblem.STALE -> "数据已过期（超时未更新）"
-    QuotaProblem.UNREACHABLE -> "无法连接用量守护进程"
-    QuotaProblem.UNCONFIGURED -> "未配置凭证"
+    QuotaProblem.TIMEOUT -> Env.strOr(R.string.aiusage_problem_timeout, "Request timed out")
+    QuotaProblem.ERROR -> Env.strOr(R.string.aiusage_problem_error, "Network error / fetch failed")
+    QuotaProblem.STALE -> Env.strOr(R.string.aiusage_problem_stale, "Snapshot expired (not updated)")
+    QuotaProblem.UNREACHABLE -> Env.strOr(R.string.aiusage_problem_unreachable, "Cannot connect to usage daemon")
+    QuotaProblem.UNCONFIGURED -> Env.strOr(R.string.aiusage_problem_unconfigured, "Credentials not configured")
 }
 
 private fun formatRecordAge(epochSec: Long, nowMs: Long, h24: Boolean): String {
     val atMs = epochSec * 1000L
     val clock = Dates.format(Dates.timeSkeleton(h24, seconds = true), atMs)
     val ageMs = (nowMs - atMs).coerceAtLeast(0L)
-    return "$clock (${Fmt.duration(ageMs)}前)"
+    val age = Fmt.duration(ageMs)
+    return Env.strOr(R.string.aiusage_record_age, "$clock ($age ago)", clock, age)
 }
 
 private fun <T> buildQuotaState(
@@ -87,7 +88,7 @@ private fun <T> buildQuotaState(
             active = v.usedMax >= threshold,
             tone = Tone.NORMAL,
             widthKey = widthKey,
-            desc = "$providerTitle: ${v.summary}",
+            desc = Env.strOr(R.string.aiusage_state_desc, "$providerTitle: ${v.summary}", providerTitle, v.summary),
             tooltip = "$providerTitle · ${v.summary}",
         )
     }
@@ -96,13 +97,21 @@ private fun <T> buildQuotaState(
     val starting = startingTerminal && isOfflineProblem(problem)
     val ringStatus = if (problem == QuotaProblem.UNCONFIGURED) QuotaRingStatus.UNAVAILABLE else QuotaRingStatus.TIMEOUT
     val shortText = if (problem == QuotaProblem.UNCONFIGURED) "--" else "TO"
-    val problemText = if (starting) "正在启动终端守护进程…" else problemLabel(problem)
-    val cachedNote = resolved.lastOk?.let { " · 上次 ${lastSummary(it)}" }.orEmpty()
-    val fullDesc = "$providerTitle: $problemText$cachedNote"
+    val problemText = if (starting) {
+        Env.strOr(R.string.aiusage_starting_terminal, "Starting terminal daemon…")
+    } else {
+        problemLabel(problem)
+    }
+    val cachedNote = resolved.lastOk?.let {
+        val summary = lastSummary(it)
+        " · " + Env.strOr(R.string.aiusage_last_inline, "last $summary", summary)
+    }.orEmpty()
+    val problemDetail = "$problemText$cachedNote"
+    val fullDesc = Env.strOr(R.string.aiusage_state_desc, "$providerTitle: $problemDetail", providerTitle, problemDetail)
     val shortLabel = when {
-        problem == QuotaProblem.UNCONFIGURED -> "$providerTitle 未配置"
-        starting -> "$providerTitle 启动终端中"
-        else -> "$providerTitle 超时"
+        problem == QuotaProblem.UNCONFIGURED -> Env.strOr(R.string.aiusage_label_unconfigured, "$providerTitle unconfigured", providerTitle)
+        starting -> Env.strOr(R.string.aiusage_label_starting, "$providerTitle starting terminal", providerTitle)
+        else -> Env.strOr(R.string.aiusage_label_timeout, "$providerTitle timed out", providerTitle)
     }
 
     return ItemState(
@@ -188,23 +197,25 @@ private fun <T> QuotaProblemSection(
     }
     InfoRow(
         stringResource(R.string.ai_usage_status),
-        if (starting) "正在启动终端守护进程…" else problemLabel(problem),
+        if (starting) stringResource(R.string.aiusage_starting_terminal) else problemLabel(problem),
         statusColor,
     )
 
     if (starting) {
         val autoMin by AiUsageTerminal.autoMinimizeEnabled.collectAsState()
         MenuNote(
-            if (autoMin) "已自动启动终端并尝试收起至后台，等待用量守护进程就绪后将自动刷新"
-            else "已自动启动终端，等待后台用量守护进程就绪后将自动刷新"
+            stringResource(
+                if (autoMin) R.string.aiusage_starting_terminal_minimized
+                else R.string.aiusage_starting_terminal_note
+            )
         )
     } else {
         resolved.errorMessage?.takeIf { it.isNotBlank() }?.let { msg ->
-            MenuNote("原因: $msg")
+            MenuNote(stringResource(R.string.aiusage_reason, msg))
         }
         if (problem == QuotaProblem.STALE && resolved.snapshotUpdatedAtSec != null) {
             val lagMs = (nowMs - resolved.snapshotUpdatedAtSec * 1000L).coerceAtLeast(0L)
-            MenuNote("快照已滞后 ${Fmt.duration(lagMs)} 未更新")
+            MenuNote(stringResource(R.string.aiusage_stale_lag, Fmt.duration(lagMs)))
         }
     }
 
@@ -213,18 +224,21 @@ private fun <T> QuotaProblemSection(
         val h24 = DateFormat.is24HourFormat(LocalContext.current)
         val timeDesc = resolved.lastOkAtSec?.let { formatRecordAge(it, nowMs, h24) }
         MenuDivider()
-        SectionLabel(if (timeDesc != null) "上次成功记录 · $timeDesc" else "上次成功记录")
+        SectionLabel(
+            if (timeDesc != null) stringResource(R.string.aiusage_last_ok_with_time, timeDesc)
+            else stringResource(R.string.aiusage_last_ok)
+        )
         renderCached(lastOk)
     } else if (!starting && problem != QuotaProblem.UNCONFIGURED) {
         Spacer(Modifier.height(4.dp))
-        MenuNote("暂无历史成功记录，请检查网络或代理设置后重试")
+        MenuNote(stringResource(R.string.aiusage_no_history))
     }
 }
 
 @Composable
 private fun TerminalLaunchMenuEntry(resolved: ResolvedQuota<*>) {
     if (resolved.live == null && isOfflineProblem(resolved.problem)) {
-        MenuEntry(Sym.PLAY_ARROW, "启动终端") {
+        MenuEntry(Sym.PLAY_ARROW, stringResource(R.string.aiusage_launch_terminal)) {
             AiUsageReader.launchTerminalNow()
         }
     }
@@ -255,15 +269,20 @@ private fun LiveUpdatedNote(epochSec: Long?, nowMs: Long) {
     if (epochSec == null || epochSec <= 0L) return
     val h24 = DateFormat.is24HourFormat(LocalContext.current)
     Spacer(Modifier.height(6.dp))
-    MenuNote("最近更新: ${formatRecordAge(epochSec, nowMs, h24)}")
+    MenuNote(stringResource(R.string.aiusage_last_updated, formatRecordAge(epochSec, nowMs, h24)))
 }
 
 @Composable
 private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historical: Boolean) {
-    SectionLabel(if (historical) "Gemini Models (缓存)" else "Gemini Models (圆环主数据源)")
+    SectionLabel(
+        stringResource(
+            if (historical) R.string.aiusage_gemini_models_cached
+            else R.string.aiusage_gemini_models_primary
+        )
+    )
     ag.gemini5h?.let { b ->
         QuotaBucketMeter(
-            label = "5-Hour Remaining (内环)",
+            label = stringResource(R.string.aiusage_5h_remaining_inner),
             remainingPct = b.remaining.toInt(),
             fraction = b.fraction,
             countdown = b.formattedCountdown(),
@@ -276,7 +295,7 @@ private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historica
     Spacer(Modifier.height(4.dp))
     ag.geminiWeekly?.let { b ->
         QuotaBucketMeter(
-            label = "Weekly Remaining (外环/圆心)",
+            label = stringResource(R.string.aiusage_weekly_remaining_outer),
             remainingPct = b.remaining.toInt(),
             fraction = b.fraction,
             countdown = b.formattedCountdown(),
@@ -288,10 +307,10 @@ private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historica
     }
     if (ag.claude5h != null || ag.claudeWeekly != null) {
         Spacer(Modifier.height(8.dp))
-        SectionLabel("Claude & GPT Models")
+        SectionLabel(stringResource(R.string.aiusage_claude_gpt_models))
         ag.claude5h?.let { c5 ->
             QuotaBucketMeter(
-                label = "5-Hour Remaining",
+                label = stringResource(R.string.aiusage_5h_remaining),
                 remainingPct = c5.remaining.toInt(),
                 fraction = c5.fraction,
                 countdown = c5.formattedCountdown(),
@@ -304,7 +323,7 @@ private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historica
         }
         ag.claudeWeekly?.let { cw ->
             QuotaBucketMeter(
-                label = "Weekly Remaining",
+                label = stringResource(R.string.aiusage_weekly_remaining),
                 remainingPct = cw.remaining.toInt(),
                 fraction = cw.fraction,
                 countdown = cw.formattedCountdown(),
@@ -321,7 +340,7 @@ private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historica
 private fun CodexDetails(cx: CodexQuota, threshold: Float, historical: Boolean) {
     cx.window5h?.let { w ->
         QuotaBucketMeter(
-            label = "5-Hour Remaining (内环)",
+            label = stringResource(R.string.aiusage_5h_remaining_inner),
             remainingPct = w.remaining.toInt(),
             fraction = w.fraction,
             countdown = w.formattedCountdown(),
@@ -334,7 +353,7 @@ private fun CodexDetails(cx: CodexQuota, threshold: Float, historical: Boolean) 
     Spacer(Modifier.height(4.dp))
     cx.windowWeekly?.let { w ->
         QuotaBucketMeter(
-            label = "Weekly Remaining (外环/圆心)",
+            label = stringResource(R.string.aiusage_weekly_remaining_outer),
             remainingPct = w.remaining.toInt(),
             fraction = w.fraction,
             countdown = w.formattedCountdown(),
@@ -365,7 +384,11 @@ private fun GrokCycleDetails(
         isCrit -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
     }
-    InfoRow("Weekly Remaining", "$rem% (已用 $used%) · ${cycle.formattedCountdown()}", valueColor)
+    InfoRow(
+        stringResource(R.string.aiusage_weekly_remaining),
+        stringResource(R.string.aiusage_grok_cycle_value, rem, used, cycle.formattedCountdown()),
+        valueColor,
+    )
     Meter(cycle.fraction, barColor)
 }
 
@@ -386,12 +409,13 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
     )
 
     private val staging = AiUsageStaging(type) { mode, nowSec ->
+        val timeoutErr = Env.strOr(R.string.aiusage_staged_timeout, "Request timed out (staged)")
         when (mode) {
             "ok" -> AiUsageSnapshot(updatedAt = nowSec, antigravity = sampleOk.copy(fetchedAt = nowSec, lastOkAt = nowSec))
-            "timeout" -> AiUsageSnapshot(updatedAt = nowSec, antigravity = AntigravityQuota(status = "timeout", error = "Request timed out (staged)"))
+            "timeout" -> AiUsageSnapshot(updatedAt = nowSec, antigravity = AntigravityQuota(status = "timeout", error = timeoutErr))
             "timeout-cached" -> AiUsageSnapshot(
                 updatedAt = nowSec,
-                antigravity = AntigravityQuota(status = "timeout", error = "Request timed out (staged)", lastOkAt = nowSec - 420L, lastOk = sampleOk),
+                antigravity = AntigravityQuota(status = "timeout", error = timeoutErr, lastOkAt = nowSec - 420L, lastOk = sampleOk),
             )
             else -> null
         }
@@ -422,7 +446,12 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
                 val g5hRem = ag.gemini5h?.remaining?.toInt() ?: 100
                 val gWRem = ag.geminiWeekly?.remaining?.toInt() ?: 100
                 val usedMax = maxOf(ag.gemini5h?.usedPercent ?: 0f, ag.geminiWeekly?.usedPercent ?: 0f)
-                QuotaBarValues(gWRem, g5hRem, usedMax, "5h ${g5hRem}% · Weekly ${gWRem}%")
+                QuotaBarValues(
+                    gWRem,
+                    g5hRem,
+                    usedMax,
+                    Env.strOr(R.string.aiusage_summary_5h_weekly, "5h ${g5hRem}% · Weekly ${gWRem}%", g5hRem, gWRem),
+                )
             },
             lastSummary = { ag -> "${ag.geminiWeekly?.remaining?.toInt() ?: ag.gemini5h?.remaining?.toInt() ?: 0}%" },
         )
@@ -438,7 +467,7 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
         MenuCard(
             "brand:antigravity",
             stringResource(R.string.item_ai_antigravity_title),
-            subtitle = "Gemini Models · 5h & Weekly Quotas"
+            subtitle = stringResource(R.string.aiusage_antigravity_subtitle),
         ) {
             val live = resolved.live
             if (live != null) {
@@ -450,11 +479,11 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
                 }
             }
             MenuDivider()
-            MenuEntry(Sym.REFRESH, "立即重试获取") {
+            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
                 AiUsageReader.forceRefresh()
             }
             TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, "打开 Antigravity") {
+            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_antigravity)) {
                 host.close()
                 launchAppOrUrl(
                     listOf("com.google.android.apps.antigravity", "com.google.antigravity", "com.android.virtualization.terminal"),
@@ -490,12 +519,13 @@ object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:cod
     )
 
     private val staging = AiUsageStaging(type) { mode, nowSec ->
+        val timeoutErr = Env.strOr(R.string.aiusage_staged_timeout, "Request timed out (staged)")
         when (mode) {
             "ok" -> AiUsageSnapshot(updatedAt = nowSec, codex = sampleOk.copy(fetchedAt = nowSec, lastOkAt = nowSec))
-            "timeout" -> AiUsageSnapshot(updatedAt = nowSec, codex = CodexQuota(status = "timeout", error = "Request timed out (staged)"))
+            "timeout" -> AiUsageSnapshot(updatedAt = nowSec, codex = CodexQuota(status = "timeout", error = timeoutErr))
             "timeout-cached" -> AiUsageSnapshot(
                 updatedAt = nowSec,
-                codex = CodexQuota(status = "timeout", error = "Request timed out (staged)", lastOkAt = nowSec - 420L, lastOk = sampleOk),
+                codex = CodexQuota(status = "timeout", error = timeoutErr, lastOkAt = nowSec - 420L, lastOk = sampleOk),
             )
             else -> null
         }
@@ -526,7 +556,12 @@ object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:cod
                 val cx5hRem = cx.window5h?.remaining?.toInt() ?: 100
                 val cxWRem = cx.windowWeekly?.remaining?.toInt() ?: cx5hRem
                 val usedMax = maxOf(cx.window5h?.usedPercent ?: 0f, cx.windowWeekly?.usedPercent ?: 0f)
-                QuotaBarValues(cxWRem, cx5hRem, usedMax, "5h ${cx5hRem}% · Weekly ${cxWRem}%")
+                QuotaBarValues(
+                    cxWRem,
+                    cx5hRem,
+                    usedMax,
+                    Env.strOr(R.string.aiusage_summary_5h_weekly, "5h ${cx5hRem}% · Weekly ${cxWRem}%", cx5hRem, cxWRem),
+                )
             },
             lastSummary = { cx -> "${cx.windowWeekly?.remaining?.toInt() ?: cx.window5h?.remaining?.toInt() ?: 0}%" },
         )
@@ -543,7 +578,7 @@ object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:cod
         MenuCard(
             "brand:codex",
             stringResource(R.string.item_ai_codex_title),
-            subtitle = "OpenAI ChatGPT $plan · 5h & Weekly Quotas"
+            subtitle = stringResource(R.string.aiusage_codex_subtitle, plan),
         ) {
             val live = resolved.live
             if (live != null) {
@@ -555,11 +590,11 @@ object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:cod
                 }
             }
             MenuDivider()
-            MenuEntry(Sym.REFRESH, "立即重试获取") {
+            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
                 AiUsageReader.forceRefresh()
             }
             TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, "打开 Codex / ChatGPT") {
+            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_codex)) {
                 host.close()
                 launchAppOrUrl(
                     listOf("com.openai.chatgpt"),
@@ -594,12 +629,13 @@ object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok",
     )
 
     private val staging = AiUsageStaging(type) { mode, nowSec ->
+        val timeoutErr = Env.strOr(R.string.aiusage_staged_timeout, "Request timed out (staged)")
         when (mode) {
             "ok" -> AiUsageSnapshot(updatedAt = nowSec, grok = sampleOk.copy(fetchedAt = nowSec, lastOkAt = nowSec))
-            "timeout" -> AiUsageSnapshot(updatedAt = nowSec, grok = GrokQuota(status = "timeout", error = "Request timed out (staged)"))
+            "timeout" -> AiUsageSnapshot(updatedAt = nowSec, grok = GrokQuota(status = "timeout", error = timeoutErr))
             "timeout-cached" -> AiUsageSnapshot(
                 updatedAt = nowSec,
-                grok = GrokQuota(status = "timeout", error = "Request timed out (staged)", lastOkAt = nowSec - 420L, lastOk = sampleOk),
+                grok = GrokQuota(status = "timeout", error = timeoutErr, lastOkAt = nowSec - 420L, lastOk = sampleOk),
             )
             else -> null
         }
@@ -629,7 +665,12 @@ object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok",
             extract = { gk ->
                 val gkWRem = gk.cycle?.remaining?.toInt() ?: 100
                 val usedPct = gk.cycle?.usedPercent ?: 0f
-                QuotaBarValues(gkWRem, null, usedPct, "Weekly ${gkWRem}% remaining")
+                QuotaBarValues(
+                    gkWRem,
+                    null,
+                    usedPct,
+                    Env.strOr(R.string.aiusage_summary_weekly_remaining, "Weekly ${gkWRem}% remaining", gkWRem),
+                )
             },
             lastSummary = { gk -> "${gk.cycle?.remaining?.toInt() ?: 0}%" },
         )
@@ -646,7 +687,7 @@ object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok",
         MenuCard(
             "brand:grok",
             stringResource(R.string.item_ai_grok_title),
-            subtitle = "xAI $tier · Weekly Quota"
+            subtitle = stringResource(R.string.aiusage_grok_subtitle, tier),
         ) {
             val live = resolved.live
             if (live != null && live.cycle != null) {
@@ -658,11 +699,11 @@ object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok",
                 }
             }
             MenuDivider()
-            MenuEntry(Sym.REFRESH, "立即重试获取") {
+            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
                 AiUsageReader.forceRefresh()
             }
             TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, "打开 Grok") {
+            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_grok)) {
                 host.close()
                 launchAppOrUrl(
                     listOf("ai.x.grok"),
@@ -693,6 +734,7 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
     private val sampleBuild = GrokCycle(usedPercent = 49f, remainingPercent = 51f, resetInSec = 194073L)
 
     private val staging = AiUsageStaging(type) { mode, nowSec ->
+        val wsTimeoutErr = Env.strOr(R.string.aiusage_staged_ws_timeout, "WS timed out (staged)")
         when (mode) {
             "ok" -> AiUsageSnapshot(
                 updatedAt = nowSec,
@@ -710,7 +752,7 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
                     status = "ok",
                     cycle = GrokCycle(usedPercent = 19f, remainingPercent = 81f),
                     grokBuildStatus = "timeout",
-                    grokBuildError = "WS timed out (staged)",
+                    grokBuildError = wsTimeoutErr,
                 ),
             )
             "timeout-cached" -> AiUsageSnapshot(
@@ -719,7 +761,7 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
                     status = "ok",
                     cycle = GrokCycle(usedPercent = 19f, remainingPercent = 81f),
                     grokBuildStatus = "timeout",
-                    grokBuildError = "WS timed out (staged)",
+                    grokBuildError = wsTimeoutErr,
                     grokBuildOkAt = nowSec - 420L,
                     lastOkGrokBuild = sampleBuild,
                 ),
@@ -752,7 +794,12 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
             extract = { b ->
                 val rem = b.remaining.toInt()
                 val usedPct = b.usedPercent ?: (100f - rem)
-                QuotaBarValues(rem, null, usedPct, "${rem}% remaining")
+                QuotaBarValues(
+                    rem,
+                    null,
+                    usedPct,
+                    Env.strOr(R.string.aiusage_summary_remaining, "${rem}% remaining", rem),
+                )
             },
             lastSummary = { b -> "${b.remaining.toInt()}%" },
         )
@@ -768,7 +815,7 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
         MenuCard(
             "brand:grok_bot",
             stringResource(R.string.item_ai_grok_bot_title),
-            subtitle = "Weekly Grok Bot Limit"
+            subtitle = stringResource(R.string.aiusage_grok_bot_subtitle),
         ) {
             val live = resolved.live
             if (live != null) {
@@ -780,11 +827,11 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
                 }
             }
             MenuDivider()
-            MenuEntry(Sym.REFRESH, "立即重试获取") {
+            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
                 AiUsageReader.forceRefresh()
             }
             TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, "打开 Grok Bot") {
+            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_grok_bot)) {
                 host.close()
                 launchAppOrUrl(
                     listOf("ai.x.grok"),

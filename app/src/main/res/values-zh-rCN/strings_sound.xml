@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_slider">在状态栏显示滑块</string>
+    <string name="sound_slider_help">点击或拖动滑块即可调节音量。</string>
+    <string name="sound_slider_fixed">此输出设备的音量固定，因此状态栏将显示数值。</string>
+    <string name="sound_tooltip">音量 %1$d%%</string>
+</resources>

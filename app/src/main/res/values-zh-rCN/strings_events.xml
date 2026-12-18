@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="events_title">日历事件</string>
+    <string name="events_sub">设置哪些事件计入会议（用于“下场会议”、实时更新胶囊和“实时活动”）。这些选项仅保留在本机，不会包含在布局中。</string>
+    <string name="events_calendars">日历</string>
+    <string name="events_calendars_help">仅从已勾选的日历读取会议。节假日等只读日历不计入。</string>
+    <string name="events_calendars_need_access">请在上方允许日历权限以选择日历。</string>
+    <string name="events_calendars_none">此设备上没有可修改的日历。</string>
+    <string name="events_calendar_said">%1$s，%2$s</string>
+    <string name="events_only_me">仅自己参加的事件</string>
+    <string name="events_only_me_help">未邀请其他人的事件（预订会议室不计为他人）。</string>
+    <string name="events_only_me_never">从不计入</string>
+    <string name="events_only_me_call">含通话链接时计入</string>
+    <string name="events_only_me_always">始终计入</string>
+    <string name="events_unanswered">尚未回复的邀请</string>
+    <string name="events_unanswered_help">关闭时，仅在回复“是”或“可能”后才计入。</string>
+    <string name="events_free">标记为“空闲”的事件</string>
+    <string name="events_free_help">未将您的状态设为“忙碌”的事件。</string>
+    <string name="events_words">排除包含以下词的标题</string>
+    <string name="events_words_help">用逗号分隔的字词或短语。标题包含任一词的事件将不计入。</string>
+    <plurals name="events_words_limits">
+        <item quantity="other">最多 %1$d 项，每项最多 %2$d 个字符。</item>
+    </plurals>
+    <string name="events_words_hint">预留, 午餐, 通勤</string>
+    <string name="events_show">状态栏显示</string>
+    <string name="events_show_both">标题与时间</string>
+    <string name="events_show_time">仅时间</string>
+    <string name="events_ahead">前瞻范围</string>
+    <string name="events_ahead_today">今天</string>
+    <string name="events_ahead_any">任意日期</string>
+    <string name="events_left">剩 %1$s</string>
+    <string name="events_none_ahead">近期无会议</string>
+    <string name="events_options_note">在“配置”的“日历事件”中设置哪些事件计入会议。</string>
+    <string name="events_options_open">打开配置</string>
+</resources>

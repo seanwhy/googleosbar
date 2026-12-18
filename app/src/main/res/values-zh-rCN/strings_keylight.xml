@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_keylight_title">键盘背光</string>
+    <string name="item_keylight_desc">键盘背光亮度，可在状态栏中使用滑块调节</string>
+    <string name="keylight_system">系统</string>
+    <string name="keylight_desc">键盘背光 %1$s</string>
+    <string name="keylight_system_desc">键盘背光，由系统控制</string>
+    <string name="keylight_none_desc">没有可由 BentoBar 调节的键盘背光</string>
+    <string name="keylight_refused_desc">键盘背光：此设备不支持</string>
+    <string name="keylight_none">无键盘背光</string>
+    <string name="keylight_not_here">此设备不支持</string>
+    <string name="keylight_system_subtitle">由系统控制</string>
+    <string name="keylight_none_note">未连接支持应用调节背光的键盘。</string>
+    <string name="keylight_refused_note">Android 未允许 BentoBar 调节此键盘的背光。</string>
+    <string name="keylight_system_note">当前由系统控制背光。拖动滑块即可手动调节。</string>
+    <string name="keylight_ours_note">BentoBar 运行期间（包括状态栏隐藏时）会保持此亮度。键盘自带的背光按键仍可更改亮度。</string>
+    <string name="keylight_give_back">交还系统控制</string>
+</resources>

@@ -63,6 +63,8 @@ class AiUsageTerminalComposeTest {
         AiUsageReader.clearCacheForTesting()
     }
 
+    private val envApp get() = Env.app as Application
+
     @Test
     fun launchesTerminalIntentWhenTerminalPackageIsInstalled() {
         val cn = ComponentName(AiUsageTerminal.TERMINAL_PACKAGE, AiUsageTerminal.TERMINAL_MAIN_ACTIVITY)
@@ -72,6 +74,9 @@ class AiUsageTerminalComposeTest {
             cn,
             IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) },
         )
+        // Clear any leftover started activities before invoking
+        shadowOf(app).clearNextStartedActivities()
+        shadowOf(envApp).clearNextStartedActivities()
 
         val intents = AiUsageTerminal.resolveTerminalIntents(app)
         assertTrue(intents.isNotEmpty())
@@ -87,7 +92,7 @@ class AiUsageTerminalComposeTest {
 
         AiUsageReader.ensureDaemonReady(TerminalWakeReason.APP_OPEN)
 
-        val started = shadowOf(app).nextStartedActivity
+        val started = shadowOf(envApp).nextStartedActivity ?: shadowOf(app).nextStartedActivity
         assertNotNull("Expected Terminal activity to be launched", started)
         assertEquals(AiUsageTerminal.TERMINAL_PACKAGE, started.component?.packageName ?: started.`package`)
         assertTrue(AiUsageReader.isStartingTerminal())
@@ -96,6 +101,8 @@ class AiUsageTerminalComposeTest {
     @Test
     fun staysQuietWhenTerminalPackageIsNotInstalled() {
         assertTrue(AiUsageTerminal.resolveTerminalIntents(app).isEmpty())
+        shadowOf(app).clearNextStartedActivities()
+        shadowOf(envApp).clearNextStartedActivities()
 
         AiUsageTerminal.clockElapsedMs = { 10_000L }
         AiUsageTerminal.isDeviceUnlocked = { true }
@@ -106,7 +113,7 @@ class AiUsageTerminalComposeTest {
 
         AiUsageReader.ensureDaemonReady(TerminalWakeReason.APP_OPEN)
 
-        assertNull(shadowOf(app).nextStartedActivity)
+        assertNull(shadowOf(envApp).nextStartedActivity ?: shadowOf(app).nextStartedActivity)
         assertFalse(AiUsageReader.isStartingTerminal())
     }
 
@@ -135,8 +142,8 @@ class AiUsageTerminalComposeTest {
         }
         rule.waitForIdle()
 
-        rule.onNode(hasText("正在启动终端守护进程…")).assertIsDisplayed()
-        rule.onNode(hasText("启动终端")).assertIsDisplayed().performClick()
+        rule.onNode(hasText(app.getString(R.string.aiusage_starting_terminal))).assertIsDisplayed()
+        rule.onNode(hasText(app.getString(R.string.aiusage_launch_terminal))).assertIsDisplayed().performClick()
         rule.waitForIdle()
 
         assertEquals(2, launches)

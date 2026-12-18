@@ -1,5 +1,6 @@
 package com.meridian11.books.bentobar.items
 
+import com.meridian11.books.bentobar.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -305,14 +306,14 @@ object AiUsageResolver {
 
 internal fun formatCountdown(seconds: Long?): String {
     if (seconds == null) return "–"
-    if (seconds <= 0) return "Ready"
+    if (seconds <= 0) return Env.strOr(R.string.aiusage_ready, "Ready")
     val days = seconds / 86400
     val hours = (seconds % 86400) / 3600
     val mins = (seconds % 3600) / 60
     return when {
-        days > 0 -> "${days}d ${hours}h"
-        hours > 0 -> "${hours}h ${mins}m"
-        else -> "${mins}m"
+        days > 0 -> Env.strOr(R.string.aiusage_countdown_days_hours, "${days}d ${hours}h", days, hours)
+        hours > 0 -> Env.strOr(R.string.aiusage_countdown_hours_mins, "${hours}h ${mins}m", hours, mins)
+        else -> Env.strOr(R.string.aiusage_countdown_mins, "${mins}m", mins)
     }
 }
 
@@ -839,7 +840,11 @@ object TailnetVmBridge {
                     val (status, _) = extractHttpBody(raw)
                     parseActionReply(raw) ?: VmNetTransferActionReply(
                         ok = false,
-                        message = "VM 服务返回异常 (HTTP $status)",
+                        message = Env.strOr(
+                            R.string.aiusage_vm_bad_reply,
+                            "VM service returned an unexpected response (HTTP $status)",
+                            status,
+                        ),
                     )
                 } finally {
                     runCatching { socket.close() }
@@ -849,7 +854,11 @@ object TailnetVmBridge {
         }
         return VmNetTransferActionReply(
             ok = false,
-            message = "无法连接本机 Linux 守护进程 (port $PORT)",
+            message = Env.strOr(
+                R.string.aiusage_vm_unreachable,
+                "Cannot connect to local Linux daemon (port $PORT)",
+                PORT,
+            ),
         )
     }
 }

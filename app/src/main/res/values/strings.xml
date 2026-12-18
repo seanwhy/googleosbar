@@ -806,6 +806,12 @@
         <item quantity="one">+%1$d more</item>
         <item quantity="other">+%1$d more</item>
     </plurals>
+    <string name="look_language">Language</string>
+    <string name="look_language_app">App language</string>
+    <string name="look_language_system">Follow system</string>
+    <string name="look_language_zh">简体中文</string>
+    <string name="look_language_en">English</string>
+    <string name="look_language_help">Follows your system language by default, or lets you switch between Simplified Chinese and English right away.</string>
     <!-- AI usage -->
     <string name="item_ai_usage_title">AI usage</string>
     <string name="item_ai_usage_desc">Antigravity, Codex &amp; Grok quotas</string>
@@ -826,10 +832,10 @@
     <string name="ai_usage_today_tokens">Today tokens</string>
     <string name="ai_usage_options_path">Snapshot file path</string>
     <string name="ai_usage_options_path_help">Optional custom path to ai_usage_snapshot.json</string>
-    <string name="ai_usage_options_auto_terminal">获取用量时自动启动终端</string>
-    <string name="ai_usage_options_auto_terminal_help">打开 BentoBar 或用量守护进程离线/过期时，自动启动 Googlebook OS 终端唤醒后台服务</string>
-    <string name="ai_usage_options_auto_minimize_terminal">启动后自动最小化终端</string>
-    <string name="ai_usage_options_auto_minimize_terminal_help">拉起终端后自动点击窗口最小化按钮，将其收起至后台保持运行</string>
+    <string name="ai_usage_options_auto_terminal">Auto-start terminal on usage fetch</string>
+    <string name="ai_usage_options_auto_terminal_help">Launch the Linux Terminal automatically to wake the background daemon when BentoBar opens or the snapshot is offline or stale</string>
+    <string name="ai_usage_options_auto_minimize_terminal">Minimize terminal after launch</string>
+    <string name="ai_usage_options_auto_minimize_terminal_help">Automatically minimize the Terminal window after launching it so it stays running in the background</string>
     <string name="item_ai_antigravity_title">Antigravity</string>
     <string name="item_ai_antigravity_desc">Antigravity 5h &amp; weekly remaining quota ring</string>
     <string name="item_ai_codex_title">Codex</string>
@@ -839,15 +845,15 @@
     <string name="item_ai_grok_bot_title">Grok Bot</string>
     <string name="item_ai_grok_bot_desc">Grok Bot independent remaining quota ring</string>
     <!-- Cloud clipboard -->
-    <string name="item_cloud_clipboard_title">云剪切板</string>
-    <string name="item_cloud_clipboard_desc">快捷键一键复制所选内容上传云服务器，点击气泡快捷收发云端剪切板</string>
-    <string name="trigger_cloud_clipboard">当云剪切板已连接或有云端内容时显示</string>
-    <string name="trigger_cloud_clipboard_short">有云端内容时</string>
+    <string name="item_cloud_clipboard_title">Cloud clipboard</string>
+    <string name="item_cloud_clipboard_desc">Upload selected items to your cloud server via shortcut, and click the bubble to send or receive</string>
+    <string name="trigger_cloud_clipboard">Show when cloud clipboard is connected or has cloud items</string>
+    <string name="trigger_cloud_clipboard_short">when cloud has items</string>
     <!-- Remote keyboard mapping -->
-    <string name="item_remote_keyboard_title">远程键盘映射</string>
-    <string name="item_remote_keyboard_desc">一键接管本机键盘并原封不动控制远端电脑（直连/VPS 中转，按组合键或点状态栏退出）</string>
-    <string name="trigger_remote_keyboard">当远程键盘映射正在进行时显示</string>
-    <string name="trigger_remote_keyboard_short">键盘映射开启时</string>
-    <string name="setup_files_title">文件读取权限（云剪切板上传文件）</string>
-    <string name="setup_files_text">授予「所有文件访问权限」后，云剪切板可直接读取并上传您在文件管理器中复制的任意本地文件。</string>
+    <string name="item_remote_keyboard_title">Remote keyboard</string>
+    <string name="item_remote_keyboard_desc">Capture local keyboard input and control a remote computer (direct / VPS relay; exit via shortcut or bar tap)</string>
+    <string name="trigger_remote_keyboard">Show while remote keyboard mapping is active</string>
+    <string name="trigger_remote_keyboard_short">while mapping</string>
+    <string name="setup_files_title">All files access (Cloud clipboard uploads)</string>
+    <string name="setup_files_text">Allow access to all files so Cloud clipboard can read and upload local files copied from your file manager.</string>
 </resources>

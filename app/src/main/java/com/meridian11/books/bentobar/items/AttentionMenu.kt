@@ -63,7 +63,6 @@ import com.meridian11.books.bentobar.util.Fmt
 import com.meridian11.books.bentobar.util.Now
 import com.meridian11.books.bentobar.util.Sym
 import com.meridian11.books.bentobar.util.SymIcon
-import java.util.Locale
 import kotlin.math.sin
 
 /**
@@ -100,21 +99,21 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
 
     val subtitle = when (snap.runState) {
         AttentionRunState.OFF -> stringResource(R.string.attention_menu_privacy)
-        AttentionRunState.STARTING -> "正在打开摄像头…"
+        AttentionRunState.STARTING -> stringResource(R.string.attention_menu_opening)
         AttentionRunState.RUNNING -> {
             val badge = when {
-                snap.direction == AttentionDirection.FOCUSED -> "正在专注"
+                snap.direction == AttentionDirection.FOCUSED -> stringResource(R.string.attention_menu_focused_badge)
                 snap.alerting -> stringResource(R.string.attention_menu_alert_badge)
                 else -> stringResource(R.string.attention_menu_warn_badge)
             }
-            "${snap.direction.label} · $badge"
+            "${stringResource(snap.direction.labelRes)} · $badge"
         }
         AttentionRunState.PAUSED_HIDDEN -> stringResource(R.string.attention_menu_hidden_hint)
         AttentionRunState.PAUSED_BUSY -> stringResource(R.string.attention_menu_busy_hint)
         AttentionRunState.NO_PERMISSION -> stringResource(Accesses.explain(Access.CAMERA))
-        AttentionRunState.NO_CAMERA -> "未检测到可用摄像头"
-        AttentionRunState.REFUSED -> "系统拒绝访问摄像头"
-        AttentionRunState.FAILED -> snap.errorDetail?.takeIf { it.isNotBlank() } ?: "识别管线初始化失败"
+        AttentionRunState.NO_CAMERA -> stringResource(R.string.attention_bar_no_camera_desc)
+        AttentionRunState.REFUSED -> stringResource(R.string.attention_menu_refused)
+        AttentionRunState.FAILED -> snap.errorDetail?.takeIf { it.isNotBlank() } ?: stringResource(R.string.attention_menu_init_failed)
     }
 
     MenuCard(
@@ -173,60 +172,68 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
             AttentionRunState.PAUSED_BUSY -> MenuNote(stringResource(R.string.attention_menu_busy_hint))
             AttentionRunState.PAUSED_HIDDEN -> MenuNote(stringResource(R.string.attention_menu_hidden_hint))
             AttentionRunState.REFUSED -> {
-                val detail = snap.errorDetail?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""
-                MenuNote("系统拒绝打开摄像头，请检查摄像头权限或隐私开关。$detail")
-                MenuEntry(Sym.SETTINGS, "摄像头权限设置") {
+                val detail = snap.errorDetail?.takeIf { it.isNotBlank() }
+                MenuNote(
+                    if (detail != null) stringResource(R.string.attention_menu_refused_hint_detail, detail)
+                    else stringResource(R.string.attention_menu_refused_hint),
+                )
+                MenuEntry(Sym.SETTINGS, stringResource(R.string.attention_menu_camera_settings)) {
                     host.close()
                     Accesses.open(Env.app, Access.CAMERA)
                 }
             }
             AttentionRunState.NO_CAMERA -> MenuNote(subtitle)
             AttentionRunState.FAILED -> MenuNote(
-                snap.errorDetail?.takeIf { it.isNotBlank() }?.let { "识别异常：$it" } ?: subtitle,
+                snap.errorDetail?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.attention_menu_failed_detail, it) } ?: subtitle,
             )
             else -> {
                 val now = Now.elapsed()
-                val streak = if (snap.directionSinceMs > 0L) Fmt.duration((now - snap.directionSinceMs).coerceAtLeast(0L)) else "0s"
+                val streak = if (snap.directionSinceMs > 0L) Fmt.duration((now - snap.directionSinceMs).coerceAtLeast(0L)) else Fmt.duration(0L)
                 val statusColor = when {
                     snap.direction == AttentionDirection.FOCUSED -> MaterialTheme.colorScheme.onSurface
                     snap.alerting -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.tertiary
                 }
-                val rawHint = if (snap.rawDirection != snap.direction) "（实时：${snap.rawDirection.label}）" else ""
-                InfoRow(stringResource(R.string.attention_menu_status), "${snap.direction.label} · $streak$rawHint", valueColor = statusColor)
+                val dirLabel = stringResource(snap.direction.labelRes)
+                val statusValue = if (snap.rawDirection != snap.direction) {
+                    stringResource(R.string.attention_menu_status_value_raw, dirLabel, streak, stringResource(snap.rawDirection.labelRes))
+                } else {
+                    stringResource(R.string.attention_menu_status_value, dirLabel, streak)
+                }
+                InfoRow(stringResource(R.string.attention_menu_status), statusValue, valueColor = statusColor)
 
                 val pose = snap.lastPose
                 if (pose == null) {
-                    InfoRow("人脸检测", "未检测到人脸")
+                    InfoRow(stringResource(R.string.attention_menu_face_detect), stringResource(R.string.attention_menu_no_face))
                 } else {
                     InfoRow(
                         stringResource(R.string.attention_menu_head_pose),
-                        String.format(Locale.ROOT, "偏航 %+.1f°  俯仰 %+.1f°", pose.headYawDeg, pose.headPitchDeg),
+                        stringResource(R.string.attention_menu_head_pose_value, pose.headYawDeg, pose.headPitchDeg),
                     )
                     InfoRow(
                         stringResource(R.string.attention_menu_eye_gaze),
-                        String.format(Locale.ROOT, "水平 %+.2f  垂直 %+.2f", pose.eyeYaw, pose.eyePitch),
+                        stringResource(R.string.attention_menu_eye_gaze_value, pose.eyeYaw, pose.eyePitch),
                     )
-                    val deadZoneTag = if (
-                        AttentionRules.isInVerticalDeadZone(snap.gazeScoreY, snap.calibration) &&
+                    val inDeadZone = AttentionRules.isInVerticalDeadZone(snap.gazeScoreY, snap.calibration) &&
                         snap.direction in setOf(
                             AttentionDirection.FOCUSED,
                             AttentionDirection.UP,
                             AttentionDirection.LEFT,
                             AttentionDirection.RIGHT,
                         )
-                    ) {
-                        " · 平视缓冲"
-                    } else ""
                     InfoRow(
-                        "综合偏移",
-                        String.format(Locale.ROOT, "水平 %+.0f%%  垂直 %+.0f%%%s", snap.gazeScoreX * 100f, snap.gazeScoreY * 100f, deadZoneTag),
+                        stringResource(R.string.attention_menu_combined_offset),
+                        stringResource(
+                            if (inDeadZone) R.string.attention_menu_combined_value_buffer else R.string.attention_menu_combined_value,
+                            snap.gazeScoreX * 100f,
+                            snap.gazeScoreY * 100f,
+                        ),
                     )
                 }
-                val sensLabel = AttentionSensitivity.of(AttentionItem.sensitivity.of(item)).label
+                val sensLabel = stringResource(AttentionSensitivity.of(AttentionItem.sensitivity.of(item)).labelRes)
                 InfoRow(
                     stringResource(R.string.attention_menu_rate),
-                    String.format(Locale.ROOT, "%.1f FPS · %s", snap.fps, sensLabel),
+                    stringResource(R.string.attention_menu_rate_value, snap.fps, sensLabel),
                 )
             }
         }
@@ -237,15 +244,15 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
         val waveChecked = AttentionItem.waveLock.of(item)
         val waveState = snap.wave
         val waveStatusText = when {
-            !waveChecked -> "已关闭"
-            snap.runState != AttentionRunState.RUNNING -> "启动监测后自动识别"
-            waveState.handError != null -> "模型异常：${waveState.handError}"
+            !waveChecked -> stringResource(R.string.attention_menu_gesture_off)
+            snap.runState != AttentionRunState.RUNNING -> stringResource(R.string.attention_menu_gesture_waiting_monitor)
+            waveState.handError != null -> stringResource(R.string.attention_menu_hand_model_error, waveState.handError)
             waveState.cooldownRemainingMs > 0L && !waveState.xTriggered ->
-                "冷却中 ${((waveState.cooldownRemainingMs + 999L) / 1000L)}s"
-            waveState.xDetected -> "识别为 X 手势，已暂停挥手锁屏"
-            waveState.openHand -> "检测到手掌 · 挥动 ${waveState.reversals}/${waveState.requiredReversals}"
-            waveState.handVisible -> "请张开手掌抬起左右挥手"
-            else -> "等待挥手（张开五指左右挥动）"
+                stringResource(R.string.attention_menu_wave_cooldown, ((waveState.cooldownRemainingMs + 999L) / 1000L).toInt())
+            waveState.xDetected -> stringResource(R.string.attention_menu_wave_paused_by_x)
+            waveState.openHand -> stringResource(R.string.attention_menu_wave_progress, waveState.reversals, waveState.requiredReversals)
+            waveState.handVisible -> stringResource(R.string.attention_menu_wave_raise_palm)
+            else -> stringResource(R.string.attention_menu_wave_idle)
         }
         GestureToggleRow(
             title = stringResource(R.string.attention_menu_wave_lock),
@@ -265,11 +272,11 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
         // X-gesture emergency stop quick toggle & status
         val xChecked = AttentionItem.xStopAll.of(item)
         val xStatusText = when {
-            !xChecked -> "已关闭"
-            snap.runState != AttentionRunState.RUNNING -> "启动监测后自动识别"
-            waveState.handError != null -> "模型异常：${waveState.handError}"
-            waveState.xDetected -> "检测到 X 手势 ${(waveState.xHoldProgress * 100f).toInt()}%（保持停用全部）"
-            else -> "双手食指或双掌比 X 保持 0.65s 全停"
+            !xChecked -> stringResource(R.string.attention_menu_gesture_off)
+            snap.runState != AttentionRunState.RUNNING -> stringResource(R.string.attention_menu_gesture_waiting_monitor)
+            waveState.handError != null -> stringResource(R.string.attention_menu_hand_model_error, waveState.handError)
+            waveState.xDetected -> stringResource(R.string.attention_menu_x_holding, (waveState.xHoldProgress * 100f).toInt())
+            else -> stringResource(R.string.attention_menu_x_idle)
         }
         GestureToggleRow(
             title = stringResource(R.string.attention_menu_x_stop),
@@ -289,11 +296,11 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
         // V-gesture fullscreen screenshot quick toggle & status
         val vChecked = AttentionItem.vScreenshot.of(item)
         val vStatusText = when {
-            !vChecked -> "已关闭"
-            snap.runState != AttentionRunState.RUNNING -> "启动监测后自动识别"
-            waveState.handError != null -> "模型异常：${waveState.handError}"
-            waveState.vDetected -> "检测到 V 手势 ${(waveState.vHoldProgress * 100f).toInt()}%（保持全屏截图）"
-            else -> "单手比 V 保持 0.6s 全屏截图并复制"
+            !vChecked -> stringResource(R.string.attention_menu_gesture_off)
+            snap.runState != AttentionRunState.RUNNING -> stringResource(R.string.attention_menu_gesture_waiting_monitor)
+            waveState.handError != null -> stringResource(R.string.attention_menu_hand_model_error, waveState.handError)
+            waveState.vDetected -> stringResource(R.string.attention_menu_v_holding, (waveState.vHoldProgress * 100f).toInt())
+            else -> stringResource(R.string.attention_menu_v_idle)
         }
         GestureToggleRow(
             title = stringResource(R.string.attention_menu_v_screenshot),
@@ -323,7 +330,7 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
                 snap = snap,
             )
             Text(
-                text = "黄线：视线  青线：头部  白圈：专注域  红/青/绿骨架：X/V/挥手",
+                text = stringResource(R.string.attention_menu_preview_legend),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 4.dp),
@@ -334,7 +341,7 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
 
         // In-memory session stats
         SectionLabel(stringResource(R.string.attention_menu_stats))
-        InfoRow(stringResource(R.string.attention_menu_focus_rate), "${snap.stats.focusPercent}%")
+        InfoRow(stringResource(R.string.attention_menu_focus_rate), Fmt.percent(snap.stats.focusPercent))
         InfoRow(stringResource(R.string.attention_menu_total_time), Fmt.duration(snap.stats.totalMs))
 
         FlowRow(
@@ -345,7 +352,7 @@ internal fun AttentionMenu(item: ItemConfig, host: MenuHost) {
             for (dir in AttentionDirection.entries) {
                 val ms = snap.stats.byDirection[dir] ?: 0L
                 Text(
-                    text = "${dir.label} ${Fmt.duration(ms)}",
+                    text = "${stringResource(dir.labelRes)} ${Fmt.duration(ms)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (dir == snap.direction && snap.runState == AttentionRunState.RUNNING) {
                         MaterialTheme.colorScheme.primary

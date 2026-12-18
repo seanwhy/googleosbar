@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 class TailnetItemTest {
 
@@ -87,9 +89,24 @@ class TailnetItemTest {
         val stoppedState = TailnetItem.buildState(stoppedSnap)
         assertEquals(Tone.ALERT, stoppedState.tone)
         assertTrue(stoppedState.active)
+        assertTrue(stoppedState.desc.contains("NetTransfer stopped (inactive)"))
 
-        val unreachableState = TailnetUiSnapshot(vmReachable = false, vpsSummary = null)
-        assertEquals(Tone.WARN, TailnetItem.buildState(unreachableState).tone)
+        val unreachableState = TailnetItem.buildState(TailnetUiSnapshot(vmReachable = false, vpsSummary = null))
+        assertEquals(Tone.WARN, unreachableState.tone)
+        assertEquals("Offline", unreachableState.text)
+        assertEquals("Tailscale Tailnet not ready, VM not connected", unreachableState.desc)
+
+        val alertSnap = okSnap.copy(
+            vpsSummary = TailnetSummaryResponse(
+                totalNodes = 13,
+                onlineNodes = 11,
+                alertCount = 1,
+                topAlert = "aws-us-vps DERP latency high",
+            ),
+        )
+        val alertState = TailnetItem.buildState(alertSnap)
+        assertEquals(Tone.ALERT, alertState.tone)
+        assertTrue(alertState.tooltip?.contains("Alert: aws-us-vps DERP latency high") == true)
     }
 
     @Test fun parsesV040BuiltInUpdaterAndGeneratesSummary() {
@@ -109,10 +126,75 @@ class TailnetItemTest {
         val tip = TailnetItem.buildState(TailnetUiSnapshot(vmReachable = true, vmStatus = status)).tooltip
         assertTrue(tip?.contains("已启用内置自更新") == true)
 
+        val builtInFallback = status.agent.copy(builtInUpdater = null)
+        val (fallbackSummary, fallbackWarn) = TailnetItem.builtInAutoUpdateSummary(builtInFallback)
+        assertFalse(fallbackWarn)
+        assertTrue(fallbackSummary.contains("v0.4.0+"))
+
         val legacy = status.agent.copy(version = "0.3.3", supportsAutoUpdate = false, builtInUpdater = null)
         assertFalse(legacy.isV040OrNewer)
         val (legacySummary, legacyWarn) = TailnetItem.builtInAutoUpdateSummary(legacy)
         assertTrue(legacyWarn)
         assertTrue(legacySummary.contains("0.4.0"))
+        assertTrue(legacySummary.contains("0.3.3"))
+
+        val blankAgent = VmNetTransferAgentStatus(version = "", supportsAutoUpdate = false, builtInUpdater = null)
+        val (blankSummary, blankWarn) = TailnetItem.builtInAutoUpdateSummary(blankAgent)
+        assertFalse(blankWarn)
+        assertTrue(blankSummary.contains("v0.4.0+"))
+    }
+
+    @Test fun tailnetStringsHaveEnZhParityAndNoHardcodedHanInSource() {
+        val enFile = File("src/main/res/values/strings_tailnet.xml")
+        val zhFile = File("src/main/res/values-zh-rCN/strings_tailnet.xml")
+        val sourceFile = File("src/main/java/com/meridian11/books/bentobar/items/TailnetItem.kt")
+        assertTrue(enFile.isFile)
+        assertTrue(zhFile.isFile)
+        assertTrue(sourceFile.isFile)
+
+        val hanRegex = Regex("\\p{IsHan}")
+        assertFalse("values/strings_tailnet.xml must have zero Han characters", hanRegex.containsMatchIn(enFile.readText()))
+        assertFalse("TailnetItem.kt must have zero Han characters", hanRegex.containsMatchIn(sourceFile.readText()))
+
+        val enDoc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(enFile).documentElement
+        val zhDoc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(zhFile).documentElement
+        assertEquals("en", enDoc.getAttribute("tools:locale"))
+        assertFalse("values-zh-rCN must use plain <resources>", zhDoc.hasAttribute("tools:locale"))
+
+        val enNames = StringFiles.names(enFile.path)
+        val zhNames = StringFiles.names(zhFile.path)
+        assertEquals("EN and ZH-CN key lists must match", enNames.toSet(), zhNames.toSet())
+        assertEquals("No duplicate keys in EN", enNames.size, enNames.toSet().size)
+        assertEquals("No duplicate keys in ZH-CN", zhNames.size, zhNames.toSet().size)
+
+        val code = sourceFile.readText()
+        val enTexts = StringFiles.read(listOf("strings_tailnet.xml"), "values")
+        val zhTexts = StringFiles.read(listOf("strings_tailnet.xml"), "values-zh-rCN")
+        val placeholderRegex = Regex("%\\d+\\$[sd]")
+
+        for (name in enNames) {
+            assertTrue(
+                "$name must start with tailnet_, item_tailnet_, or trigger_tailnet",
+                name.startsWith("tailnet_") || name.startsWith("item_tailnet_") || name.startsWith("trigger_tailnet"),
+            )
+            if (name in enTexts.plurals) {
+                val enForms = enTexts.plurals.getValue(name)
+                val zhForms = zhTexts.plurals[name]
+                assertNotNull("Missing plural $name in ZH-CN", zhForms)
+                assertEquals("ZH-CN plural $name must only have quantity=other", setOf("other"), zhForms!!.keys)
+                val expectedPh = placeholderRegex.findAll(enForms.getValue("other")).map { it.value }.toSet()
+                val actualPh = placeholderRegex.findAll(zhForms.getValue("other")).map { it.value }.toSet()
+                assertEquals("Placeholder mismatch in plural $name", expectedPh, actualPh)
+                assertTrue("Unused plural R.plurals.$name", Regex("R\\.plurals\\.$name\\b").containsMatchIn(code))
+            } else {
+                val enText = enTexts.strings.getValue(name)
+                val zhText = zhTexts.strings[name]
+                assertNotNull("Missing string $name in ZH-CN", zhText)
+                val expectedPh = placeholderRegex.findAll(enText).map { it.value }.toSet()
+                val actualPh = placeholderRegex.findAll(zhText!!).map { it.value }.toSet()
+                assertEquals("Placeholder mismatch in string $name", expectedPh, actualPh)
+                assertTrue("Unused string R.string.$name", Regex("R\\.string\\.$name\\b").containsMatchIn(code))
+            }
+        }
     }
 }

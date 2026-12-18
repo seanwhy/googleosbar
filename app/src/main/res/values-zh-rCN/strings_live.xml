@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_live_title">实时活动</string>
+    <string name="item_live_desc">当前正在进行的一件事：计时器、会议、航班或正在播放的内容</string>
+    <string name="trigger_live">有活动正在进行时</string>
+    <string name="trigger_live_short">有活动时显示</string>
+
+    <string name="live_none">当前暂无活动</string>
+    <string name="live_needs">需要：%1$s</string>
+    <string name="live_choose">选择显示内容</string>
+</resources>

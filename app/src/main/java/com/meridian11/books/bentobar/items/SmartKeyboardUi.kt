@@ -30,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.ui.ChipRow
 import com.meridian11.books.bentobar.ui.InfoRow
@@ -45,11 +47,12 @@ import com.meridian11.books.bentobar.ui.TextRow
 import com.meridian11.books.bentobar.util.Now
 import com.meridian11.books.bentobar.util.Sym
 
+@Composable
 private fun formatAgeLabel(ageMs: Long): String = when {
-    ageMs >= RemoteActivitySample.NO_ACTIVITY_MS -> "静止"
-    ageMs < 1_000L -> "刚刚"
-    ageMs < 60_000L -> "${ageMs / 1000L}s 前"
-    else -> "静止"
+    ageMs >= RemoteActivitySample.NO_ACTIVITY_MS -> stringResource(R.string.keyboard_age_idle)
+    ageMs < 1_000L -> stringResource(R.string.keyboard_age_just_now)
+    ageMs < 60_000L -> stringResource(R.string.keyboard_age_seconds_ago, ageMs / 1000L)
+    else -> stringResource(R.string.keyboard_age_idle)
 }
 
 @Composable
@@ -85,15 +88,18 @@ internal fun SmartKeyboardMenuCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (useCamera) "智能焦点联动 (注意力 + 光标)" else "智能焦点联动 (仅光标模式)",
+                    text = stringResource(
+                        if (useCamera) R.string.keyboard_smart_card_title_camera
+                        else R.string.keyboard_smart_card_title_cursor_only,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = when {
                         smartEnabled -> smartSnap.detail
-                        useCamera -> "根据视线方向与各机鼠标/触控板活跃度自动切换键盘目标"
-                        else -> "不联动摄像头，仅以本机与远端鼠标/触控板活跃机器为准切换键盘"
+                        useCamera -> stringResource(R.string.keyboard_smart_card_sub_camera)
+                        else -> stringResource(R.string.keyboard_smart_card_sub_cursor_only)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -111,16 +117,17 @@ internal fun SmartKeyboardMenuCard(
         if (smartEnabled) {
             Spacer(Modifier.height(8.dp))
             val targetTitle = if (smartSnap.desiredTarget.kind == SmartTargetKind.LOCAL) {
-                "本机输入"
+                stringResource(R.string.keyboard_smart_local_input)
             } else {
-                desktopDevices.firstOrNull { it.id == smartSnap.desiredTarget.deviceId }?.displayTitle ?: "远程电脑"
+                desktopDevices.firstOrNull { it.id == smartSnap.desiredTarget.deviceId }?.displayTitle
+                    ?: stringResource(R.string.keyboard_smart_remote_computer)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "仲裁结果：$targetTitle · ${smartSnap.reason.label}",
+                    text = stringResource(R.string.keyboard_smart_arbitration_result, targetTitle, smartSnap.reason.label),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
@@ -129,7 +136,7 @@ internal fun SmartKeyboardMenuCard(
                 )
                 if (smartSnap.manualCooldownRemainingMs > 0L) {
                     TextButton(onClick = { SmartKeyboardRouter.clearManualOverride() }) {
-                        Text("立即恢复 (${((smartSnap.manualCooldownRemainingMs + 999L) / 1000L)}s)")
+                        Text(stringResource(R.string.keyboard_smart_resume_now, ((smartSnap.manualCooldownRemainingMs + 999L) / 1000L)))
                     }
                 }
             }
@@ -142,12 +149,15 @@ internal fun SmartKeyboardMenuCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "联动摄像头视线",
+                        text = stringResource(R.string.keyboard_smart_link_camera),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = if (useCamera) "开启：结合视线与离席超时切换" else "关闭后仅按光标/触控板运动切换，不调用摄像头",
+                        text = stringResource(
+                            if (useCamera) R.string.keyboard_smart_link_camera_on
+                            else R.string.keyboard_smart_link_camera_off,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -164,23 +174,22 @@ internal fun SmartKeyboardMenuCard(
             // Attention + Local Googlebook pointer status
             val attStatusText = when (attSnap.runState) {
                 AttentionRunState.RUNNING -> "${attSnap.direction.label} (${String.format("%.1f", attSnap.fps)} FPS)"
-                AttentionRunState.STARTING -> "启动中…"
-                AttentionRunState.PAUSED_BUSY -> "摄像头被占用"
-                AttentionRunState.NO_PERMISSION -> "缺少相机权限"
-                AttentionRunState.NO_CAMERA -> "无可用摄像头"
-                AttentionRunState.REFUSED -> "相机被拒绝"
-                AttentionRunState.FAILED -> "初始化失败"
-                AttentionRunState.PAUSED_HIDDEN -> "已休眠"
-                AttentionRunState.OFF -> "未启动"
+                AttentionRunState.STARTING -> stringResource(R.string.keyboard_att_starting)
+                AttentionRunState.PAUSED_BUSY -> stringResource(R.string.keyboard_att_busy)
+                AttentionRunState.NO_PERMISSION -> stringResource(R.string.keyboard_att_no_permission)
+                AttentionRunState.NO_CAMERA -> stringResource(R.string.keyboard_att_no_camera)
+                AttentionRunState.REFUSED -> stringResource(R.string.keyboard_att_refused)
+                AttentionRunState.FAILED -> stringResource(R.string.keyboard_att_failed)
+                AttentionRunState.PAUSED_HIDDEN -> stringResource(R.string.keyboard_att_paused_hidden)
+                AttentionRunState.OFF -> stringResource(R.string.keyboard_att_off)
             }
-            val localStatusText = buildString {
-                if (smartSnap.typingHoldActive) append("打字中 · ")
-                val kind = smartSnap.localLastKind?.label ?: "本机指针"
-                append("$kind ${formatAgeLabel(smartSnap.localPointerAgeMs)}")
-            }
+            val typingPrefix = if (smartSnap.typingHoldActive) "${stringResource(R.string.keyboard_smart_typing_prefix)} · " else ""
+            val kind = smartSnap.localLastKind?.label ?: stringResource(R.string.keyboard_ptr_local)
+            val ageText = formatAgeLabel(smartSnap.localPointerAgeMs)
+            val localStatusText = "$typingPrefix$kind $ageText"
             if (useCamera) {
                 InfoRow(
-                    label = "视线 / 本机",
+                    label = stringResource(R.string.keyboard_smart_row_gaze_local),
                     value = "$attStatusText · $localStatusText",
                     valueColor = if (attSnap.runState == AttentionRunState.NO_PERMISSION) {
                         MaterialTheme.colorScheme.error
@@ -192,8 +201,8 @@ internal fun SmartKeyboardMenuCard(
                 if (attSnap.runState == AttentionRunState.NO_PERMISSION) {
                     MenuEntry(
                         icon = Sym.PHOTO_CAMERA_FRONT,
-                        label = "授予摄像头权限以启用视线检测",
-                        sub = "无相机权限时仍会依据本机与远端鼠标/触控板自动切换",
+                        label = stringResource(R.string.keyboard_smart_grant_camera),
+                        sub = stringResource(R.string.keyboard_smart_grant_camera_sub),
                     ) {
                         host.close()
                         Accesses.open(Env.app, Access.CAMERA)
@@ -201,8 +210,8 @@ internal fun SmartKeyboardMenuCard(
                 }
             } else {
                 InfoRow(
-                    label = "模式 / 本机",
-                    value = "仅光标 · $localStatusText",
+                    label = stringResource(R.string.keyboard_smart_row_mode_local),
+                    value = stringResource(R.string.keyboard_smart_mode_cursor_only_val, localStatusText),
                 )
             }
 
@@ -215,25 +224,21 @@ internal fun SmartKeyboardMenuCard(
                     val hostTitle = topo.sanitizedHostId.takeIf { it.isNotEmpty() }?.let { hid ->
                         desktopDevices.firstOrNull { it.id == hid }?.displayTitle ?: hid
                     }
-                    val roleTag = buildString {
-                        append(topo.direction.label)
-                        if (hostTitle != null) append(" · 嵌套于 $hostTitle")
-                        if (!topo.enabled) append(" · 已停用")
-                    }
+                    val nestedTag = if (hostTitle != null) stringResource(R.string.keyboard_smart_nested_in, hostTitle) else null
+                    val disabledTag = if (!topo.enabled) stringResource(R.string.keyboard_smart_topo_disabled) else null
+                    val roleTag = listOfNotNull(topo.direction.label, nestedTag, disabledTag).joinToString(" · ")
                     val actTag = when {
-                        !topo.enabled -> "未参与联动"
+                        !topo.enabled -> stringResource(R.string.keyboard_smart_not_participating)
                         sample == null || !sample.reachable -> RemoteActivitySample.formatErrorLabel(sample?.error, topo.sanitizedPort)
                         else -> {
                             val tpAge = sample.trackpadEffectiveAgeMs(now)
                             val curAge = sample.cursorOrClickAgeMs(now)
-                            buildString {
-                                if (tpAge < RemoteActivitySample.NO_ACTIVITY_MS && tpAge <= 2_500L) {
-                                    append("触控板 ${formatAgeLabel(tpAge)}")
-                                } else {
-                                    append("光标 ${formatAgeLabel(curAge)}")
-                                }
-                                if (sample.rttMs > 0) append(" (${sample.rttMs}ms)")
+                            val activityPart = if (tpAge < RemoteActivitySample.NO_ACTIVITY_MS && tpAge <= 2_500L) {
+                                stringResource(R.string.keyboard_smart_trackpad_age, formatAgeLabel(tpAge))
+                            } else {
+                                stringResource(R.string.keyboard_smart_cursor_age, formatAgeLabel(curAge))
                             }
+                            if (sample.rttMs > 0) "$activityPart (${sample.rttMs}ms)" else activityPart
                         }
                     }
                     Row(
@@ -278,7 +283,7 @@ internal fun SmartKeyboardMenuCard(
             if (smartSnap.recentSwitches.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "最近切换：${smartSnap.recentSwitches.joinToString(" · ")}",
+                    text = stringResource(R.string.keyboard_smart_recent_switches, smartSnap.recentSwitches.joinToString(" · ")),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -296,7 +301,7 @@ internal fun SmartKeyboardMenuCard(
             if (missingNestedHint) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "提示：同方向有多台桌面设备，若其中一台为全屏远程桌面，请在选项中设置「嵌套宿主关系」以防频繁互切",
+                    text = stringResource(R.string.keyboard_smart_missing_nested_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFEF6C00),
                 )
@@ -333,46 +338,46 @@ internal fun SmartKeyboardOptionsSection(
 
     Spacer(Modifier.height(8.dp))
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text("智能焦点联动与多屏拓扑 (注意力 + 光标)", style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.keyboard_smart_opt_header), style = MaterialTheme.typography.labelLarge)
         SwitchRow(
-            label = "启用智能键盘跟随切换",
+            label = stringResource(R.string.keyboard_smart_opt_enable),
             checked = smartEnabled,
-            help = "综合 Googlebook 摄像头视线（可选）、本机触控点击及各远端电脑鼠标/触控板状态自动切换键盘目标；手动快捷键接管后自动让步 8 秒",
+            help = stringResource(R.string.keyboard_smart_opt_enable_help),
         ) { enabled ->
             updateAndSync(item.with(SmartKeyboardRouter.OPT_ENABLED, if (enabled) "true" else null))
         }
 
         SwitchRow(
-            label = "联动摄像头视线检测",
+            label = stringResource(R.string.keyboard_smart_opt_use_camera),
             checked = useCamera,
-            help = "开启后结合摄像头视线方向与离席超时辅助切换；关闭后不调用摄像头，完全以触发光标/触控板运动的机器为准切换键盘",
+            help = stringResource(R.string.keyboard_smart_opt_use_camera_help),
         ) { enabled ->
             updateAndSync(item.with(SmartKeyboardRouter.OPT_USE_CAMERA, if (enabled) null else "false"))
         }
 
         if (useCamera) {
             SwitchRow(
-                label = "开启联动时自动启动注意力检测",
+                label = stringResource(R.string.keyboard_smart_opt_auto_attention),
                 checked = autoAttention,
-                help = "即使未在状态栏放置「注意力监测」图标，开启智能联动时也会自动拉起相机视线识别；离开视野 5 秒自动切回本机",
+                help = stringResource(R.string.keyboard_smart_opt_auto_attention_help),
             ) { enabled ->
                 updateAndSync(item.with(SmartKeyboardRouter.OPT_AUTO_ATTENTION, if (enabled) null else "false"))
             }
         }
 
         SwitchRow(
-            label = "自动切换目标时显示底部气泡提示",
+            label = stringResource(R.string.keyboard_smart_opt_switch_toast),
             checked = switchToast,
-            help = "关闭时仅在状态栏图标默默切换目标，避免频繁切换时打扰视线",
+            help = stringResource(R.string.keyboard_smart_opt_switch_toast_help),
         ) { enabled ->
             updateAndSync(item.with(SmartKeyboardRouter.OPT_SWITCH_TOAST, if (enabled) "true" else null))
         }
 
         val nestedTrackpadOnly = SmartKeyboardRouter.nestedReturnOnTrackpadOnlyOf(item)
         SwitchRow(
-            label = "全屏远程嵌套保活（仅宿主机触控板切回宿主机）",
+            label = stringResource(R.string.keyboard_smart_opt_nested_trackpad_only),
             checked = nestedTrackpadOnly,
-            help = "当前映射到嵌套远端电脑时，宿主机普通鼠标移动或停止不再切回宿主机；仅在宿主机触控板滑动/手势切换（如四指切桌面）时才切回宿主机，避免频繁抖动",
+            help = stringResource(R.string.keyboard_smart_opt_nested_trackpad_only_help),
         ) { enabled ->
             updateAndSync(item.with(SmartKeyboardRouter.OPT_NESTED_TRACKPAD_ONLY, if (enabled) null else "false"))
         }
@@ -383,8 +388,8 @@ internal fun SmartKeyboardOptionsSection(
         val topoById = remember(topoList) { topoList.associateBy { it.deviceId } }
 
         if (desktopList.isNotEmpty()) {
-            SectionLabel("各设备屏幕方向与远程嵌套关系 (${desktopList.size})")
-            MenuNote("若某台 Windows 是通过另一台 Mac 里的远程桌面控制的，请将它的「宿主机器」设为该 Mac：当两者光标同动时自动切给远程目标，仅 Mac 触控板在动时切回 Mac。")
+            SectionLabel(stringResource(R.string.keyboard_smart_topo_section, desktopList.size))
+            MenuNote(stringResource(R.string.keyboard_smart_topo_note))
             Spacer(Modifier.height(4.dp))
 
             val dirOptions = listOf(
@@ -417,7 +422,11 @@ internal fun SmartKeyboardOptionsSection(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = if (dev.online) "在线 · 遥测端口 ${topo.sanitizedPort}" else "离线 · 遥测端口 ${topo.sanitizedPort}",
+                                text = stringResource(
+                                    if (dev.online) R.string.keyboard_smart_dev_online_port
+                                    else R.string.keyboard_smart_dev_offline_port,
+                                    topo.sanitizedPort,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -438,7 +447,7 @@ internal fun SmartKeyboardOptionsSection(
 
                     if (topo.enabled) {
                         Spacer(Modifier.height(6.dp))
-                        Text("屏幕方位（对应注意力方向）", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.keyboard_smart_screen_pos), style = MaterialTheme.typography.labelMedium)
                         val dirLabels = dirOptions.map { it.label }
                         val selDirIdx = dirOptions.indexOf(topo.direction).coerceAtLeast(0)
                         ChipRow(labels = dirLabels, selected = selDirIdx) { idx ->
@@ -456,8 +465,9 @@ internal fun SmartKeyboardOptionsSection(
                         }
                         if (candidateHosts.isNotEmpty()) {
                             Spacer(Modifier.height(6.dp))
-                            Text("嵌套宿主关系（防远程桌面光标冲突）", style = MaterialTheme.typography.labelMedium)
-                            val hostLabels = listOf("独立主机") + candidateHosts.map { "嵌套于 ${it.displayTitle}" }
+                            Text(stringResource(R.string.keyboard_smart_nested_host), style = MaterialTheme.typography.labelMedium)
+                            val hostLabels = listOf(stringResource(R.string.keyboard_smart_standalone_host)) +
+                                candidateHosts.map { stringResource(R.string.keyboard_smart_nested_in, it.displayTitle) }
                             val hostIds = listOf("") + candidateHosts.map { it.id }
                             val selHostIdx = hostIds.indexOf(topo.sanitizedHostId).coerceAtLeast(0)
                             ChipRow(labels = hostLabels, selected = selHostIdx) { idx ->
@@ -475,7 +485,7 @@ internal fun SmartKeyboardOptionsSection(
                             mutableStateOf(topo.sanitizedPort.toString())
                         }
                         TextRow(
-                            label = "活动遥测端口 (默认 19878，自动兼容 19880)",
+                            label = stringResource(R.string.keyboard_smart_activity_port),
                             value = portInput,
                             placeholder = "19878",
                             numeric = true,
@@ -494,12 +504,12 @@ internal fun SmartKeyboardOptionsSection(
                 }
             }
         } else {
-            MenuNote("同步到目标桌面设备后，可在此配置每台电脑的屏幕方位与远程桌面嵌套关系。")
+            MenuNote(stringResource(R.string.keyboard_smart_topo_empty_note))
         }
 
         Spacer(Modifier.height(6.dp))
-        Text("对端光标/触控板遥测来源 (优先 NetTransfer :19878 · 兼容脚本 :19880)", style = MaterialTheme.typography.labelLarge)
-        MenuNote("若桌面端 NetTransfer 已内置 /api/input/activity，直接复用 :19878 零配置即可用；未升级前也可在 Mac/Windows 运行仓库 tools/activity_agent/ 下的伴侣脚本（自动回退 :19880）。")
+        Text(stringResource(R.string.keyboard_smart_telemetry_header), style = MaterialTheme.typography.labelLarge)
+        MenuNote(stringResource(R.string.keyboard_smart_telemetry_note))
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -507,18 +517,22 @@ internal fun SmartKeyboardOptionsSection(
             OutlinedButton(
                 onClick = {
                     RemoteKeyboardItem.copyToClipboard("python3 mac_input_activity.py --port 19880")
-                    RemoteKeyboardItem.toast("已复制 Mac 遥测启动命令")
+                    RemoteKeyboardItem.toast(
+                        Env.strOr(R.string.keyboard_toast_mac_telemetry_copied, "Copied Mac telemetry launch command"),
+                    )
                 },
             ) {
-                Text("复制 Mac 启动命令")
+                Text(stringResource(R.string.keyboard_btn_copy_mac_telemetry))
             }
             OutlinedButton(
                 onClick = {
                     RemoteKeyboardItem.copyToClipboard("powershell -NoProfile -ExecutionPolicy Bypass -File .\\win_input_activity.ps1 -Port 19880")
-                    RemoteKeyboardItem.toast("已复制 Win 启动命令")
+                    RemoteKeyboardItem.toast(
+                        Env.strOr(R.string.keyboard_toast_win_telemetry_copied, "Copied Win telemetry launch command"),
+                    )
                 },
             ) {
-                Text("复制 Win 启动命令")
+                Text(stringResource(R.string.keyboard_btn_copy_win_telemetry))
             }
         }
     }

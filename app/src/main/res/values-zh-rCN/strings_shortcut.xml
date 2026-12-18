@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_shortcut_title">快捷操作</string>
+    <string name="item_shortcut_desc">一键操作：截图、报告问题、锁屏、最近任务等</string>
+    <string name="shortcut_report_bug">报告问题</string>
+    <string name="shortcut_action">操作</string>
+    <string name="shortcut_unavailable_desc">%1$s：此设备上未安装“反馈”应用</string>
+</resources>
