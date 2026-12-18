@@ -118,10 +118,12 @@ Name no other company's app as a model or a comparison, in the app or anywhere h
   - `items/` after 1.7.1: Camera and mic (`InUse*`), Mirror, Prompter, Notification icons (`Notices*`), Live
     activity, Focus, Brightness, Keyboard light (`KeyLight*`), Headphones and output (`Output*`), Connection, Screen
     time, Day progress (`Progress*`), Sunset (`Sun*`) and Break reminder (`Breaks*`). None has run on a device yet (`docs/RELEASING.md` has each one's list). What they added to
-    `ItemType`: `needs`, the access a type wants (`Access`: CAMERA, NOTICES, DO_NOT_DISTURB, WRITE_SETTINGS;
-    `SetupState.access` is what is given); `settle(why)`, the one hook for what outlives the bar
-    (`Settle.SERVICE_STARTED`, `SERVICE_ENDING`, `LEFT_LAYOUT`: a Focus session and its Do Not Disturb, the microphone
-    mute BentoBar made, the keyboard light it holds; `onIdle` ends none of them, since the bar hiding must not);
+    `ItemType`: `needs`, the access a type wants (`Access`: CAMERA, NOTICES, DO_NOT_DISTURB, WRITE_SETTINGS, and
+    OVERLAY since 2.4; `SetupState.access` is what is given; the options lead with a notice and Allow for one missing
+    that `wantsNow`, in the type's own words if it has them, `explain`, `allow` and `onAllow`); `settle(why)`, the one
+    hook for what outlives the bar (`Settle.SERVICE_STARTED`, `SERVICE_ENDING`, `LEFT_LAYOUT`: a Focus session and its
+    Do Not Disturb, the microphone mute BentoBar made, the keyboard light it holds; `onIdle` ends none of them, since
+    the bar hiding must not);
     `staysOpen`; `liveSource` and `liveNow`, what a type tells Live activity
     (`LiveItem.wakes` keeps the sources switched on in its options live with it, never drawn; `LiveRules.first` picks
     the one to show). `Kept.own(name)` is where a type keeps what belongs to one item and is no part of the layout (a Flight's followed
@@ -133,6 +135,118 @@ Name no other company's app as a model or a comparison, in the app or anywhere h
     `items/KeyLights.kt` holds the keyboard's light through `LightsManager` (no permission; Android doesn't tell the
     level, so the slider is dimmed until the first slide). `tools/zones.py PATH/zone.tab [VERSION]` writes
     `SunZones.kt`, the city Sunset works from in each time zone.
+  - The holiday edition (2.4, docs/design/2.4/holiday.md; 2.5, docs/design/2.5/thomas.md with `acts.md` and `game.md`):
+    Holiday cheer is `items/HolidayItem.kt` (type "holiday": a snowflake and the days to Christmas, then to the new
+    year; 1 December to 6 January, `HolidayRules.inSeason`), its words `HolidayText`, its menu `HolidayMenu` (the
+    effects' switches and Thomas's three tricks indented under him while he is on; no line for the game, which is
+    hidden), its pure rules `HolidayRules` (the season, the bar's text, `LayerFacts` and `layerShows`: when the effects
+    may show; `afterAllow`) and `HolidayRun` (what runs, in memory: when the snow stops and Thomas's visit ends,
+    `goingHome` while Santa comes for him, the drift's sweep, a debug build's staged look). The choices are
+    `data/HolidayChoices.kt`: the device's, not an item's options, in `holiday.json` beside `meetings.json` in the
+    no-backup directory, so a pasted layout or a backup turns no effect on (Thomas's tricks `deer`, `shovel` and
+    `snowman` are on by default and act only while he visits; `asked` is below); every effect needs a Holiday item in
+    the layout and the season. Snow in the bar is the item's own strip's (`Strip(snow)`, a `BarSnow` at most 20 frames a
+    second behind the items, in the strip's text color). The rest draws over other apps and is the one use of
+    `Access.OVERLAY`, "Display over other apps" (`SYSTEM_ALERT_WINDOW`, `Accesses`): `bar/HolidayLayer.kt` owns the
+    windows (app overlays through a window context, not the service's token; exact sizes, no focus, opacity 0.8, no
+    touch but on Thomas's own, no two untouchable ones overlapping, each up only while something is drawn in it, by the
+    painter's reach of each flake (`HolidayLayerRules.snow` and `up`): "BentoBar snow left", "… right", "… ground",
+    "BentoBar lights", "BentoBar confetti", "BentoBar Thomas"; while one is up Android shows its own silent "displaying
+    over other apps" notification). "BentoBar Thomas" (2.5.1, docs/design/2.5/thomas.md) is up only while a click on
+    him can do something (he walks or stands on the ground, `Visit.pokeable`, or a click's turn or jump is under way),
+    his box, 4 dp around it and 32 dp more ahead of him as he walks, and draws him alone (with what the board draws in
+    front of him); a click there (`PokeGesture`) makes him turn around, jump or get his shovel out in turn
+    (`Visit.poke`). It moves in steps (2.5.2, `HolidayLayerRules.Steps`), never with every frame: a move is a relayout and
+    a new window list for every accessibility service, which cost system_server a quarter of a core when it followed
+    him. It stands still while his box and margin are inside it and steps when they would leave it or he walks the other
+    way, about once a second, never while he stands; at a step he is handed to the windows he is in, it is moved empty,
+    and once it has shown a frame there he is handed back. Every hand-over (a step, leaving it, coming back to it) is
+    one frame of every window that is up, applied together (2.5.3, `FrameSync`: Android's `SurfaceSyncGroup`, and the
+    commit of an empty transaction in it says the frame is on the screen; a test gives its own, since Robolectric commits
+    nothing): `Steps` asks for the swap (`swap`, `hold`) and hears of its commit (`committed`), and takes him only to a
+    window that has shown a frame of its own (`Pane.shown`), since a new window's first frame is the window manager's.
+    A swap waits until his window and each of the others he is in have shown a frame, whatever order their first frames
+    come in, and one the layer can't make yet is asked for again (`Steps.notYet`). Where that can't be had within
+    `Steps.WAIT_MS` it is 2.5.2's overlap (`Hold.BOTH`, `fallbacks`). Put up again over a window added after it that lies
+    over it (`HolidayLayerRules.covered`; a step of its own, `Steps.stack`) only while it stands still and that window is
+    still up (not for the band that comes for a step); the window it was stays, empty, and takes a click until the new
+    one has him (`oldThomas`).
+    Busy (an act, sitting, napping, Santa on his way) he is the band's again, as in 2.5.0, and a click there reaches the
+    app. Since it takes
+    touches Android lists it, so `BarService.look` leaves it out of the window list by where the layer put it
+    (`HolidayGeometry.thomasListed`, and `forEffects` one like it that matched nothing). One Choreographer callback only
+    while something moves (30, 8 or 2 frames a second on any refresh rate: `nextDue`, `askIn`; a frame fills in one
+    `Scene` and makes nothing), and a tick for the times (once a second only while the effects show or around New
+    Year's midnight, `tickMs`). It follows the layout itself: the item gone, everything ends.
+    Once per `BarController.check`, and only with a Holiday item, the controller tells it what it found already
+    (`holidayLook`: a full-screen app that kept the bar, told from the home screen it remembered while the taskbar was
+    listed, `HolidayGeometry.home`; the keyboard's inset, a system panel over the snow's windows, an app against the
+    bar); only that look has it read the window metrics and ask for the access again. The ground is the `navigationBars`
+    inset, never the window list; the layer reads nothing of the accessibility API. The item's words change on a whole
+    minute, and it is computed every second around New Year's midnight, so the year turns with the confetti
+    (`HolidayRules.refreshMs`). The access is asked up front (2.5): `HolidayItem.wantsNow` is true whenever it is
+    missing in the season, whatever is on, so the item's options (`holiday_ask` and Allow, through `ItemType.explain`,
+    `allow` and `onAllow`) and its menu (in the device's colors) lead with it, and adding the item in the settings
+    window turns the panel to its options (`BarEdit.turnsToOptions`, under `Library`). The item's own Allow sets
+    `HolidayChoices.asked`; `HolidayRules.afterAllow`, applied wherever the access is read again (`Setup.refresh`, only
+    with the item in the layout, `HolidayItem.askAccess`, and the layer's `decide`, which reads the access while `asked` is set even with every
+    effect off), switches snow down the sides and Thomas on, once, when it finds the access given while `asked` is set
+    and none of snow in the bar, the sides, Thomas and the lights is on, and clears `asked` (with one on, it only clears
+    it; confetti doesn't count). Access given without that press (Setup's row, Android's settings) switches nothing on,
+    and the item leaving the layout clears `asked`, at once (`Store.update`); an Undo that brings the item back brings `asked` back as it was when it left (`Undo.Kept.asked`, set again in `Undo.undo`). Setup's rows are those of the types offered now or in the layout
+    (`accessRows`).
+    Placing is `bar/HolidayGeometry.kt` and what is up and how fast `HolidayLayerRules`, pure; the effects are pure too:
+    `bar/SnowRules.kt` (the sides; the drift, which gives up what a shovel or a rolling ball takes, `SnowField.take`;
+    the bar's flakes), `ElfRules.kt` (Thomas the elf, his round and the acts' poses; his `goHome` brings him down from a
+    side or up from a nap and leaves him `ready` for the sleigh), `ConfettiRules.kt` (midnight on New Year's Eve, once,
+    and only if the layer shows then), `LightsRules.kt` (the strand), and Thomas's acts (2.5): `VisitRules.kt`, whose
+    `Visit` owns the stage (one `Act` at a time, of DEER, SHOVEL, SNOWMAN and SANTA, started only while he is on the
+    ground away from the edges, the reindeer also while he waves from a side, never once Santa is coming; the acts'
+    clocks on his own time, so nothing fires as the effects come back; their phase machines; `goHome`, which brings
+    Santa and ends any act kindly; `stage`; one `ground` for everyone; the switches as `Tricks`, the drift as `Drift`),
+    `ReindeerRules.kt` (`Reindeer`), `SleighRules.kt` (`Sleigh`: down the side farther from Thomas, along the band with
+    its tallest point under the band's top, up the other) and `SnowmanRules.kt` (`Snowman`: the build 0.11 of the width
+    from a side, and the melt). `HolidayPaint.kt` draws them all on Android's Canvas: Thomas with the acts' poses, his
+    shovel and his "!", and through `bar/ActsPaint.kt` the reindeer, Santa's sleigh with its team and reins (and Thomas
+    once he rides in it), the snowman as it is built and as it melts, and the puffs and clumps the acts throw (every
+    Paint and Path made once). Each character is drawn by every window it overlaps, by its reach
+    (`HolidayGeometry.Reach`: THOMAS, DEER, SLEIGH, SNOWMAN; `actor` turns it with the path's tilt, `rein` boxes a rein
+    with its sag). The layer holds one `Visit` per visit and a `Snowman` that outlives it: a new visit takes a standing
+    one over (he builds no second beside it), and the one a visit leaves stands on by itself, a half-built one as built
+    (`Snowman.leave`), melting over 20 minutes, only while drawn and Thomas is gone or no snow falls.
+    `HolidayLayerRules.acts` puts their boxes in the `Scene` (`actor`), so they count in `up` and the frame rate (30
+    while anything moves; 2 for the drift or a character alone, a standing snowman; 8 for a nap or the lights). Thomas
+    unticked or his time up goes to Santa (`visit.goHome()`) only while the layer shows and has the access, else he is
+    let go at once as in 2.4; a sleigh on its way is never sent again, and one paused by hiding finishes when the layer
+    shows again. Meanwhile `HolidayRun.going` has the Thomas line say "Going home", a visit whose time ran out ticks off
+    (`elfLeft`) once the sleigh has gone, and a re-tick waits for it, then he walks in again. Presenting and "No
+    animations" stop every effect. Its text is in `strings_holiday.xml` (`holiday_`, `item_holiday_`,
+    `access_overlay_`), the game's in `strings_game.xml` (`game_`; its old menu line `holiday_play` is kept, unused, with `tools:ignore`), and `tools/logo.py`'s `HOLIDAY` switch gives the
+    launcher's foreground its snow and bauble (the January update sets it back to False and runs the script again).
+  - `game/`: Play with Thomas, the game "To the sleigh" (2.5, docs/design/2.5/game.md), hidden from
+    2.5.1: nothing in the app opens it or names it (`GameHiddenTest`); its code, tests, texts and window stay, and a debug
+    build's `./bento debug holiday game` opens it (`GameActivity.open`: in-process, from the context it is given, with
+    `FLAG_ACTIVITY_NEW_TASK`; from the background it needs BentoBar's accessibility service on). `GameRules.kt` (fixed steps, 30 a second, whole
+    numbers, no clock and no randomness: `newRound`, `step`, `pick`, `assign`, `refuses`, `endRound`, `status`) and
+    `Levels.kt` (the eight levels as data; it names only `R.string` ids) are pure, tested in `app/src/test`
+    (`GameRulesTest`; `GameLevelsTest` plays each level's scripted moves to the prototype's very cells; `GameMapsTest`).
+    `GameActivity` is an ordinary window, never an overlay: not exported, no intent filter, a task of its own
+    (`taskAffinity`, `singleTask`, at least 640 x 520 dp), so it opens beside the settings window, titled "To the
+    sleigh". `GameModel` keeps the `GameSession` (the round, the phase, the chosen job; 30 steps a second, three times
+    as many with Faster, at most 12 a frame) over a resize. `GameKeys` takes 1 to 5, Space, F and R (and Esc while the
+    level list is open), the press and the release, in `GameActivity.dispatchKeyEvent`, before any view: a focused
+    control never sees half a key, and with the content's root holding the focus the first key out of touch mode is not
+    spent on focusing a control (`GameKeysTest` sends keys through the view root, as a device does); Space after a
+    round's end does nothing, Enter presses the end card's button; the keys are the system's shortcut list's group "To
+    the sleigh".
+    `GameScreen.kt` (`GameWindow` in `SettingsTheme`: the header, the level at 16:9, the job bar, the cards; frames
+    only while the window is focused and resumed and a round runs; the job bar in the form its own room holds, by its
+    texts as measured (names and keycaps, names, the name and count stacked under the disc, the counts alone; the end
+    button's words give way before the names), `JobBarRules.kt`, pure, `JobBarRulesTest`) and `GamePaint.kt` (the level on Android's Canvas)
+    are tested in `testComposeTest`'s `compose.game`. Losing the focus pauses, and nothing goes on by itself; "No
+    animations" drops only the decorative snow and the particles. `GameProgress` keeps which levels are finished, as
+    `{"done":[…]}` in `game.json` in the no-backup directory beside `holiday.json`, and nothing else: nothing of a round
+    is kept, sent or logged, and the game makes no sound and needs no access.
   - `net/`: the only code that opens a connection (pure Kotlin). `Host` is an enum of the hosts BentoBar may ask; a `Request` names one of them, a path and a query, so no call takes an
     address. `Http.get` refuses unless the service is switched on, the layout has an item that uses it
     and something that shows items is on screen, and never runs on the main thread. A `Request` holds no key:
@@ -215,7 +329,10 @@ Name no other company's app as a model or a comparison, in the app or anywhere h
     `Library` (the panel's "Add items": the filter with its count, the types in their groups with +, and nothing
     else: a removed item is deleted, so the library has no line for one and nothing to forget. A
     type's + adds a fresh item into `homeArea()`, or with several lanes on screen into the one "Add to" names; a type
-    that comes waiting on its rule says where its + puts it. `shelvesOf` and `matching` are the pure part:
+    that comes waiting on its rule says where its + puts it. A type whose `needs` has an access Android has not given
+    now (`BarEdit.turnsToOptions`) has its new item selected instead, by its + or a drop from the library, so the
+    panel turns to the options, which ask for it first, and a keyboard on the + goes to the new row; an item a pasted
+    layout, a restore or the debug hook brings turns nothing. `shelvesOf` and `matching` are the pure part:
     what is listed and what a filter leaves), `BarRows`
     (the list: one row per item, the line between its two parts, a head per lane while several are on screen, Undo in
     a removed row's place, the `Trash` under it; `listEntries` is what it draws, pure, and each entry names its lane, which `Lines` lays side
@@ -241,7 +358,8 @@ Name no other company's app as a model or a comparison, in the app or anywhere h
     takes away (a cancel) or a drop anywhere else puts everything back with no change. Esc ends a drag before it empties
     the library's filter, also while the filter has the keyboard (`FilterField`'s `held`), and while what was let go
     is on its way into its place or back no key does anything (`BarEdit.key`). A mouse picks up at once, a finger by a row's handle or after a long press on a
-    library row; a press let go without moving selects, a pickup never does and never turns the panel. What a point
+    library row; a press let go without moving selects, a pickup never does and never turns the panel (only the drop
+    of a type with an access missing selects what it made, as its + does). What a point
     means is pure, in `ui/Drops.kt` (`dropAt` over a `DropMap` of rectangles, `dropped`, `showing`, `dropLine`;
     `ReorderTest`); `Reorder` only measures and carries. Frames run while the pointer moves or the list scrolls and
     a quarter second after, so a row held still costs nothing; `DragTest` drives it with an injected mouse and finger,
@@ -463,7 +581,19 @@ Name no other company's app as a model or a comparison, in the app or anywhere h
   `event stage demo|solo|room|shared|unanswered|free|workshop|link|allday|gone|words` and `event off` (also as
   `calendar …`: one calendar; a made-up set through the real rules and choices, `demo` for pictures), `event check` (the
   real calendar's today and tomorrow in counts: no title, address or calendar name), bare `event` (what is loaded, by verdict);
-  `focus stage ready|running|endless|noaccess`; `sun stage evening|night|polar|nozone`; `progress stage
+  `focus stage ready|running|endless|noaccess`;
+  `holiday stage barsnow|sides|drift|elf|nap|deer|santa|shovel|snowman|lights|midnight|noaccess` and `holiday off`
+  (switches the effect on and shows it now: `drift` a whole drift, `nap` Thomas asleep, `midnight` a confetti burst;
+  `deer`, `santa` and `snowman` switch Thomas on, `shovel` Thomas, snow down the sides and Settle, and the layer
+  starts that act at the next moment it may, Santa at once (`shovel` fills the whole drift first, `snowman` takes the
+  place of one that stands); those seven are the layer's (`HolidayRun.staged`), not in `stages`, since the menu doesn't
+  change; `noaccess` the ask, switching nothing on; `off` puts the choices back), bare `holiday` (the choices, the
+  tricks, `asked`, `goingHome` and what runs), `holiday poke` (a click on Thomas: `turn`, `jump`, `shovel` or
+  `nothing: why`), `holiday game` opens the hidden game's window (with BentoBar's service on), and `holiday-layer` (the layer's windows, frame rate and objects, in numbers: `visit=` Thomas's
+  pose, `act=` and `home=` while he visits, else `none`; `thomas=` his own window's place or `down`, `step=` its step
+  (`still`, `handing`, `moving`, `back`, `leaving`, or `none`), `moves=` how often it was moved, `synced=` how many
+  hand-overs were one frame of every window and `fallbacks=` how many were the overlap, `pokeable=`;
+  `snowman=none|building|standing N%`); `sun stage evening|night|polar|nozone`; `progress stage
   morning|evening|yearend`; `breaks stage early|due`; `network stage wifi|ethernet|vpn|ipv6|offline` and `network off`
   (the Addresses section's rows; stage one before capturing the menu, so that no real address is in a picture). Each
   type's bare name prints what it knows (`media`, `devices`, `heat`, `flight`, `network`: which rows, never an address).

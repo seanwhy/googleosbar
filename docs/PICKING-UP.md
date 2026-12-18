@@ -20,7 +20,9 @@ The current state, in one page. History is not kept here: `CHANGELOG.md` has wha
 
 ## Ground rules that are easy to lose
 - Accessibility service: window changes only, no key or motion events, notificationTimeout 0 (`ManifestTest` pins it).
-- No analytics or crash SDK, no new permission, no new network host: `net/` is the one way out.
+- No analytics or crash SDK, no new network host (`net/` is the one way out), and no new permission. The one exception
+  is 2.4's Display over other apps (`SYSTEM_ALERT_WINDOW`) for Holiday cheer's effects over the screen's edges: optional,
+  asked for only when an effect that needs it is switched on, never for anything else.
 - Releases are built and signed by GitHub Actions from a tag; the key is a secret of the `release` environment.
 - Google Play uploads from the workflow are switched off (`PLAY_UPLOAD=off`); `docs/RELEASING.md` says what that means.
 

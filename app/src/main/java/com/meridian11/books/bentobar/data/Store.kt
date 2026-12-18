@@ -2,6 +2,7 @@ package com.meridian11.books.bentobar.data
 
 import android.content.Context
 import android.util.Log
+import com.meridian11.books.bentobar.items.HolidayItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -134,8 +135,13 @@ object Store {
     /**
      * Every change goes through here. What it leaves has no Off item ([withoutOff]): a layout is read without them, and
      * no change can make one, so nothing else in the app asks whether an item is Off.
+     *
+     * A change that takes Holiday cheer out of the layout forgets a press of its Allow at once
+     * ([HolidayChoices.State.asked]), not at the next tick, which waits while nothing shows items: "Display over other
+     * apps" given afterwards, from Setup's row, then switches nothing on, now or when the item is added again.
      */
     fun update(change: (BarConfig) -> BarConfig) {
+        val holidayLeft: Boolean
         synchronized(this) {
             val was = state.value
             val n = change(was).withoutOff()
@@ -143,7 +149,9 @@ object Store {
             state.value = n
             // Inside the lock, so a later change can never be saved before this one.
             save(n)
+            holidayLeft = was.items.any { it.type == HolidayItem.type } && n.items.none { it.type == HolidayItem.type }
         }
+        if (holidayLeft) HolidayChoices.update { it.copy(asked = false) }
     }
 
     fun updateItem(id: String, change: (ItemConfig) -> ItemConfig) =

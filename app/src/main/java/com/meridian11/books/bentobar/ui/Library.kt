@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,18 +58,34 @@ import com.meridian11.books.bentobar.data.partOf
 import com.meridian11.books.bentobar.items.ItemGroup
 import com.meridian11.books.bentobar.items.ItemType
 import com.meridian11.books.bentobar.items.Items
+import com.meridian11.books.bentobar.util.Now
 import com.meridian11.books.bentobar.util.Sym
 import com.meridian11.books.bentobar.util.SymIcon
 import kotlinx.coroutines.launch
 
 /** A type in the library; [inBar] while the bar has an item of it. */
-data class Shelf(val type: ItemType, val name: String, val blurb: String, val inBar: Boolean)
+data class Shelf(val type: ItemType, val name: String, val blurb: String, val inBar: Boolean) {
+    /** Its + adds one: always, but for a type of which a bar has one ([ItemType.single]) while it has it. */
+    val addable: Boolean get() = !(type.single && inBar)
+}
 
-/** The library's list for [cfg]: every type, group by group. An item of a type this version doesn't know has no row here. */
-fun shelvesOf(cfg: BarConfig, name: (ItemType) -> String, blurb: (ItemType) -> String): List<Shelf> =
-    ItemGroup.entries.flatMap { Items.inGroup(it) }.map { type ->
+/**
+ * The library's list for [cfg] at [now] (wall-clock time): every type, group by group, but a type for a season out of it
+ * ([ItemType.offered]). An item of a type this version doesn't know has no row here.
+ */
+fun shelvesOf(cfg: BarConfig, name: (ItemType) -> String, blurb: (ItemType) -> String, now: Long = Now.wall()): List<Shelf> =
+    ItemGroup.entries.flatMap { Items.inGroup(it) }.filter { it.offered(now) }.map { type ->
         Shelf(type, name(type), blurb(type), inBar = cfg.items.any { it.type == type.type })
     }
+
+/** The library's clock (wall-clock time), for what it offers in a season: a test holds it at a date of its own. */
+internal val LocalLibraryClock = staticCompositionLocalOf<() -> Long> { { Now.wall() } }
+
+/**
+ * Whether the layout takes another item of [type]: the one rule for the library's +, a type carried from the library
+ * and Duplicate. No, for a type of which a bar has one ([ItemType.single]) while it has it.
+ */
+internal fun BarConfig.offers(type: ItemType): Boolean = !type.single || items.none { it.type == type.type }
 
 /** What the filter leaves: the types whose name or description has [query] in it. No query leaves everything. */
 fun List<Shelf>.matching(query: String): List<Shelf> {
@@ -119,7 +136,8 @@ internal fun Library(cfg: BarConfig, edit: BarEdit, lanes: Lanes, reorder: Reord
     val over by Undo.over.collectAsState()
     // What the + just added, while its note stands.
     val added = Undo.added(Undo.noted(kept, over), cfg)
-    val shelves = remember(cfg, res) { shelvesOf(cfg, { res.getString(it.titleRes) }, { res.getString(it.blurbRes) }) }
+    val clock = LocalLibraryClock.current
+    val shelves = remember(cfg, res, clock) { shelvesOf(cfg, { res.getString(it.titleRes) }, { res.getString(it.blurbRes) }, now = clock()) }
     val query = edit.filter
     val shown = remember(shelves, query) { shelves.matching(query) }
     val scroll = rememberScrollState()
@@ -185,7 +203,7 @@ private fun GroupHead(group: ItemGroup) {
  * A type: glyph, name ("In your bar" after it), what it is, and for a type that comes waiting on its rule where its +
  * puts it. Right after a + it says "Added" in the description's place, with Undo, for a note's time ([NoteTime]:
  * the pointer over those words or the keyboard in that Undo holds it; the + itself, where both are after the press,
- * does not). Its + always adds a fresh item.
+ * does not). Its + always adds a fresh item; a type of which a bar has one says "In your bar" in its place while it has it.
  * [to] is the area's name while "Add to" is on screen: the + and both lines then say it.
  */
 @Composable
@@ -205,7 +223,7 @@ private fun TypeRow(shelf: Shelf, cfg: BarConfig, added: ItemConfig?, edit: BarE
         Column(Modifier.weight(1f).padding(vertical = TYPE_AIR)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(shelf.name, Modifier.weight(1f, fill = false), style = Bento.type.label, color = c.ink, maxLines = lines(), overflow = TextOverflow.Ellipsis)
-                if (shelf.inBar) Text(stringResource(R.string.library_in_bar), Modifier.padding(start = Space.s), style = Bento.type.help, color = c.ink3, maxLines = lines())
+                if (shelf.inBar && shelf.addable) Text(stringResource(R.string.library_in_bar), Modifier.padding(start = Space.s), style = Bento.type.help, color = c.ink3, maxLines = lines())
             }
             if (added != null) {
                 val rule = if (added.whenActive && cfg.partOf(added) == Part.LOWER) type.trigger?.short(added) ?: stringResource(R.string.row_when_active) else null
@@ -238,8 +256,15 @@ private fun TypeRow(shelf: Shelf, cfg: BarConfig, added: ItemConfig?, edit: BarE
             LibraryUndo(edit, hold)
             Spacer(Modifier.width(2.dp))
         }
-        BentoIconButton(Sym.ADD, if (to != null) stringResource(R.string.library_add_to, shelf.name, to) else stringResource(R.string.library_add, shelf.name),
-            { edit.add(type) }, Modifier.focusRequester(plus).testTag("add:${type.type}"))
+        // One per bar, and it has one: what the + would say is said in its place.
+        if (!shelf.addable) Text(stringResource(R.string.library_in_bar), Modifier.padding(end = Space.s).testTag("in-bar:${type.type}"),
+            style = Bento.type.help, color = c.ink3, maxLines = lines())
+        else {
+            // Whether the keyboard is on the +: where the panel turns to the new item, it follows it to its row.
+            var focused by remember { mutableStateOf(false) }
+            BentoIconButton(Sym.ADD, if (to != null) stringResource(R.string.library_add_to, shelf.name, to) else stringResource(R.string.library_add, shelf.name),
+                { edit.add(type, focused) }, Modifier.focusRequester(plus).onFocusChanged { focused = it.isFocused }.testTag("add:${type.type}"))
+        }
     }
 }
 

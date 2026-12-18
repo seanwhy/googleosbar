@@ -12,6 +12,7 @@ import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.data.putAllIn
 import com.meridian11.books.bentobar.data.putInArea
+import com.meridian11.books.bentobar.game.GameActivity
 import com.meridian11.books.bentobar.items.Caffeine
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.ItemType
@@ -37,6 +38,7 @@ class DebugReceiver : BroadcastReceiver() {
         Env.init(context)
         val args = intent.getStringExtra("c").orEmpty().trim().split(Regex("\\s+"))
         if (args[0] == "winshot") return winshot(args.drop(1).joinToString(" ").ifEmpty { "BentoBar menu" })
+        if (args[0] == "holiday" && args.drop(1) == listOf("game")) return game(context)
         val bar = BarService.current?.controller()
         val out = try {
             when (args[0]) {
@@ -149,12 +151,24 @@ class DebugReceiver : BroadcastReceiver() {
                 "pomodoro" -> { Timers.startPomodoro(); "ok" }
                 "stop" -> { Timers.stop(); "ok" }
                 "awake" -> { if (args.getOrNull(1) == "off") Caffeine.off() else Caffeine.on(args.getOrNull(1)?.toIntOrNull()); "ok" }
+                // A click on Holiday cheer's Thomas, as his own window takes one (2.5.1): what he did, or why nothing.
+                "holiday" if args.getOrNull(1) == "poke" -> bar?.debug(listOf("holiday-poke")) ?: "bar not running"
                 else -> Items.of(args[0])?.let { ask(it, args.drop(1)) } ?: bar?.debug(args) ?: "bar not running"
             }
         } catch (e: Exception) {
             "failed: $e"
         }
         Log.i("BentoBar", "debug ${args.joinToString(" ")} -> $out")
+    }
+
+    /**
+     * `holiday game`: the holiday game's window, "To the sleigh". Hidden from 2.5.1 (docs/design/2.5/game.md): nothing in
+     * the app opens it, so this is the one way in, to try it. Its window comes from the background while BentoBar's
+     * accessibility service is on; `GameActivity.open` logs it if Android refuses.
+     */
+    private fun game(context: Context) {
+        GameActivity.open(context)
+        Log.i("BentoBar", "debug holiday game -> asked for the game's window")
     }
 
     /** What the type's hook says to [words], or, for a state it refused, what it can stage: a hook answers null, and the usage is said here. */

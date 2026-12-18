@@ -1,5 +1,138 @@
 # Changelog
 
+## 2.5.3 (2026-12-14)
+
+- **Thomas no longer flickers when his window steps after him or when you click him** (docs/design/2.5/thomas.md,
+  "2.5.3: a hand-over in one frame"). Each window's frames reach the screen on their own, so a hand-over of Thomas
+  between his own window and the ones he is in overlapped them for safety, and for two or three frames at each step of
+  his window (about once a second as he walks), and at each click, both drew him: at 0.8 each he went darker, with a
+  2 to 3 px ghost from two different frames. Now he changes hands in one frame of every window that is up, applied
+  together with Android's `SurfaceSyncGroup` (API 34, the minSdk; `FrameSync`), and only to a window that has shown a
+  frame of its own, since a new window's first frame is the window manager's to show: a window that comes for a step
+  (the band on bare ground) is up without him first, and his own window put up anew is up empty first. A step: the
+  others take him in one frame; once that is on the screen his window, empty, is moved; once it has shown a frame there
+  it takes him back in one frame with them; once that is on the screen a band that came for the step may go. Leaving
+  his window (busy, up a side, riding) is such a swap, then the window goes; a window added over his puts his up again
+  on top in a step of its own. Where a frame can't be had together (a window Android won't add, a frame or a commit
+  not heard of within 0.5 s) it is 2.5.2's overlap, so he is never lost and nothing waits for ever. The pure part is
+  `HolidayLayerRules.Steps` (`hold`, `swap`, `committed`), and `HolidayLayerRulesTest` runs it on a screen that shows
+  each window's frames one to three frames late: exactly one window shows him in every frame. A swap waits until his
+  window and every window he is in have shown a frame, whichever first frame comes first (the band and his window coming
+  up together, a side's window he rises into in a jump near its foot), and one the layer can't make yet is asked for
+  again (`Steps.notYet`), so neither falls back to the overlap. Put up again on top, the window his own was stays and
+  takes a click until the new one has him (Android passes a touch to a window only once it has shown a frame), and only
+  a window that lies over his puts it up again (`HolidayLayerRules.covered`: not the lights, nor a side far from him;
+  each time is a new window list for every accessibility service). A window's frame listener lives for one frame, also
+  when asked for before the window was attached. `./bento debug holiday-layer` adds `synced=` and `fallbacks=`. A turn's stand that a jump cut short no longer keeps his window up
+  through the shovel a third quick click brings. Nothing else changes for a person.
+
+## 2.5.2 (2026-12-13)
+
+- **Thomas's window moves in steps: far less work for the system while he walks** (docs/design/2.5/thomas.md, "2.5.2:
+  his window in steps"). In 2.5.1 "BentoBar Thomas" was moved with him in every frame, and each move is a relayout and,
+  since the window takes touches, a new window list for every accessibility service: on a Googlebook system_server
+  took about 28% of a core while he walked, against 2% with him up a side. Now the window is his box, its 4 dp margin
+  and 32 dp more ahead of him as he walks (`HolidayGeometry.THOMAS_LEAD_DP`, cut at the screen's edges, never his box);
+  it stands still while his box and margin are inside it and steps only when they would leave it, or as he walks the
+  other way (`HolidayLayerRules.Steps`): about once a second while he walks (8 moves in 10 s of a walk in the rules'
+  run, 9 on Robolectric's window manager), none while he stands. At a step he is handed to the windows he is in; his
+  own draws nothing of him before it is moved and until it has drawn a frame where it is now, and then he is handed
+  back, so he is never drawn where the window was. The window still takes a click throughout. A window added during
+  a step puts his own up again only once it stands still and that window is still up, so the band that comes for a
+  step and goes does not. `./bento debug holiday-layer` gives `step=` and `moves=`. Nothing else changes for a person.
+
+## 2.5.1 (2026-12-13)
+
+- **Thomas takes a click** (docs/design/2.5/thomas.md, "2.5.1: a click on Thomas"): while he walks or stands on the
+  ground, a click or a tap on him makes him turn around, jump or get his shovel out, in turn (`Visit.poke`, `Poke`;
+  `Visit.pokeable` says when a click does something: not up a side, mid-jump, during an act or going home). A sixth
+  effects window, "BentoBar Thomas", Thomas's box grown by 4 dp and moved with him, is the one that takes touches, and
+  it is up only while a click on him can do something (`pokeable`, or a click's turn or jump under way): busy, he is
+  drawn by the band as in 2.5.0, and a click there reaches the app beneath. The rule the layer holds is now that no two
+  untouchable windows overlap. The pointer is a hand over him while a click would do something. Android lists the
+  window, since it takes touches: `BarService.look` leaves it out by where the layer put it, and a look for it runs
+  only for a window no look has seen yet (`HolidayGeometry.thomasListed`, `thomasEvent`, `forEffects`).
+  `./bento debug holiday poke` pokes as a click would.
+- **The game is hidden** (docs/design/2.5/game.md): Holiday cheer's menu line and the button in its options are gone,
+  and no text the app shows names it (`GameHiddenTest`). `game/`, its tests, `strings_game.xml` and the activity (not
+  exported) stay as they were, and `holiday_play` is kept, unused, for when it comes back. A debug build's
+  `./bento debug holiday game` opens it. About › Privacy's Holiday cheer paragraph (`holiday_privacy`) and the README
+  drop the game and say that only Thomas takes a click or a tap.
+- **An Undo keeps the Allow.** `Undo.Kept.asked` is `HolidayChoices.asked` from before the change, and `Undo.undo`
+  sets it again when its step brings Holiday cheer back into the layout (the options' Undo, Ctrl+Z, a removed area's
+  Undo), so an Allow pressed before the removal still switches snow down the sides and Thomas on once the access is
+  given. A removal that is not undone still forgets it (`Store.update`), and so does an Undo that takes the item out.
+- **The game's job bar** (hidden with the game): `JobBarRules` gets `JobForm.STACKED`, the name and the count under the
+  disc, between the named row and the counts alone, measured as the others are; the end button's words give way
+  before the names do (`BARE_SIDE`, `BARE`), and the counts alone show only where not even the stacked names fit
+  beside its symbol. At 1x the names show from 640 dp (up to 2.5.0 the counts alone below about 980); `GameScreenTest`
+  holds the form at 640, 760 and 900 dp at 1x and at 2x, with nothing cut.
+
+## 2.5.0 (2026-12-12)
+
+- **Thomas's acts** (docs/design/2.5/acts.md): a reindeer that chases him up a side, shovelling the drift, a snowman
+  and Santa's sleigh, pure and unit-tested. `bar/VisitRules.kt`'s `Visit` owns the stage: one act at a time, only on
+  the ground away from the edges (the reindeer also while he waves from a side), the act clocks on his own time (so
+  nothing fires as the effects come back), the four acts' phase machines, `goHome` (Santa comes, and ends any act
+  kindly) and `stage`. The characters are `bar/ReindeerRules.kt`, `SleighRules.kt` (its swoop down one side, along the
+  band and up the other, its tallest point under the band's top) and `SnowmanRules.kt` (the build, and the melt over 20
+  minutes while drawn and Thomas is gone or no snow falls); `ElfRules` gains the acts' poses, and his `goHome` waits
+  for the sleigh; `SnowField.take` gives up the snow a shovel or a rolling ball takes. `HolidayLayer` steps one `Visit`
+  and a `Snowman` that outlives it, in the same five windows: their boxes (`HolidayGeometry.Reach`, `actor`, `rein`;
+  Thomas's grows to 36 board px a side and 70 up, for the shovel's scoop and the "!") count in `HolidayLayerRules.up`
+  and the frame rate (30 while anything moves, 2 for a standing snowman alone). `HolidayPaint` draws Thomas's new
+  poses, and the new `bar/ActsPaint.kt` the reindeer, the sleigh with Santa, his team and their reins, and the
+  snowman. Santa ends every visit that is seen (sent home, or the time up), and a pickup paused by hiding finishes when
+  the layer shows again; one nobody would see ends at once, as in 2.4. The Thomas line says "Going home" meanwhile
+  (`HolidayRun.goingHome`). The switches `deer`, `shovel` and `snowman` are the device's, in `holiday.json`, on by
+  default: under Thomas in the menu while he is on, and in the options always, with help.
+- **Play with Thomas** (docs/design/2.5/game.md): "To the sleigh", a puzzle game in a window of its own, opened from
+  Holiday cheer's menu and options in the season. `game/GameRules.kt` (the fixed-step rules, 30 steps a second, whole
+  numbers) and `game/Levels.kt` (eight levels as data) are pure (`GameRulesTest`, `GameLevelsTest`, `GameMapsTest`);
+  `game/GameActivity.kt` is the window (not exported, its own task and `taskAffinity`, `singleTask`, at least 640 x 520
+  dp), its session and keys (1 to 5, Space, F, R, Esc, taken in `dispatchKeyEvent`, listed in the system's shortcut
+  list), `GameScreen.kt` its controls and cards in `SettingsTheme` (the job bar in the form its room holds,
+  `JobBarRules`), `GamePaint.kt` the level on a canvas, with nothing made from one frame to the next. It pauses on
+  losing the focus; No animations drops its decorative snow and particles. `game/GameProgress.kt` keeps which levels
+  are finished, `{"done":[…]}` in `game.json` in the no-backup directory, and nothing else. No sound, no network, no
+  access.
+- **The access asked up front.** `HolidayItem.wantsNow` asks for `Access.OVERLAY` whenever it is missing in the season,
+  so the options (`holiday_ask`, Allow: `ItemType.explain`, `allow`, `onAllow`) and the menu lead with it.
+  `HolidayChoices.asked` remembers the item's own Allow; `HolidayRules.afterAllow` (in `Setup.refresh` with the item
+  in the layout, `HolidayItem.askAccess` and the layer's `decide`) switches snow down the sides and Thomas on once the
+  access is found given, if no effect is on, and clears it; the item leaving the layout clears it too, at once
+  (`Store.update`). `wantsOverlay` and
+  `confettiAsks` are gone. The library's + and a drop from the library select a new item whose type needs an access
+  Android has not given (`BarEdit.turnsToOptions`, any type), so the panel turns to its options, and a keyboard on
+  the + goes to the new row.
+- **Bar page.** A just-added or duplicated item stays selected in the frame before the collected layout has it: the
+  let-go asks `Store.config` at the moment it acts.
+- `./bento debug holiday stage deer|santa|shovel|snowman`, the layer's like `drift`, `nap` and `midnight`: each
+  switches Thomas on (`shovel` also snow down the sides and Settle, and fills the drift) and starts its act at the next
+  moment it may, Santa at once. `holiday-layer` says `visit=` and `snowman=` where it said `elf=`. `stage noaccess` no
+  longer switches the lights on, and bare `holiday` also prints the three tricks, `asked` and `goingHome`.
+
+## 2.4.0 (2026-12-12)
+
+- **Holiday cheer** (`items/HolidayItem.kt`, type `holiday`, Tools, one per bar, offered 1 December to 6 January):
+  the season's words in the bar (`HolidayRules.day`/`barText`: days to Christmas, Christmas Eve, Merry Christmas, the
+  days, hours and minutes to the new year, Happy and the year), and a menu of cheers, each one switch
+  (`HolidayMenu.kt`). Which cheers are on is the install's own, in `holiday.json` in the no-backup directory
+  (`data/HolidayChoices.kt`), so no copied layout or backup turns one on; removing the item turns them off
+  (`Settle.LEFT_LAYOUT`). What runs (the deadlines, the drift, Thomas) is in memory only (`HolidayRun`).
+- **Snow in the bar**: flakes in the item's own strip, drawn behind the items in the strip's text colour (`BarSnow`).
+- **Over the screen's edges**, with the new optional `SYSTEM_ALERT_WINDOW` (`Access.OVERLAY`, Setup's "Display over
+  other apps"): snow down the sides settling in a drift on the taskbar's top edge (`SnowField`), Thomas the elf
+  (`Elf`), string lights under the bar (`LightsStrand`) and confetti at midnight on New Year's Eve (`Confetti`,
+  `ConfettiRules`), pure and unit-tested in `bar/*Rules.kt`, drawn by `HolidayPaint`. `bar/HolidayLayer.kt` holds
+  their `TYPE_APPLICATION_OVERLAY` windows (alpha 0.8, untouchable, unfocusable, exact sizes, never two overlapping,
+  each only while it draws); `HolidayGeometry` places them from the taskbar's `navigationBars` inset. The layer is fed
+  only what `BarController.check` already has: the strip on view, a full-screen app under the bar, a system panel over
+  a snow window, the keyboard, Presenting, No animations, the season. The accessibility service reads nothing new.
+- **The icon** wears snow and a bauble for the season (`tools/logo.py`, `HOLIDAY`); the themed icon, the mark and the
+  tile are unchanged.
+- `./bento debug holiday [stage barsnow|sides|drift|elf|nap|lights|midnight|noaccess|off]`.
+
 ## 2.3.1 (2026-11-21)
 
 - **A calendar read that fails keeps the last reading.** A query that throws or gives no cursor, and an attendee read

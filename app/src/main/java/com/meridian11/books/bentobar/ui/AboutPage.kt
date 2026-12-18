@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.meridian11.books.bentobar.BuildConfig
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.items.Env
+import com.meridian11.books.bentobar.items.HolidayItem
 import com.meridian11.books.bentobar.items.InUseItem
 import com.meridian11.books.bentobar.items.Items
 import com.meridian11.books.bentobar.items.MediaItem
@@ -134,6 +135,7 @@ private fun PrivacyByItem() {
         PrivacyNote(InUseItem.type, InUseItem.icon, InUseItem.title, R.string.about_privacy_inuse),
         PrivacyNote(ScreenTimeItem.type, ScreenTimeItem.icon, ScreenTimeItem.title, R.string.about_privacy_screentime),
         PrivacyNote(PrompterItem.type, PrompterItem.icon, PrompterItem.title, R.string.about_privacy_prompter),
+        PrivacyNote(HolidayItem.type, HolidayItem.icon, HolidayItem.title, R.string.holiday_privacy),
         PrivacyNote("others", Sym.WIDGETS, stringResource(R.string.about_privacy_others_title), R.string.about_privacy_others),
         PrivacyNote("backup", Sym.CLOUD_DONE, stringResource(R.string.about_privacy_backup_title), R.string.about_privacy_backup),
     )

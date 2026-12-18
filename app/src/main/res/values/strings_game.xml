@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play with Thomas: "To the sleigh", the puzzle game in a window of its own (docs/design/2.5/game.md). Every name here
+     starts with game_. The elf is called Thomas in every text; the menu line that opens the game is holiday_play. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <!-- The window's caption, and the group of its keys in the system's shortcut list. -->
+    <string name="game_title">To the sleigh</string>
+    <string name="game_shortcuts">To the sleigh</string>
+
+    <!-- The header and the start card: "Level 3 of 8". -->
+    <string name="game_level_of">Level %1$d of %2$d</string>
+    <string name="game_level_1">A hole in the snow</string>
+    <string name="game_level_2">Up to the roof</string>
+    <string name="game_level_3">A soft landing</string>
+    <string name="game_level_4">Over the wall</string>
+    <string name="game_level_5">Hold the line</string>
+    <string name="game_level_6">Up and over</string>
+    <string name="game_level_7">Across the gap</string>
+    <string name="game_level_8">Home for the holidays</string>
+
+    <!-- The tip on each level's start card. -->
+    <string name="game_tip_1">Choose Dig, then click an elf on the snowy ledge. The others follow it down the hole.</string>
+    <string name="game_tip_2">The sleigh is up on the ice. Choose Build and click an elf a little before the ice step: it lays a stair of gifts.</string>
+    <string name="game_tip_3">The cliff is too high to fall from. Give each elf Glide before it reaches the edge: a glider floats down on a big snowflake.</string>
+    <string name="game_tip_4">A climber goes up walls. Send one over, then give it Dig while it walks on top: it digs a way through for everyone.</string>
+    <string name="game_tip_5">This gap needs two builds in a row. Give a Stop to an elf behind your builder so nobody runs ahead, and click it with Stop again when the bridge is done.</string>
+    <string name="game_tip_6">Jobs add up: an elf can be a climber and a glider. Up the ice tower, then a soft landing on the far side.</string>
+    <string name="game_tip_7">Dig down to the ice, hold everyone back, then build across. The first elf down is a good builder.</string>
+    <string name="game_tip_8">Every job, once. Dig down, hold the line, send a glider ahead to build a stair up to the ledge, then get over the last wall.</string>
+
+    <!-- %1$d how many must get home, %2$d the elves in the level. -->
+    <string name="game_goal">Get %1$d of %2$d elves to the sleigh.</string>
+    <!-- The header under the elf dots: home, of all, the number needed, and once there is one, how many are out. -->
+    <string name="game_home_line">Home %1$d of %2$d · need %3$d</string>
+    <string name="game_home_line_out">Home %1$d of %2$d · need %3$d · %4$d out</string>
+
+    <string name="game_start">Start</string>
+    <string name="game_pause">Pause</string>
+    <string name="game_go_on">Go on</string>
+    <string name="game_faster">Faster</string>
+    <string name="game_restart">Restart</string>
+    <string name="game_levels">Levels</string>
+
+    <!-- The job bar. -->
+    <string name="game_job_climb">Climb</string>
+    <string name="game_job_glide">Glide</string>
+    <string name="game_job_stop">Stop</string>
+    <string name="game_job_build">Build</string>
+    <string name="game_job_dig">Dig</string>
+    <plurals name="game_job_left">
+        <item quantity="one">%1$d left</item>
+        <item quantity="other">%1$d left</item>
+    </plurals>
+    <string name="game_job_none">None here</string>
+    <!-- A job on the start card and in the level list: "Dig × 3". -->
+    <string name="game_job_chip">%1$s × %2$d</string>
+    <string name="game_end_round">Let them all go home</string>
+    <string name="game_end_round_again">Press again to end the round</string>
+    <string name="game_all_levels">All levels</string>
+
+    <!-- The notes at the top of the level, one at a time. -->
+    <string name="game_note_paused">Paused. You can still give jobs.</string>
+    <string name="game_note_stoppers">Only stopping elves are left. Click one with Stop to let it go.</string>
+    <string name="game_note_cant_win">Too few elves are left to win this time.</string>
+    <string name="game_note_enough">Enough are home. Keep going, or end the round.</string>
+
+    <!-- Why a click gave no job, at the bottom of the level for 2 s. %1$s is the job's name ("No Dig left in this level"). -->
+    <string name="game_hint_none">No %1$s left in this level</string>
+    <string name="game_hint_ground_stop">Only an elf on the ground can stop</string>
+    <string name="game_hint_ground_build">Only an elf on the ground can build</string>
+    <string name="game_hint_ground_dig">Only an elf on the ground can dig</string>
+    <string name="game_hint_ice">Ice can\'t be dug: try a snowy spot</string>
+    <string name="game_hint_climbs">That elf climbs already</string>
+    <string name="game_hint_glides">That elf glides already</string>
+    <string name="game_hint_digging">That elf is digging already</string>
+
+    <!-- The end cards. -->
+    <string name="game_done">Level %1$d done</string>
+    <string name="game_level">Level %1$d</string>
+    <string name="game_won_thomas_alone">Thomas is in the sleigh</string>
+    <!-- Won with Thomas home: %1$d his friends home with him. -->
+    <plurals name="game_won_thomas">
+        <item quantity="one">Thomas and %1$d friend are in the sleigh</item>
+        <item quantity="other">Thomas and %1$d friends are in the sleigh</item>
+    </plurals>
+    <!-- Won without Thomas: %1$d the elves home. -->
+    <plurals name="game_won">
+        <item quantity="one">%1$d elf is in the sleigh</item>
+        <item quantity="other">%1$d elves are in the sleigh</item>
+    </plurals>
+    <string name="game_won_needed">You needed %1$d.</string>
+    <string name="game_lost_none">Nobody made it to the sleigh</string>
+    <plurals name="game_lost">
+        <item quantity="one">%1$d made it to the sleigh</item>
+        <item quantity="other">%1$d made it to the sleigh</item>
+    </plurals>
+    <string name="game_lost_needs">This one needs %1$d. The others are warming up by the fire.</string>
+    <string name="game_all_done">Every level done</string>
+    <string name="game_all_done_text">Thomas says thank you. Any level can be played again from the list.</string>
+    <string name="game_next_level">Next level</string>
+    <string name="game_play_again">Play again</string>
+    <string name="game_try_again">Try again</string>
+
+    <!-- The level list. -->
+    <string name="game_choose_level">Choose a level</string>
+    <string name="game_levels_open">All levels are open</string>
+    <string name="game_levels_done">%1$d of %2$d finished</string>
+    <string name="game_back">Back to the game</string>
+    <string name="game_tile_need">Get %1$d of %2$d home</string>
+
+    <!-- Spoken: the level as a picture. "Level 3, A soft landing: 4 of 10 elves home, 6 needed". -->
+    <string name="game_scene">Level %1$d, %2$s: %3$d of %4$d elves home, %5$d needed</string>
+    <!-- Spoken: a job's button, "Dig, 3 left, key 5". -->
+    <string name="game_job_desc">%1$s, %2$s, key %3$s</string>
+</resources>

@@ -97,6 +97,7 @@ hides when an app goes full screen or the screen locks.
 | **Day progress** | how much of the day is gone, or of the workday, the week, the month or the year | from when to when, and how far along |
 | **Sunset** | the time until sunset or sunrise, around the main city of your time zone | sunrise, sunset and the day's length |
 | **Break reminder** | the time until your next break, counted while the screen is on | how long you worked, the next break, I took one |
+| **Holiday cheer** *(1 December to 6 January)* | a snowflake and the days to Christmas, then to the new year | a switch for each cheer: snow in the bar, snow down the sides of the screen, Thomas the elf (and one each for a reindeer that chases him, his shovelling and his snowman; Santa's sleigh takes him home), string lights under the status bar, confetti at midnight on New Year's Eve |
 | **Tools** | toolbox | screenshot, lock, overview, all apps, power, settings shortcuts |
 | **Shortcut** | one action, as its icon, its name or both (📷 Screenshot) | none: a click does it. Screenshot, Report a bug (the Googlebook's Feedback app), lock, overview, all apps, notifications, Quick settings |
 | **App folder** / **App shortcut** | your apps | a grid of apps / one click to open |
@@ -243,6 +244,16 @@ you switch "What they say" off. Nothing of them is stored, logged or sent.
 **Mirror** uses the Camera permission, asked for when you first open it. The camera runs only while
 its popup is open, and the picture is never recorded, stored or sent.
 
+**Holiday cheer**'s snow down the sides, Thomas the elf (with his reindeer, his shovel, his snowman and Santa's
+sleigh), the lights and the confetti draw over the edges of other apps, so they need Android's Display over other
+apps access. BentoBar asks for it when you add the item: the settings window turns to the item's options, which start
+with the ask and **Allow**, and its menu leads with the same while the access is missing. Allowing it there switches
+on snow down the sides and Thomas, if nothing was on yet. Only Thomas takes a click or a tap, on him or just ahead of him as he
+walks, and only while he walks or stands: it makes him turn around, jump or shovel. While he is busy, a click on him reaches the app beneath, as it
+does everywhere else; nothing else of the effects takes one, and they read nothing on the screen. While one is up Android
+shows its own silent notification, "BentoBar is displaying over other apps". Snow in the bar needs nothing. Which
+cheers you switch on stays on this device, like the calendar choices.
+
 **Camera and mic** learns from Android that a camera or a microphone is in use, not which app uses it.
 Its button mutes the microphone for every app, and only when you press it; BentoBar unmutes when you
 remove the item or turn BentoBar off, and leaves alone a mute Android or another app made. It can't
@@ -254,8 +265,9 @@ Removing the item deletes them once the removal can no longer be undone: at your
 you close the settings window, whichever comes first. The same holds for the flight a removed Flight item followed.
 
 If you use Android's backup, Android keeps a copy of BentoBar's settings in your Google account. Your
-AirLabs and Finnhub keys, the online switches, a Prompter's notes, a Focus session, your answer to
-the accessibility explanation, a running timer and keep awake are left out of it.
+AirLabs and Finnhub keys, the online switches, a Prompter's notes, a Focus session, the holiday cheers
+you switched on, your answer to the accessibility explanation, a running
+timer and keep awake are left out of it.
 
 **Usage access is optional and off by default.** If you turn it on (Setup, or the Network and
 Storage menus), BentoBar reads how much data and storage each app uses, to list the top five in
@@ -278,6 +290,7 @@ show the whole system instead.
 | Camera *(optional)* | Mirror, only while its popup is open |
 | Do Not Disturb access *(optional)* | Focus, to turn its own mode on and off |
 | Modify system settings *(optional)* | Brightness's slider |
+| Display over other apps *(optional)* | Holiday cheer's snow down the sides, Thomas and his visitors, the lights and the confetti, which take no touch but a click on Thomas while he walks or stands; asked for when you add the item |
 | Modify audio settings | Camera and mic's microphone mute, only when you press it |
 | Internet | Weather and Air quality & UV (Open-Meteo), Flight (AirLabs), US stocks (Finnhub) and Exchange rates (Frankfurter), only after you set them up; nothing else |
 | Notification access *(optional)* | Now playing's title, artist and artwork; BentoBar receives no notifications through this entry |

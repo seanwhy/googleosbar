@@ -115,6 +115,11 @@ import com.meridian11.books.bentobar.items.Tone
 import com.meridian11.books.bentobar.util.Fonts
 import com.meridian11.books.bentobar.util.Sym
 import com.meridian11.books.bentobar.util.SymIcon
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.ceil
+import kotlin.random.Random
 
 /** Colours and sizes for the strip, matched to the status bar. */
 @androidx.compose.runtime.Immutable
@@ -270,6 +275,8 @@ fun Strip(
      * not, each time they are laid out. With [chevronAlways] it is the same number with the ‹ and without.
      */
     onReach: (Int) -> Unit = {},
+    /** Snow in the bar (Holiday cheer, `HolidayLayerRules.barSnow`): flakes drifting through the strip behind its items. */
+    snow: Boolean = false,
 ) {
     val pillBg = when (look.pill) {
         Pill.NONE -> Color.Transparent
@@ -290,6 +297,12 @@ fun Strip(
     LaunchedEffect(glow) {
         val context = coroutineContext
         glow.frames { if (Motion.off) 0f else context[MotionDurationScale]?.scaleFactor ?: 1f }
+    }
+    // Snow in the bar: its own frames, at most 20 a second, while it is on; none and nothing drawn with motion off.
+    val flurry = if (snow) remember(density) { Flurry(density) } else null
+    LaunchedEffect(flurry) {
+        val context = coroutineContext
+        flurry?.frames { if (Motion.off) 0f else context[MotionDurationScale]?.scaleFactor ?: 1f }
     }
     // The strip's order runs left to right in every language: ‹ and its side, which items are kept when room runs out and where a
     // dragged item lands are all physical. Inside an item the real direction holds ([ItemView]), so its icon and words, its slider
@@ -349,8 +362,11 @@ fun Strip(
             .clip(RoundedCornerShape(50))
             .background(pillBg)
             // Over the strip's own pill and under every item (an alert's red capsule is drawn over it). Its place is
-            // read here, at draw time, so a frame of its way draws it again and recomposes nothing.
-            .drawBehind { with(glow) { draw(look.fg) } }
+            // read here, at draw time, so a frame of its way draws it again and recomposes nothing. The snow lies under it.
+            .drawBehind {
+                flurry?.run { draw(look.fg) }
+                with(glow) { draw(look.fg) }
+            }
             // Without a pill the ends are only room for the highlight: with nothing listed the strip stays 0 wide, and its
             // window a pixel wide while it is invisible ([StripContent] says when that is).
             .padding(horizontal = if (look.pill == Pill.NONE && visible.isEmpty() && revealed.isEmpty() && !showChevron) 0.dp else STRIP_PILL_PADDING),
@@ -370,6 +386,55 @@ fun Strip(
         }
         if (!chevronOnLeft) chevron()
     } }
+}
+
+/**
+ * Snow in the bar (docs/design/2.4/holiday.md, "How things look"): a [BarSnow] in the strip's own frame, drawn by
+ * `HolidayPaint.barSnow` in the strip's text color behind its items. Its frames run at most [FRAME_MS] apart while the
+ * strip has it, and stop while motion is off (the system's animator scale at 0, or No animations), when no flake is
+ * drawn either. Each frame bumps [drawn], which only the row's drawBehind reads: nothing recomposes.
+ *
+ * The flakes are spread over the strip's width rounded up to [ROOM_DP], so an item coming or going doesn't make them
+ * anew each time; what lies past the strip's end is clipped with the pill.
+ */
+private class Flurry(private val density: Float) {
+    private val drawn = mutableIntStateOf(0)
+    private var snow: BarSnow? = null
+    private var paused = false
+
+    suspend fun frames(scale: () -> Float) {
+        var last = 0L
+        while (true) {
+            if (scale() == 0f) {
+                if (!paused) { paused = true; drawn.intValue++ }
+                last = 0L
+                delay(1_000)
+                continue
+            }
+            if (paused) { paused = false; drawn.intValue++ }
+            val now = withFrameNanos { it }
+            if (last != 0L) snow?.step((now - last) / 1e9f)
+            last = now
+            drawn.intValue++
+            delay(FRAME_MS)
+        }
+    }
+
+    fun DrawScope.draw(fg: Color) {
+        drawn.intValue
+        if (paused || size.width <= 0f || size.height <= 0f) return
+        val room = ceil(size.width / (ROOM_DP * density)) * ROOM_DP * density
+        val s = snow?.takeIf { it.width == room && it.height == size.height }
+            ?: BarSnow(room, size.height, density, Random.Default).also { snow = it }
+        drawIntoCanvas { HolidayPaint.barSnow(it.nativeCanvas, s.flakes, fg.toArgb()) }
+    }
+
+    private companion object {
+        /** At most 20 frames a second. */
+        const val FRAME_MS = 50L
+        /** The flakes' field grows and shrinks in steps of this many dp. */
+        const val ROOM_DP = 120f
+    }
 }
 
 /**

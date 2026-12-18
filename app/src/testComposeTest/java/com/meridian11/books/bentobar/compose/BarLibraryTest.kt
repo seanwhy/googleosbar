@@ -44,14 +44,19 @@ import com.meridian11.books.bentobar.data.Position
 import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.data.fresh
+import com.meridian11.books.bentobar.items.Access
 import com.meridian11.books.bentobar.items.Env
+import com.meridian11.books.bentobar.items.HolidayItem
 import com.meridian11.books.bentobar.items.ItemGroup
 import com.meridian11.books.bentobar.items.Items
 import com.meridian11.books.bentobar.ui.BarPage
+import com.meridian11.books.bentobar.ui.LocalLibraryClock
 import com.meridian11.books.bentobar.ui.LocalWindowLayout
 import com.meridian11.books.bentobar.ui.SettingsTheme
+import com.meridian11.books.bentobar.ui.Setup
 import com.meridian11.books.bentobar.ui.Undo
 import com.meridian11.books.bentobar.ui.windowLayout
+import com.meridian11.books.bentobar.util.Now
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,6 +79,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [37], qualifiers = "w1200dp-h800dp-mdpi")
 class BarLibraryTest {
+    /** In Holiday cheer's season and out of it, in every time zone. */
+    private companion object {
+        val DECEMBER = java.time.Instant.parse("2026-12-12T12:00:00Z").toEpochMilli()
+        val MARCH = java.time.Instant.parse("2026-03-15T12:00:00Z").toEpochMilli()
+    }
+
     @get:Rule val rule = createComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var before: BarConfig
@@ -83,13 +94,17 @@ class BarLibraryTest {
     @Before fun env() { Env.init(app); before = Store.config.value; Undo.last.value = null }
     @After fun forget() { Store.update { before }; Undo.last.value = null }
 
-    private fun page(select: String?, vararg items: ItemConfig, mode: HiddenMode = HiddenMode.SHOW_ALL, width: Int = 1180): BarConfig {
+    /** The library's time: the real one, or a fixed date a test passes to [page]. */
+    private var at = Now.wall()
+
+    private fun page(select: String?, vararg items: ItemConfig, mode: HiddenMode = HiddenMode.SHOW_ALL, width: Int = 1180, now: Long = Now.wall()): BarConfig {
         val layout = BarConfig(items = items.toList(), position = Position.RIGHT, hiddenMode = mode)
         Store.update { layout }
         selected = select
+        at = now
         rule.setContent {
             inputMode = LocalInputModeManager.current
-            CompositionLocalProvider(LocalWindowLayout provides windowLayout(width)) {
+            CompositionLocalProvider(LocalWindowLayout provides windowLayout(width), LocalLibraryClock provides { now }) {
                 SettingsTheme(dark = false) { BarPage(selected, onSelect = { selected = it }) }
             }
         }
@@ -126,7 +141,9 @@ class BarLibraryTest {
     private fun click(tag: String) { tag(tag).performScrollTo(); rule.waitForIdle(); tag(tag).performClick(); rule.waitForIdle() }
     private fun press(key: Key, on: String = "bar-list") { tag(on).performKeyInput { pressKey(key) }; rule.waitForIdle() }
     private fun press(with: Key, key: Key, on: String = "bar-list") { tag(on).performKeyInput { withKeyDown(with) { pressKey(key) } }; rule.waitForIdle() }
-    private val rows get() = ItemGroup.entries.sumOf { Items.inGroup(it).size }
+    /** The types the library lists now: every one, but a type for a season out of it (Holiday cheer). */
+    private val listed get() = ItemGroup.entries.flatMap { Items.inGroup(it) }.filter { it.offered(at) }
+    private val rows get() = listed.size
 
     @Test fun removingASetUpItemDeletesItAndTheLibraryHasNoLineForIt() {
         val layout = page("k", *bar, clockIn("k", "Asia/Tokyo").copy(display = Display.TEXT, whenActive = true))
@@ -199,6 +216,48 @@ class BarLibraryTest {
         rule.onNode(hasText(str(R.string.add_added))).assertDoesNotExist()
     }
 
+    @Test fun aTypeOfWhichABarHasOneSaysInYourBarWhereItsPlusWas() {
+        // Given "Display over other apps": without it the panel would turn to the new item's options (HolidayAskTest).
+        val setup = Setup.state.value
+        Setup.state.value = setup.copy(access = setup.access + Access.OVERLAY)
+        try { addedOnce() } finally { Setup.state.value = setup }
+    }
+
+    private fun addedOnce() {
+        page(null, *bar, now = DECEMBER)
+        tag("type:holiday").performScrollTo().assertExists()
+        rule.onNode(hasText(str(R.string.library_in_bar)) and within("type:holiday")).assertDoesNotExist()
+        click("add:holiday")
+        assertEquals(1, Store.config.value.items.count { it.type == HolidayItem.type })
+        tag("add:holiday").assertDoesNotExist()
+        tag("in-bar:holiday").performScrollTo().assertExists()
+        rule.onAllNodes(hasText(str(R.string.library_in_bar)) and within("type:holiday")).assertCountEquals(1)
+        // A type that takes several keeps its + beside "In your bar".
+        click("add:memory")
+        tag("add:memory").assertExists()
+        // Gone from the layout, it can be added again.
+        Store.update { it.copy(items = it.items.filter { i -> i.type != HolidayItem.type }) }
+        rule.waitForIdle()
+        tag("add:holiday").performScrollTo().assertExists()
+        tag("in-bar:holiday").assertDoesNotExist()
+    }
+
+    @Test fun aTypeForASeasonIsNotListedOutOfIt() {
+        page(null, *bar, now = MARCH)
+        tag("type:holiday").assertDoesNotExist()
+        tag("add:holiday").assertDoesNotExist()
+        // The filter finds it no more than the list shows it, and counts what is listed.
+        tag("filter").performTextInput(title("holiday"))
+        rule.waitForIdle()
+        tag("type:holiday").assertDoesNotExist()
+        tag("filter-count").assertTextEquals(count(0, rows))
+        // An item of it a layout still has stays in the bar's list, and nothing in the library offers another.
+        Store.update { it.copy(items = it.items + item("h", HolidayItem.type)) }
+        rule.waitForIdle()
+        tag("row:h").assertExists()
+        tag("type:holiday").assertDoesNotExist()
+    }
+
     @Test fun aTypeHasOneRowAndNothingUnderItHoweverManyOfItTheBarHas() {
         page(null, *bar, clockIn("k", "Asia/Tokyo"), clockIn("l", "Europe/London", Section.HIDDEN))
         lines.assertCountEquals(0)
@@ -219,7 +278,7 @@ class BarLibraryTest {
         rule.waitForIdle()
         tag("type:clock").assertExists()
         tag("type:memory").assertDoesNotExist()
-        val shown = ItemGroup.entries.flatMap { Items.inGroup(it) }.count { str(it.titleRes).contains(title("clock").take(4), true) || str(it.blurbRes).contains(title("clock").take(4), true) }
+        val shown = listed.count { str(it.titleRes).contains(title("clock").take(4), true) || str(it.blurbRes).contains(title("clock").take(4), true) }
         tag("filter-count").assertTextEquals(count(shown, all))
 
         // Esc empties it, and everything is back.

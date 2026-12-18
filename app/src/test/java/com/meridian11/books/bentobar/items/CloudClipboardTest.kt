@@ -1146,14 +1146,14 @@ class CloudClipboardTest {
         )
         assertEquals(
             listOf("192.168.1.50", "100.80.1.2", "192.168.64.1"),
-            mac.lanIpv4Addresses,
+            mac.rankedLanIpv4Addresses(emptyList()),
         )
         val session = RemoteKeyboardItem.ActiveSession(
             target = mac,
             transportMode = RemoteKeyboardProtocol.MODE_DIRECT,
             customDirectAddress = "10.0.0.2",
         )
-        val candidates = RemoteKeyboardItem.directCandidatesFor(session)
+        val candidates = RemoteKeyboardItem.directCandidatesFor(session, emptyList())
         assertEquals(
             listOf(
                 DirectTargetEndpoint("10.0.0.2", 20001),

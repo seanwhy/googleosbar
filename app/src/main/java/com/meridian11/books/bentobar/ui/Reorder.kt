@@ -44,6 +44,7 @@ import com.meridian11.books.bentobar.data.Position
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.data.partOf
 import com.meridian11.books.bentobar.data.parts
+import com.meridian11.books.bentobar.items.Items
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -224,7 +225,7 @@ class Reorder {
         val item = config.items.firstOrNull { it.id == p.key }
         val c = when (p.from) {
             From.BAR -> item?.takeIf { config.partOf(it) != null }?.let { Carried(it.id, From.BAR, it.type) }
-            From.TYPE -> Carried(Store.newId(), From.TYPE, p.key)
+            From.TYPE -> Carried(Store.newId(), From.TYPE, p.key).takeIf { Items.of(p.key)?.let(config::offers) != false }
         } ?: return false
         // A row of the list is drawn inside its line's insets; a row of the library is as wide as it is.
         val inset = if (p.from == From.BAR) ROW_INSET_DP * density else 0f

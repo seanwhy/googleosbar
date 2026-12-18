@@ -3,12 +3,14 @@ package com.meridian11.books.bentobar.compose
 import android.Manifest
 import android.app.Application
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.meridian11.books.bentobar.bar.MenuSurface
@@ -27,6 +29,8 @@ import com.meridian11.books.bentobar.items.AttentionRunState
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.FaceAnalyzer
 import com.meridian11.books.bentobar.items.FaceSample
+import com.meridian11.books.bentobar.items.HandAnalyzer
+import com.meridian11.books.bentobar.items.HandFrameSample
 import com.meridian11.books.bentobar.items.MenuHost
 import com.meridian11.books.bentobar.ui.Setup
 import org.junit.After
@@ -44,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [37])
+@Config(sdk = [37], qualifiers = "w600dp-h1200dp-mdpi")
 class AttentionMenuTest {
     @get:Rule val rule = createComposeRule()
 
@@ -65,6 +69,11 @@ class AttentionMenuTest {
 
     private class FakeAnalyzer(var sample: FaceSample) : FaceAnalyzer {
         override fun analyze(bitmap: Bitmap, timestampMs: Long): FaceSample = sample
+        override fun close() {}
+    }
+
+    private class FakeHandAnalyzer : HandAnalyzer {
+        override fun analyze(bitmap: Bitmap, timestampMs: Long): HandFrameSample = HandFrameSample()
         override fun close() {}
     }
 
@@ -92,6 +101,7 @@ class AttentionMenuTest {
 
     private val camBefore = AttentionController.cameraFactory
     private val analyzerBefore = AttentionController.analyzerFactory
+    private val handAnalyzerBefore = AttentionController.handAnalyzerFactory
     private val fgsBefore = AttentionController.fgsControl
     private val permBefore = AttentionController.permissionCheck
     private val unlockedBefore = AttentionController.unlockedCheck
@@ -100,6 +110,7 @@ class AttentionMenuTest {
     @Before fun setUp() {
         Env.init(context)
         AttentionController.resetForTest()
+        shadowOf(Looper.getMainLooper()).idle()
         AttentionItem.debug(listOf("off"))
         Store.update { BarConfig(items = listOf(item)) }
         fakeCamera = FakeCamera()
@@ -116,6 +127,7 @@ class AttentionMenuTest {
         fakeFgs = FakeFgs()
         AttentionController.cameraFactory = { fakeCamera }
         AttentionController.analyzerFactory = { fakeAnalyzer }
+        AttentionController.handAnalyzerFactory = { FakeHandAnalyzer() }
         AttentionController.fgsControl = fakeFgs
         AttentionController.permissionCheck = { true }
         AttentionController.unlockedCheck = { true }
@@ -125,8 +137,10 @@ class AttentionMenuTest {
 
     @After fun tearDown() {
         AttentionController.resetForTest()
+        shadowOf(Looper.getMainLooper()).idle()
         AttentionController.cameraFactory = camBefore
         AttentionController.analyzerFactory = analyzerBefore
+        AttentionController.handAnalyzerFactory = handAnalyzerBefore
         AttentionController.fgsControl = fgsBefore
         AttentionController.permissionCheck = permBefore
         AttentionController.unlockedCheck = unlockedBefore
@@ -172,6 +186,7 @@ class AttentionMenuTest {
         val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         fakeCamera.onFrame?.invoke(bmp, 1_000L)
         rule.waitUntil(timeoutMillis = 3_000L) {
+            shadowOf(Looper.getMainLooper()).idle()
             AttentionController.state.value.lastPose != null
         }
         rule.waitForIdle()
@@ -181,15 +196,15 @@ class AttentionMenuTest {
         rule.onNodeWithText("重置校准").assertIsDisplayed()
 
         // Expand preview -> displays preview container; collapse -> hides it again.
-        rule.onNodeWithText("实时画面调试预览").performClick()
+        rule.onNodeWithText("实时画面调试预览").performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("等待摄像头画面…").assertIsDisplayed()
-        rule.onNodeWithText("实时画面调试预览").performClick()
+        rule.onNodeWithText("等待摄像头画面…").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("实时画面调试预览").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText("等待摄像头画面…").assertDoesNotExist()
 
         // Pause monitoring -> stops camera & FGS.
-        rule.onNodeWithText("暂停监测").performClick()
+        rule.onNodeWithText("暂停监测").performScrollTo().performClick()
         rule.waitForIdle()
         assertFalse(AttentionController.state.value.userEnabled)
         assertEquals(1, fakeCamera.closes)

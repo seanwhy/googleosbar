@@ -55,6 +55,7 @@ import com.meridian11.books.bentobar.items.MediaAccess
 import com.meridian11.books.bentobar.items.Meetings
 import com.meridian11.books.bentobar.items.Ticker
 import com.meridian11.books.bentobar.items.Usage
+import com.meridian11.books.bentobar.util.Now
 import com.meridian11.books.bentobar.util.Sym
 import com.meridian11.books.bentobar.util.SymIcon
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,14 @@ internal object SetupRules {
  * None while no registered type needs one.
  */
 internal fun accessRows(types: List<ItemType>): List<Access> = Access.entries.filter { a -> types.any { a in it.needs } }
+
+/**
+ * The accesses Setup has a row for at [now]: those of the [types] the library offers now ([ItemType.offered]) or the
+ * layout has an item of ([placed], the types in it). Holiday cheer's Display over other apps has no row off the season
+ * for someone without the item.
+ */
+internal fun accessRows(types: List<ItemType>, now: Long, placed: Set<String>): List<Access> =
+    accessRows(types.filter { it.offered(now) || it.type in placed })
 
 /**
  * Setup, from [setup] (observed, so a row changes the moment something does): turning BentoBar on, then the
@@ -152,9 +161,11 @@ fun SetupPage(setup: SetupState, declined: Boolean, wontAsk: Set<String>, types:
             Permission("listener", stringResource(R.string.setup_listener_title), if (guarded) listener + "\n" + stringResource(R.string.media_access_restricted) else listener,
                 setup.mediaAccess, running, manage, onAllow = { MediaAccess.openSettings(activity) }, onManage = { MediaAccess.openSettings(activity) },
                 appInfo = if (guarded) ({ MainActivity.openAppInfo(activity) }) else null)
-            // The newer items' accesses, one row for each that an item needs: given, its way to Android's setting; not given,
-            // the way to give it. Notification icons' switch is guarded as Now playing's is, on an install from a download.
-            for (access in accessRows(types)) {
+            // The newer items' accesses, one row for each that an item offered now or in the layout needs: given, its way to
+            // Android's setting; not given, the way to give it. Notification icons' switch is guarded as Now playing's is, on
+            // an install from a download.
+            val layout by Store.config.collectAsState()
+            for (access in accessRows(types, Now.wall(), layout.items.mapTo(HashSet()) { it.type })) {
                 RowLine()
                 val given = access in setup.access
                 val explain = stringResource(Accesses.explain(access))

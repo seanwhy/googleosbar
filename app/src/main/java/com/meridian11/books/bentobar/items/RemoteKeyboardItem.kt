@@ -647,7 +647,10 @@ object RemoteKeyboardItem : ItemType(
         }
     }
 
-    internal fun directCandidatesFor(session: ActiveSession): List<DirectTargetEndpoint> {
+    internal fun directCandidatesFor(
+        session: ActiveSession,
+        localSubnets: List<LocalInterfaceSubnet> = RemoteKeyboardProtocol.currentLocalLanSubnets(),
+    ): List<DirectTargetEndpoint> {
         val out = ArrayList<DirectTargetEndpoint>()
         val seen = HashSet<String>()
         val defaultPort = session.target.directPort.takeIf { it in 1..65535 }
@@ -659,7 +662,6 @@ object RemoteKeyboardItem : ItemType(
         }
         addUnique(session.verifiedDirectEndpoint)
         addUnique(RemoteKeyboardProtocol.parseDirectEndpoint(session.customDirectAddress, defaultPort))
-        val localSubnets = RemoteKeyboardProtocol.currentLocalLanSubnets()
         for (ep in session.target.candidateDirectEndpointsFor(localSubnets)) {
             addUnique(ep)
         }

@@ -20,4 +20,8 @@
     <string name="access_write_settings_title">Modify system settings</string>
     <string name="access_write_settings_explain">For Brightness: sets the screen\'s brightness from the bar.</string>
     <string name="access_write_settings_allow">Allow changing settings</string>
+
+    <string name="access_overlay_title">Display over other apps</string>
+    <string name="access_overlay_explain">Lets Holiday cheer draw snow, Thomas the elf, string lights and confetti over the edges of your screen. They never take a touch, and they go when you switch them off.</string>
+    <string name="access_overlay_allow">Allow display over other apps</string>
 </resources>

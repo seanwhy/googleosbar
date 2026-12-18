@@ -1,11 +1,13 @@
 package com.meridian11.books.bentobar.ui
 
 import com.meridian11.books.bentobar.data.BarConfig
+import com.meridian11.books.bentobar.data.HolidayChoices
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Position
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.data.undone
 import com.meridian11.books.bentobar.data.without
+import com.meridian11.books.bentobar.items.HolidayItem
 import com.meridian11.books.bentobar.items.Items
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -25,10 +27,12 @@ object Undo {
      * item the library [added] with it, the area Look's command put every item in ([allTo]), and the [area] that
      * Remove an area took out with every item of it. Each is what the command says it did, never worked out from the
      * two layouts: one item moved on the Bar page can leave them all in one area too, and an area's one item removed
-     * is not the area removed.
+     * is not the area removed. [asked]: a press of Holiday cheer's Allow was remembered before it
+     * ([HolidayChoices.State.asked], which Holiday cheer leaving the layout forgets): an Undo that brings the item back
+     * brings the press back with it.
      */
     data class Kept(val before: BarConfig, val after: BarConfig, val removed: String? = null, val added: String? = null, val allTo: Position? = null,
-                    val area: Position? = null)
+                    val area: Position? = null, val asked: Boolean = false)
 
     val last = MutableStateFlow<Kept?>(null)
 
@@ -79,10 +83,12 @@ object Undo {
     /** Makes [step] the layout's next change and keeps it to be undone. False if it changed nothing: then nothing is kept. */
     fun change(removed: String? = null, added: String? = null, allTo: Position? = null, area: Position? = null, step: (BarConfig) -> BarConfig): Boolean {
         val before = Store.config.value
+        // Before the Store forgets it, if this change takes Holiday cheer out.
+        val asked = HolidayChoices.state.value.asked
         synchronized(lock) { pending = before }
         try {
             Store.update(step)
-            return note(before, removed, added, allTo, area)
+            return note(before, removed, added, allTo, area, asked)
         } finally {
             synchronized(lock) { pending = null }
         }
@@ -90,13 +96,15 @@ object Undo {
 
     /**
      * Keeps what the Store did since [before] as the change to undo (for a command that is the Store's own: Duplicate and
-     * the library's +, which only add, so nothing of [before] is out of the layout in between and nothing is [pending]).
+     * the library's +, which only add, so nothing of [before] is out of the layout in between and nothing is [pending],
+     * and a press of Holiday cheer's Allow is still as it was: [asked]).
      */
-    fun note(before: BarConfig, removed: String? = null, added: String? = null, allTo: Position? = null, area: Position? = null): Boolean {
+    fun note(before: BarConfig, removed: String? = null, added: String? = null, allTo: Position? = null, area: Position? = null,
+             asked: Boolean = HolidayChoices.state.value.asked): Boolean {
         val after = Store.config.value
         if (after == before) return false
         val old = last.value
-        last.value = Kept(before, after, removed, added, allTo, area)
+        last.value = Kept(before, after, removed, added, allTo, area, asked)
         over.value = null
         letGo(old)
         return true
@@ -180,6 +188,8 @@ object Undo {
      */
     fun offered(kept: Kept, now: BarConfig): Boolean = kept !== lapsed && now.undone(kept.before, kept.after) != null
 
+    private fun BarConfig.hasHoliday() = items.any { it.type == HolidayItem.type }
+
     /** The item the library's last + put in the bar, while that can still be taken back. */
     fun added(kept: Kept?, now: BarConfig): ItemConfig? {
         val id = kept?.added ?: return null
@@ -191,14 +201,19 @@ object Undo {
 
     /**
      * Takes the last change back, once. False when there is none, or when the layout was arranged otherwise since (in
-     * the bar's own menu, by a pasted layout): then it is dropped and nothing changes.
+     * the bar's own menu, by a pasted layout): then it is dropped and nothing changes. Holiday cheer brought back brings
+     * back a press of its Allow that it left with ([Kept.asked]); one that is not undone stays forgotten.
      */
     fun undo(): Boolean {
         val kept = last.value ?: return false
         // Offered, and held while it is written, in one step: a sweep can't let its items go in between.
         val back = synchronized(lock) { offered(kept, Store.config.value).also { if (it) pending = kept.before } }
         try {
-            if (back) Store.update { it.undone(kept.before, kept.after) ?: it }
+            if (back) {
+                val had = Store.config.value.hasHoliday()
+                Store.update { it.undone(kept.before, kept.after) ?: it }
+                if (kept.asked && !had && Store.config.value.hasHoliday()) HolidayChoices.update { it.copy(asked = true) }
+            }
             last.value = null
             over.value = null
         } finally {

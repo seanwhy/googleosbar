@@ -6,10 +6,14 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.runtime.Immutable
+import com.meridian11.books.bentobar.data.HolidayChoices
+import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.data.Uses
 import com.meridian11.books.bentobar.items.Access
 import com.meridian11.books.bentobar.items.Accesses
 import com.meridian11.books.bentobar.items.Env
+import com.meridian11.books.bentobar.items.HolidayItem
+import com.meridian11.books.bentobar.items.HolidayRules
 import com.meridian11.books.bentobar.items.MediaAccess
 import com.meridian11.books.bentobar.items.Notify
 import com.meridian11.books.bentobar.items.Usage
@@ -80,6 +84,10 @@ object Setup {
             sideloaded = Env.sideloaded(),
             access = Access.entries.filter { Accesses.granted(app, it) }.toSet(),
         )
+        // Holiday cheer's own Allow was pressed and "Display over other apps" is given now: its main effects come on, once.
+        // Only with the item in the layout, as its layer has it: a press of its Allow goes with the item.
+        if (Store.config.value.items.any { it.type == HolidayItem.type })
+            HolidayChoices.update { HolidayRules.afterAllow(it, Access.OVERLAY in state.value.access) }
         // A running timer's alarm, and a Focus session's, is exact only while exact alarms are allowed and used: follow a change.
         if (state.value.exactAlarms != before.exactAlarms) {
             com.meridian11.books.bentobar.items.Timers.reschedule()

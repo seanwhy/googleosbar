@@ -23,6 +23,7 @@ import androidx.annotation.StringRes
 import com.meridian11.books.bentobar.BuildConfig
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.BarService
+import com.meridian11.books.bentobar.data.HolidayChoices
 import com.meridian11.books.bentobar.data.MeetingChoices
 import com.meridian11.books.bentobar.data.Online
 import com.meridian11.books.bentobar.data.Store
@@ -77,6 +78,12 @@ object Env {
         MeetingChoices.init(app.noBackupFilesDir)
         MeetingChoices.writer = Background.executor("choices")
         MeetingChoices.onChange = { Background.onMain { Calendar.choicesChanged() } }
+        // Holiday cheer's choices: the device's, beside those and no part of the layout. What runs follows them, and a snow
+        // or a visit that had a time ended with the process that ran it.
+        HolidayChoices.init(app.noBackupFilesDir)
+        HolidayChoices.writer = Background.executor("choices")
+        HolidayChoices.onChange = { before, after -> HolidayRun.follow(before, after) }
+        HolidayRun.resume()
         wireOnline()
         FlightItem.sweepAtStart()
         NowPlaying.init(app)

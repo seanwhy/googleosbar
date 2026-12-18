@@ -22,6 +22,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.WindowMetrics
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.data.HiddenMode
+import com.meridian11.books.bentobar.data.HolidayChoices
 import com.meridian11.books.bentobar.data.areasInUse
 import com.meridian11.books.bentobar.data.carrierOverflow
 import com.meridian11.books.bentobar.data.chevronOpensMenu
@@ -58,6 +60,8 @@ import com.meridian11.books.bentobar.items.Chips
 import com.meridian11.books.bentobar.items.CloudClipboardItem
 import com.meridian11.books.bentobar.items.DisplaysItem
 import com.meridian11.books.bentobar.items.Env
+import com.meridian11.books.bentobar.items.HolidayItem
+import com.meridian11.books.bentobar.items.HolidayRules
 import com.meridian11.books.bentobar.items.RemoteKeyboardItem
 import com.meridian11.books.bentobar.items.RemoteKeyboardReceiver
 import com.meridian11.books.bentobar.items.RemoteKeyboardTextRules
@@ -66,6 +70,8 @@ import com.meridian11.books.bentobar.items.LocalPointerKind
 import com.meridian11.books.bentobar.items.Items
 import com.meridian11.books.bentobar.items.Settle
 import com.meridian11.books.bentobar.items.Ticker
+import com.meridian11.books.bentobar.ui.Motion
+import com.meridian11.books.bentobar.util.Now
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -262,6 +268,23 @@ class BarController(private val service: AccessibilityService) {
     /** Keep awake: a flag on the visible strip's window, a wake lock while no strip is visible to carry it. */
     private val awake = KeepAwake(main, pm, km, scope, strips.map { it.window }) { awakeWindow() }
 
+    /** Holiday cheer's effects over the screen's edges: told what each look at the bar found, and nothing more. */
+    private val holiday = HolidayLayer(service, main, scope)
+    /** What the last look found for them; the strip's own facts are filled in each time they are told ([tellHoliday]). */
+    private var holidayFacts = HolidayRules.LayerFacts(stripOnView = false, appUnderBar = false, keyboardUp = false,
+        panelOver = false, presenting = false, motionOff = false, inSeason = false)
+    /** An app's window lies against the bar's lower edge: the lights fade out, so they never cover its title bar. */
+    private var appAgainstBar = false
+    /** What of the layout the effects go by ([tellHoliday] from [onConfig] only when it changed). */
+    private var lastHoliday: Triple<Boolean, Boolean, String?>? = null
+    /**
+     * The home screen's window, as the last look with a taskbar listed found it ([HolidayGeometry.home]): with the taskbar
+     * hidden it lies under the bar alone, which is no full-screen app.
+     */
+    private var holidayHome: Int? = null
+    /** A [check] is under way: what the strips' coming and going would tell the holiday effects is told once, at its end. */
+    private var checking = false
+
     /**
      * Presses outside the bar are heard by one strip's window alone (the first on view: [PopupRules.watchingArea]), and
      * only while hidden items are out: one press is heard once, in however many windows the bar is. Asked again when
@@ -306,6 +329,20 @@ class BarController(private val service: AccessibilityService) {
     }
     private var snap: BarSnapshot? = null
     private var overlayIds = emptySet<Int>()
+    /**
+     * Holiday cheer's Thomas window (2.5.1) as the window list has it: it takes a click, so Android lists it and tells of
+     * every move it makes. Found by where the layer put it ([HolidayGeometry.thomasListed]); none until a look found it.
+     */
+    private var thomasIds = emptySet<Int>()
+    /** Every window the last look listed: a window event of one no look has seen may be Thomas's, not known yet. */
+    private var seenIds = emptySet<Int>()
+    /**
+     * A look soon, to find Thomas's window while it moves and is not known yet: its moves, many a second, would else put
+     * every look off. Once a look missed it (it listed a window like his that matched none of his places), the next waits
+     * [FIND_THOMAS_MS].
+     */
+    private val findThomas = Runnable { check(full = false) }
+    private var thomasMissedAt = 0L
     /** The windows in the status bar's shape whose root is not SystemUI's ([BarRules.findBar] passes them over). */
     private val notBar = HashSet<Int>()
     /** The areas whose strip the pointer is over: an Exit from one strip can arrive after the Enter of the next. */
@@ -427,6 +464,7 @@ class BarController(private val service: AccessibilityService) {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
         })
         colors.start()
+        holiday.start()
         scope.launch { Store.config.collect { onConfig() } }
         awake.start()
         scan()
@@ -463,6 +501,8 @@ class BarController(private val service: AccessibilityService) {
         // Before the strip goes, which would ask keep awake for a wake lock in its place.
         RemoteKeyboardReceiver.onServiceStopped()
         awake.stop()
+        // Its windows go with it; what it ran was the bar's, and a new bar starts the drift anew.
+        holiday.stop()
         DisplaysItem.follow(false)
         leaveScreen()
         // Nothing is revealed once this controller is gone: the ticker outlives it, in the process.
@@ -488,6 +528,9 @@ class BarController(private val service: AccessibilityService) {
         showing = false // before the windows go: a measure on its way finds the bar gone
         for (strip in strips) strip.hide()
         noteOnView()
+        // The holiday effects show only with the bar: their windows go, and what runs waits for its return. A check that
+        // hides the bar tells them so at its end.
+        if (!checking) holiday.hide()
         // Readings still to come were for a strip that is gone: its return asks again.
         colors.stripLeft()
         awake.update()
@@ -522,6 +565,7 @@ class BarController(private val service: AccessibilityService) {
         if (onView.value.isEmpty() != none) {
             trace("strip ${if (none) "on view" else "off view"}")
             colors.contentChanged(!none)
+            if (!checking) tellHoliday(measure = false)
         }
     }
 
@@ -565,9 +609,18 @@ class BarController(private val service: AccessibilityService) {
                         }
                     }
                 }
+                // Holiday cheer's Thomas window walking with him says nothing of the bar; a window no look has seen yet, while
+                // his is up, may be his, not known yet: a look finds it soon, and its moves don't put off a look on its way.
                 // Only windows appearing, going or moving can hide or cover the bar; titles, focus
                 // and stacking changes (every page load, every terminal command) can't.
-                if (e.windowChanges and RELEVANT == 0) return
+                val c = e.windowChanges
+                val does = HolidayGeometry.thomasEvent(e.windowId, thomasIds, seenIds, holiday.thomasUp,
+                    added = c and AccessibilityEvent.WINDOWS_CHANGE_ADDED != 0, removed = c and AccessibilityEvent.WINDOWS_CHANGE_REMOVED != 0,
+                    bounds = c and AccessibilityEvent.WINDOWS_CHANGE_BOUNDS != 0, lookPending = main.hasCallbacks(quickCheck))
+                if (does and HolidayGeometry.FIND != 0 && !main.hasCallbacks(findThomas)) {
+                    main.postDelayed(findThomas, maxOf(150L, thomasMissedAt + FIND_THOMAS_MS - SystemClock.uptimeMillis()))
+                }
+                if (does and HolidayGeometry.LOOK == 0) return
                 // The status bar animates in and out: look again as the animation settles.
                 main.removeCallbacks(quickCheck)
                 for (delay in longArrayOf(100, 450, 900)) main.postDelayed(quickCheck, delay)
@@ -626,6 +679,14 @@ class BarController(private val service: AccessibilityService) {
         if (Ticker.running) Ticker.refresh()
         BarRules.geometry(cfg).let { if (it != lastGeometry) { lastGeometry = it; scan() } }
         BarRules.chipInputs(cfg).let { if (it != lastChip) { lastChip = it; Chips.update(service) } }
+        // The holiday effects: an item that came gets a look at the bar (nothing was read for them without one); presenting
+        // or the motion changed is told. An item that went ends its effects in the layer, which follows the layout.
+        Triple(cfg.presenting, cfg.noAnimations, cfg.items.firstOrNull { it.type == HolidayItem.type }?.id).let {
+            if (it == lastHoliday) return@let
+            val came = it.third != null && lastHoliday?.third == null
+            lastHoliday = it
+            if (came) main.post(quickCheck) else tellHoliday(measure = false)
+        }
     }
 
     // ---- where the status bar is -------------------------------------------------------------
@@ -646,13 +707,27 @@ class BarController(private val service: AccessibilityService) {
      */
     private fun check(full: Boolean) {
         if (!started) return
+        checking = true
+        try { look(full) } finally { checking = false }
+    }
+
+    /** [check]'s look, which ends in telling the holiday effects what it found ([holidayLook]). */
+    private fun look(full: Boolean) {
         val metrics = wm.currentWindowMetrics
         val screenW = metrics.bounds.width()
         val inset = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
         val maxH = (if (inset > 0) inset else (48 * density).toInt()) + 4
-        val windows = runCatching { service.windows }.getOrDefault(emptyList())
+        val all = runCatching { service.windows }.getOrDefault(emptyList())
         // Plain facts from here on: what kind each window is and where, and nothing of what is in it.
-        val listed = windows.map { StatusBarScan.fact(it) }
+        val facts = all.map { StatusBarScan.fact(it) }
+        // Holiday cheer's Thomas window is BentoBar's own and says nothing of the bar: left out, the windows and their facts alike.
+        val placed = holiday.thomasPlaced()
+        val ids = HolidayGeometry.thomasListed(facts, placed, thomasIds)
+        thomasIds = ids
+        seenIds = facts.mapTo(HashSet()) { it.id }
+        if (HolidayGeometry.thomasMissed(facts, placed, ids)) thomasMissedAt = SystemClock.uptimeMillis()
+        val windows = if (ids.isEmpty()) all else all.filterIndexed { i, _ -> facts[i].id !in ids }
+        val listed = if (ids.isEmpty()) facts else facts.filter { it.id !in ids }
         overlayIds = listed.filter { it.kind == WindowFact.Kind.OVERLAY }.map { it.id }.toSet()
         // A window found not to be SystemUI's is passed over while it is listed; one that left the list is forgotten.
         notBar.retainAll(listed.mapTo(HashSet()) { it.id })
@@ -698,6 +773,49 @@ class BarController(private val service: AccessibilityService) {
                 "enabled=${cfg.enabled} interactive=$interactive locked=$locked)")
             leaveScreen()
         }
+        // A window like Thomas's that matched none of his places is no panel, taskbar or home screen to the effects.
+        holidayLook(metrics, HolidayGeometry.forEffects(listed, placed), s)
+    }
+
+    /**
+     * Holiday cheer's effects ([HolidayLayer]) hear what this look found, from what it has already: the windows' kinds and
+     * places, the window metrics and [neighbours]. Nothing more is read for them, and nothing at all without a Holiday item
+     * in the layout. A full-screen app that kept the bar, the keyboard, or a panel of the system's over where the snow
+     * falls hides them.
+     */
+    private fun holidayLook(metrics: WindowMetrics, listed: List<WindowFact>, s: BarSnapshot?) {
+        if (Store.config.value.items.none { it.type == HolidayItem.type }) return
+        val insets = metrics.windowInsets
+        val screen = metrics.bounds.box()
+        val g = HolidayGeometry.of(screen, insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top,
+            insets.getInsets(WindowInsets.Type.navigationBars()).bottom, density)
+        val snow = listOf(g.left, g.right, g.ground)
+        holidayHome = HolidayGeometry.home(listed, neighbours.under, screen, holidayHome)
+        holidayFacts = holidayFacts.copy(
+            appUnderBar = HolidayGeometry.fullScreenApp(listed, neighbours.under, screen, holidayHome),
+            keyboardUp = insets.isVisible(WindowInsets.Type.ime()),
+            panelOver = HolidayGeometry.panelOver(listed, s?.windowId, snow, screen,
+                ours = snow + listOf(g.lights, g.confetti, g.left(underLights = true), g.right(underLights = true))),
+        )
+        appAgainstBar = neighbours.against.isNotEmpty()
+        tellHoliday(measure = true)
+    }
+
+    /**
+     * Tells the holiday effects where things stand: what the last look found, whether a strip is on view, presenting, the
+     * motion, the season, and where the Holiday item is drawn on the screen (the confetti bursts from it). With [measure]
+     * (from [check] alone) they read the window metrics and ask for the access again. Nothing without a Holiday item.
+     */
+    private fun tellHoliday(measure: Boolean) {
+        if (!started) return
+        val cfg = Store.config.value
+        val id = cfg.items.firstOrNull { it.type == HolidayItem.type }?.id ?: return
+        val at = strips.firstOrNull { it.shown && id in it.placed }?.let { strip ->
+            val where = strip.locationOnScreen()
+            Rect(strip.placed.getValue(id)).apply { offset(where[0], where[1]) }
+        }
+        holiday.update(holidayFacts.copy(stripOnView = showing && onView.value.isNotEmpty(), presenting = cfg.presenting,
+            motionOff = Motion.scale(service) == 0f, inSeason = HolidayRules.inSeason(HolidayRules.local(Now.wall()))), appAgainstBar, at, measure)
     }
 
     /** adb `debug trace on|off`: logs every move and resize with its cause, to chase jitter. */
@@ -794,6 +912,7 @@ class BarController(private val service: AccessibilityService) {
     private fun StripHost(strip: AreaStrip) {
         val cfg by Store.config.collectAsState()
         val states by Ticker.states.collectAsState()
+        val holidayChoices by HolidayChoices.state.collectAsState()
         val entries = { list: List<ItemConfig> -> list.map { StripEntry(it, states[it.id] ?: Ticker.placeholder(it)) } }
         // While dragging, the bar shows the order the item would land in.
         val items = dragPreview.value?.let { (id, at) -> cfg.items.moved(id, Section.SHOWN, at) } ?: cfg.items
@@ -849,6 +968,8 @@ class BarController(private val service: AccessibilityService) {
                 // The item a popup belongs to: an item's popup and its right-click menu are the item's, the ‹ menu is ‹'s.
                 open = menus.menuKey?.owner?.ifEmpty { null }.takeIf { menus.menuStrip === strip },
                 onReach = { reach.intValue = it },
+                // Snow in the bar falls in the Holiday item's own strip.
+                snow = HolidayLayerRules.barSnow(holidayChoices, cfg, strip.area, HolidayRules.inSeason(HolidayRules.local(Now.wall()))),
             )
         }
     }
@@ -1428,7 +1549,7 @@ class BarController(private val service: AccessibilityService) {
         val iy = y.toInt()
         val rect = Rect()
         for (w in wins) {
-            if (w.id == targetWinId || w.id in overlayIds || w.type == WINDOW_TYPE_CONTROL) continue
+            if (w.id == targetWinId || w.id in overlayIds || w.id in thomasIds || w.type == WINDOW_TYPE_CONTROL) continue
             if (w.displayId != displayId || w.layer <= targetLayer) continue
             w.getBoundsInScreen(rect)
             if (rect.contains(ix, iy)) return true
@@ -1821,13 +1942,15 @@ class BarController(private val service: AccessibilityService) {
             "scan" -> { scan(); "snap=$snap" }
             "sample" -> { colors.sampleNow(); "sampling" }
             "trace" -> { tracing = cmd.getOrNull(1) != "off"; "trace=$tracing" }
+            "holiday-layer" -> holiday.dump()
+            "holiday-poke" -> holiday.pokeSaid()
             else -> "unknown"
         }
     }
 
     companion object {
         private const val WINDOW_TYPE_CONTROL = 7
-        private const val RELEVANT = AccessibilityEvent.WINDOWS_CHANGE_ADDED or AccessibilityEvent.WINDOWS_CHANGE_REMOVED or
-            AccessibilityEvent.WINDOWS_CHANGE_BOUNDS
+        /** After a look that missed Holiday cheer's Thomas window, the next one to find it waits this long, in ms. */
+        private const val FIND_THOMAS_MS = 2_000L
     }
 }

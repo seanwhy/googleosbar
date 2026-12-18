@@ -137,9 +137,10 @@ interface MenuHost {
 
 /**
  * The accesses the newer types cannot work without, each given in Android's own settings (the camera in its own dialog
- * first). [Accesses] says each in words, asks Android whether it is given and opens where it is.
+ * first). [Accesses] says each in words, asks Android whether it is given and opens where it is. [OVERLAY] is "Display
+ * over other apps", for Holiday cheer's effects.
  */
-enum class Access { CAMERA, NOTICES, DO_NOT_DISTURB, WRITE_SETTINGS }
+enum class Access { CAMERA, NOTICES, DO_NOT_DISTURB, WRITE_SETTINGS, OVERLAY }
 
 /** Moments at which a type gives back what outlives the bar being on screen (a mute, a Do Not Disturb rule, a light). */
 enum class Settle {
@@ -234,6 +235,31 @@ abstract class ItemType(
      * [notificationAccess]; only the newer ones use this.
      */
     open val needs: List<Access> = emptyList()
+
+    /**
+     * Whether [item]'s options show the line for [access] (one of [needs]) while Android has not given it: always, unless
+     * the type wants it only at some times or for some of its choices (Holiday cheer: in its season). Composable, so that
+     * a type observes what it reads and the line follows a change of it.
+     */
+    @Composable open fun wantsNow(item: ItemConfig, access: Access): Boolean = true
+
+    /** What the line for [access] says in the item's options: [Accesses.explain], unless the type asks in words of its own. */
+    @StringRes open fun explain(access: Access): Int = Accesses.explain(access)
+
+    /** The words of that line's button: [Accesses.allow], unless the type's own words ask for it. */
+    @StringRes open fun allow(access: Access): Int = Accesses.allow(access)
+
+    /**
+     * The item's own button for [access] was pressed, just before Android's page or dialog for it opens: a type that does
+     * something once it is given remembers the press here (Holiday cheer). Main thread.
+     */
+    open fun onAllow(access: Access) {}
+
+    /** One item of it per bar (Holiday cheer): while the layout has one, the library doesn't offer another, nor does Duplicate. */
+    open val single: Boolean = false
+
+    /** Whether the library offers it at [now] (wall-clock time): always, unless the type is for a season. */
+    open fun offered(now: Long): Boolean = true
 
     /**
      * Speaks up now and then (Now playing, Device batteries, Heat): the library's + puts it under the

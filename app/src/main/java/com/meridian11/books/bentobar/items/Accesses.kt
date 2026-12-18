@@ -23,6 +23,7 @@ object Accesses {
             Access.NOTICES -> NoticeAccess.granted(context)
             Access.DO_NOT_DISTURB -> context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
             Access.WRITE_SETTINGS -> Settings.System.canWrite(context)
+            Access.OVERLAY -> Settings.canDrawOverlays(context)
         }
     }.getOrDefault(false)
 
@@ -39,6 +40,7 @@ object Accesses {
             Access.NOTICES -> NoticeAccess.openSettings(context)
             Access.DO_NOT_DISTURB -> Env.launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             Access.WRITE_SETTINGS -> Env.launch(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + context.packageName)))
+            Access.OVERLAY -> Env.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
         }
     }
 
@@ -48,6 +50,7 @@ object Accesses {
         Access.NOTICES -> R.string.access_notices_title
         Access.DO_NOT_DISTURB -> R.string.access_do_not_disturb_title
         Access.WRITE_SETTINGS -> R.string.access_write_settings_title
+        Access.OVERLAY -> R.string.access_overlay_title
     }
 
     /** What it is for, and what BentoBar does not do with it. */
@@ -56,6 +59,7 @@ object Accesses {
         Access.NOTICES -> R.string.access_notices_explain
         Access.DO_NOT_DISTURB -> R.string.access_do_not_disturb_explain
         Access.WRITE_SETTINGS -> R.string.access_write_settings_explain
+        Access.OVERLAY -> R.string.access_overlay_explain
     }
 
     /** The button that leads to it, in an item's options and its popup. */
@@ -64,5 +68,6 @@ object Accesses {
         Access.NOTICES -> R.string.access_notices_allow
         Access.DO_NOT_DISTURB -> R.string.access_do_not_disturb_allow
         Access.WRITE_SETTINGS -> R.string.access_write_settings_allow
+        Access.OVERLAY -> R.string.access_overlay_allow
     }
 }

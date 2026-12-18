@@ -62,6 +62,7 @@ object Items {
         PrompterItem,
         MirrorItem,
         AttentionItem,
+        HolidayItem,
         // Online
         WeatherItem,
         AirItem,

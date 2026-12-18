@@ -336,13 +336,19 @@ internal class BarEdit(private val res: Resources, side: MutableState<PanelSide>
 
     /**
      * The + on a type: a fresh item of it, in the area in use or the one "Add to" names, under the line if the type
-     * comes waiting on its rule. The bar's list goes to the new row; the keyboard stays on the +.
+     * comes waiting on its rule. The bar's list goes to the new row; the keyboard stays on the +. A type that can't work
+     * without an access Android has not given now ([turnsToOptions]) has its new item selected instead, the panel on
+     * its options, which ask for it first; the keyboard, if it was on the + ([focus]), goes to the new row.
      */
-    fun add(type: ItemType) {
+    fun add(type: ItemType, focus: Boolean = false) {
         said = null
         val before = Store.config.value
+        if (!before.offers(type)) return
         val id = Store.addFresh(type, target())
-        if (Undo.note(before, added = id)) moved(id, focus = false)
+        if (!Undo.note(before, added = id)) return
+        val turns = turnsToOptions(type)
+        moved(id, focus = turns && focus)
+        if (turns) select(id)
         if (type.type == "cloud_clipboard" && !com.meridian11.books.bentobar.items.CloudClipboardItem.hasAllFilesAccess(com.meridian11.books.bentobar.items.Env.app)) {
             MainActivity.current?.let { act ->
                 Notice.post("已添加云剪切板 · 上传本地文件需开启文件读取权限", "去开启") {
@@ -351,6 +357,13 @@ internal class BarEdit(private val res: Resources, side: MutableState<PanelSide>
             }
         }
     }
+
+    /**
+     * Added in this window, [type] goes straight to its options: it needs an access ([ItemType.needs]) that Android has
+     * not given now (Holiday cheer's "Display over other apps"). Only the library's + and a drop from it ask this: an item
+     * a pasted layout, a restore or the debug hook brings turns nothing.
+     */
+    private fun turnsToOptions(type: ItemType) = type.needs.any { it !in Setup.state.value.access }
 
     fun always(id: String) = change(id) { it.show(id) }
 
@@ -401,6 +414,8 @@ internal class BarEdit(private val res: Resources, side: MutableState<PanelSide>
             if (c.from != From.BAR) landed = c.id
             val changed = Undo.change(added = c.id.takeIf { c.from != From.BAR }) { it.dropped(c, drop) }
             if (changed) moved(c.id, focus = false)
+            // A type from the library, as its + would have it.
+            if (changed && c.from != From.BAR && Items.of(c.type)?.let(::turnsToOptions) == true) select(c.id)
             changed
         }
         Drop.Off -> {
@@ -448,7 +463,8 @@ internal class BarEdit(private val res: Resources, side: MutableState<PanelSide>
     fun duplicate(id: String) {
         val before = Store.config.value
         val item = item(id) ?: return
-        if (Items.of(item.type) == null || before.partOf(item) == null) return
+        val type = Items.of(item.type)
+        if (type == null || before.partOf(item) == null || !before.offers(type)) return
         val focus = focusedRow == id
         val copy = Store.duplicate(item)
         if (!Undo.note(before)) return
@@ -573,9 +589,10 @@ internal fun BarPage(selected: String?, onSelect: (String?) -> Unit, turn: Int =
         reorder.onDrop = edit::dropped
         edit.settle(kept, fold, lanes.on.size)
     }
-    // Only an item in the bar is selected.
+    // Only an item in the bar is selected. Judged against the layout as it is when the let-go would act, not as this frame
+    // collected it: right after the + or a drop the selection can reach a frame before the collected layout has the new item.
     val left = selected != null && item == null
-    LaunchedEffect(selected, left) { if (left) edit.left() }
+    LaunchedEffect(selected, left) { if (left && Store.config.value.items.none { it.id == selected }) edit.left() }
     LaunchedEffect(turn) { if (turn > 0 && selected != null) edit.side = PanelSide.OPTIONS }
     // A reason is read, then the line is the preview's hint again.
     LaunchedEffect(edit.said) {

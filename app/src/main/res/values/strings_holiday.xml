@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Holiday cheer: the snowflake that counts the days, and its menu of snow, Thomas the elf, string lights and New Year's
+     confetti. Every name here starts with holiday_ or item_holiday_. The elf is called Thomas in every text. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="item_holiday_title">Holiday cheer</string>
+    <string name="item_holiday_desc">The days to Christmas and the new year, with snow, Thomas the elf and string lights</string>
+
+    <!-- The bar, by the date: the days to Christmas Day ("13 days"). -->
+    <plurals name="holiday_bar_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="holiday_bar_eve">Christmas Eve</string>
+    <string name="holiday_bar_christmas">Merry Christmas</string>
+    <!-- 26 to 30 December: %1$d the days to 1 January, %2$d the year that starts then ("5 days to 2027"). -->
+    <plurals name="holiday_bar_days_to">
+        <item quantity="one">%1$d day to %2$d</item>
+        <item quantity="other">%1$d days to %2$d</item>
+    </plurals>
+    <!-- 31 December: the hours to midnight, and in the last hour the minutes; %2$d is the coming year. -->
+    <string name="holiday_bar_hours_to">%1$d h to %2$d</string>
+    <string name="holiday_bar_minutes_to">%1$d min to %2$d</string>
+    <!-- 1 January: %1$d is the year that started. -->
+    <string name="holiday_bar_happy">Happy %1$d</string>
+
+    <!-- Spoken, and the menu's head: the same in full words. -->
+    <plurals name="holiday_desc_days">
+        <item quantity="one">%1$d day until Christmas</item>
+        <item quantity="other">%1$d days until Christmas</item>
+    </plurals>
+    <plurals name="holiday_desc_days_to">
+        <item quantity="one">%1$d day until %2$d</item>
+        <item quantity="other">%1$d days until %2$d</item>
+    </plurals>
+    <plurals name="holiday_desc_hours_to">
+        <item quantity="one">%1$d hour until %2$d</item>
+        <item quantity="other">%1$d hours until %2$d</item>
+    </plurals>
+    <plurals name="holiday_desc_minutes_to">
+        <item quantity="one">%1$d minute until %2$d</item>
+        <item quantity="other">%1$d minutes until %2$d</item>
+    </plurals>
+    <!-- The menu's head from 2 to 6 January, and out of the season: %1$s is a date as the device writes it ("January 6"). -->
+    <string name="holiday_until">Until %1$s</string>
+    <string name="holiday_back_on">Back on %1$s</string>
+
+    <!-- The menu. -->
+    <string name="holiday_bar_snow">Snow in the bar</string>
+    <string name="holiday_sides">Snow down the sides</string>
+    <string name="holiday_how_much">How much</string>
+    <string name="holiday_amount_light">Light</string>
+    <string name="holiday_amount_steady">Steady</string>
+    <string name="holiday_amount_heavy">Heavy</string>
+    <string name="holiday_settle">Settle on the taskbar</string>
+    <string name="holiday_sweep">Sweep the drift away</string>
+    <string name="holiday_elf">Thomas the elf</string>
+    <!-- While Thomas visits: the minutes left, rounded up. -->
+    <string name="holiday_elf_left">%1$d min left</string>
+    <string name="holiday_elf_no_end">Until you send him home</string>
+    <!-- The Thomas line's detail while Santa's sleigh is on its way to take him home. -->
+    <string name="holiday_elf_going">Going home</string>
+    <!-- Thomas's tricks: under him in the menu while he is on, and in the options with a line of help each. -->
+    <string name="holiday_deer">Reindeer drops by</string>
+    <string name="holiday_deer_help">Now and then; Thomas hides up a side until it trots off</string>
+    <string name="holiday_shovel">Shovels the drift</string>
+    <string name="holiday_shovel_help">He clears a stretch where the snow is deep</string>
+    <string name="holiday_snowman">Builds a snowman</string>
+    <string name="holiday_snowman_help">Now and then; it melts after he goes home</string>
+    <string name="holiday_lights">String lights</string>
+    <string name="holiday_confetti">Confetti at midnight</string>
+    <string name="holiday_confetti_detail">New Year\'s Eve</string>
+    <!-- The menu's line that opened the game, To the sleigh, in a window of its own. Shown nowhere since 2.5.1, which hides
+         the game (docs/design/2.5/game.md); kept with the hidden game for when it comes back. -->
+    <string name="holiday_play" tools:ignore="UnusedResources">Play with Thomas</string>
+    <!-- While Android hasn't given Display over other apps: the first line of the menu and of the item's options, with Allow. -->
+    <string name="holiday_ask">Snow down the sides, Thomas the elf, string lights and confetti draw over the edges of other apps, so Android asks you to allow that once.</string>
+    <!-- %1$s: the season's last day as the device writes it ("January 6"). -->
+    <string name="holiday_note">Pauses while an app is full screen or a panel is open. The season ends on %1$s.</string>
+    <string name="holiday_paused_motion">Paused: No animations is on</string>
+    <string name="holiday_paused_system">Paused: animations are off in Android\'s settings</string>
+    <string name="holiday_paused_presenting">Paused while presenting</string>
+
+    <!-- The item's options in the settings window. -->
+    <string name="holiday_how_much_snow">How much snow</string>
+    <string name="holiday_snow_for">Snow falls for</string>
+    <string name="holiday_snow_for_15m">15 minutes</string>
+    <string name="holiday_snow_for_1h">An hour</string>
+    <string name="holiday_snow_for_always">Until I stop it</string>
+    <string name="holiday_elf_for">Thomas visits for</string>
+    <string name="holiday_elf_for_10m">10 minutes</string>
+    <string name="holiday_elf_for_always">Until I send him home</string>
+    <string name="holiday_light_colors">Light colors</string>
+    <string name="holiday_lights_classic">Classic</string>
+    <string name="holiday_lights_warm">Warm white</string>
+    <string name="holiday_lights_mint">BentoBar mint</string>
+    <!-- About › Privacy, item by item. -->
+    <string name="holiday_privacy">Holiday cheer draws snow down the sides, Thomas the elf and his visitors, string lights and confetti over the edges of other apps, with Android\'s Display over other apps access, which it asks for when you add the item, and in its menu while the access is missing. Only Thomas takes a click or a tap, on him or just ahead of him as he walks, and only while he walks or stands: it makes him turn around, jump or shovel; while he is busy, a click on him reaches the app beneath, as it does everywhere else. Nothing else of them takes one, and they read nothing on the screen. While one of them is up, Android shows its own silent notification, BentoBar is displaying over other apps. Which of them you switch on stays on this device: not in your layout, a copied layout or a backup. Nothing is sent.</string>
+    <!-- %1$s: the season's last day as the device writes it ("January 6"). -->
+    <string name="holiday_options_note">These belong to this device: a layout copied to another one turns nothing on. Effects pause while an app is full screen or a panel is open, in Presenting mode and with No animations; removing the item ends them, and the season ends on %1$s.</string>
+</resources>

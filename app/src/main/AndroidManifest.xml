@@ -49,6 +49,10 @@
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Holiday cheer's snow down the sides, Thomas the elf, string lights and confetti: off until the user allows "Display
+         over other apps" in Android's settings, and drawn only while one of them is switched on. Untouchable windows: they
+         never take a touch. The accessibility service draws none of them. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- The app picker for app shortcuts and folders lists launchable apps only. -->
     <queries>
@@ -118,6 +122,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+
+        <!-- "To the sleigh", Play with Thomas: the holiday game, an ordinary window of its own. Only BentoBar opens it, in
+             a task of its own so that it stands beside the settings window. Hidden since 2.5.1: nothing in the app
+             opens it, only a debug build's hook (`./bento debug holiday game`). -->
+        <activity
+            android:name=".game.GameActivity"
+            android:exported="false"
+            android:label="@string/game_title"
+            android:theme="@style/Theme.BentoBar"
+            android:taskAffinity="com.meridian11.books.bentobar.game"
+            android:launchMode="singleTask">
+            <layout android:minWidth="640dp" android:minHeight="520dp" />
         </activity>
 
         <service
