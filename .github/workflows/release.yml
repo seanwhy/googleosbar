@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CERT: aa074b0748f49e21967cefc8beec099186147d0ff2fcc891c4fc7218bd90ce93 # the BentoBar release key (Meridian11 LLC)
+  CERT: 5a1f93a6de637fea14434c93f1f9f8edef653dd7b1eea96ab0019b923609f455
 
 jobs:
   build:
