@@ -3,6 +3,7 @@ import http.server
 import json
 import socket
 import threading
+import time
 import unittest
 
 import keyboard_bridge
@@ -494,6 +495,261 @@ class TestKeyboardBridge(unittest.TestCase):
             mac_srv.server_close()
             win_srv.shutdown()
             win_srv.server_close()
+            svc.pool.close_all()
+            svc.activity_pool.close_all()
+            svc._activity_executor.shutdown(wait=True)
+            svc._activity_wake_executor.shutdown(wait=True)
+
+    @staticmethod
+    def _wait_wake_idle(svc, cache_key, timeout_sec=2.0):
+        deadline = time.monotonic() + timeout_sec
+        while time.monotonic() < deadline:
+            with svc._activity_port_lock:
+                st = svc._activity_wake_state.get(cache_key)
+                if st is not None and not st.get("in_flight", False):
+                    return
+            time.sleep(0.01)
+        raise AssertionError(f"wake did not finish for {cache_key}")
+
+    def test_activity_cold_wake_slow_target_does_not_abort_or_block_warm_peer(self):
+        release_event = threading.Event()
+        slow_requests = []
+
+        def start_peer_server(slow: bool, device_id: str):
+            class PeerHandler(http.server.BaseHTTPRequestHandler):
+                protocol_version = "HTTP/1.1"
+
+                def do_GET(self):
+                    if self.path != "/api/input/activity":
+                        self.send_response(404)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    if slow:
+                        slow_requests.append(time.monotonic())
+                        if len(slow_requests) == 1:
+                            release_event.wait(timeout=2.0)
+                    body = json.dumps({
+                        "ok": True,
+                        "deviceId": device_id,
+                        "platform": "windows" if slow else "darwin",
+                        "cursorMoveAgeMs": 55,
+                        "trackpadAgeMs": 999999,
+                        "clickAgeMs": 200,
+                        "scrollAgeMs": 999999,
+                        "cursorDeltaPx": 10,
+                        "trackpadGesture": False,
+                        "permissionMode": "user32_poll" if slow else "event_tap",
+                    }).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Connection", "keep-alive")
+                    self.end_headers()
+                    self.wfile.write(body)
+
+                def log_message(self, format, *args):
+                    pass
+
+            srv = _CountingHTTPServer(("127.0.0.1", 0), PeerHandler)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            return srv
+
+        warm_srv = start_peer_server(slow=False, device_id="warm-1")
+        slow_srv = start_peer_server(slow=True, device_id="slow-1")
+        warm_port = warm_srv.server_address[1]
+        slow_port = slow_srv.server_address[1]
+
+        svc = keyboard_bridge.KeyboardBridgeService(
+            peer_cache=keyboard_bridge.TailscalePeerCache(status_fetcher=lambda: {"nodes": []}),
+        )
+        try:
+            targets = [
+                {"deviceId": "warm-1", "host": "127.0.0.1", "port": warm_port, "fallbackPort": 0},
+                {"deviceId": "slow-1", "host": "127.0.0.1", "port": slow_port, "fallbackPort": 0},
+            ]
+            # Batch 1: warm succeeds immediately, slow exceeds 120ms deadline and keeps waking in background
+            res1 = svc.fetch_activity_batch(targets, timeout_ms=120)
+            by1 = {r["deviceId"]: r for r in res1["results"]}
+            self.assertTrue(by1["warm-1"]["ok"])
+            self.assertFalse(by1["slow-1"]["ok"])
+            self.assertEqual(by1["slow-1"]["error"], "connecting")
+
+            # Batch 2: slow wake is still in_flight; returns fast without blocking warm or duplicating wake
+            t0 = time.monotonic()
+            res2 = svc.fetch_activity_batch(targets, timeout_ms=120)
+            elapsed = time.monotonic() - t0
+            self.assertLess(elapsed, 0.15)
+            by2 = {r["deviceId"]: r for r in res2["results"]}
+            self.assertTrue(by2["warm-1"]["ok"])
+            self.assertFalse(by2["slow-1"]["ok"])
+            self.assertEqual(by2["slow-1"]["error"], "connecting")
+            self.assertEqual(len(slow_requests), 1)
+
+            # Release slow target wake; pooled connection is cached & reused on Batch 3
+            release_event.set()
+            self._wait_wake_idle(svc, f"slow-1|127.0.0.1|{slow_port}")
+            res3 = svc.fetch_activity_batch(targets, timeout_ms=120)
+            by3 = {r["deviceId"]: r for r in res3["results"]}
+            self.assertTrue(by3["warm-1"]["ok"])
+            self.assertTrue(by3["slow-1"]["ok"])
+            self.assertEqual(slow_srv.accept_count, 1)
+        finally:
+            release_event.set()
+            svc._activity_executor.shutdown(wait=True)
+            svc._activity_wake_executor.shutdown(wait=True)
+            svc.pool.close_all()
+            svc.activity_pool.close_all()
+            warm_srv.shutdown()
+            warm_srv.server_close()
+            slow_srv.shutdown()
+            slow_srv.server_close()
+
+    def test_activity_fallback_port_cooldown_and_primary_error_preserved(self):
+        fake_clock = [100.0]
+        svc = keyboard_bridge.KeyboardBridgeService(
+            peer_cache=keyboard_bridge.TailscalePeerCache(status_fetcher=lambda: {"nodes": []}),
+            clock=lambda: fake_clock[0],
+        )
+        calls = []
+        mode = {"step": "both_timeout"}
+
+        def fake_query(host, port, connect_timeout=None, read_timeout=None):
+            calls.append((port, connect_timeout, read_timeout))
+            step = mode["step"]
+            if step == "both_timeout":
+                return None, 250, "timed out", True
+            if step == "primary_404_fb_refused":
+                if port == 19878:
+                    return None, 12, "HTTP 404", False
+                return None, 10, "Connection refused", False
+            if step == "fb_ok":
+                if port == 19878:
+                    return None, 12, "HTTP 404", False
+                return {
+                    "ok": True,
+                    "deviceId": "win-1",
+                    "cursorMoveAgeMs": 33,
+                    "trackpadAgeMs": 999999,
+                    "clickAgeMs": 500,
+                    "scrollAgeMs": 999999,
+                    "cursorDeltaPx": 8,
+                    "trackpadGesture": False,
+                    "permissionMode": "user32_poll",
+                }, 15, "", False
+            raise AssertionError(f"unexpected step {step}")
+
+        svc._query_activity_port = fake_query
+        cache_key = "win-1|127.0.0.1|19878"
+        targets = [{"deviceId": "win-1", "host": "127.0.0.1", "port": 19878, "fallbackPort": 19880}]
+        try:
+            # 1. Cold start: 19878 times out, 19880 tried with shorter fallback timeout and put on 60s cooldown
+            r1 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertFalse(r1["ok"])
+            self.assertEqual(r1["error"], "timed out")
+            self.assertEqual([c[0] for c in calls], [19878, 19880])
+            self.assertEqual(calls[0][1], svc.activity_wake_connect_timeout)
+            self.assertEqual(calls[1][1], svc.activity_fallback_connect_timeout)
+
+            # 2. Within 2s wake cooldown: zero network calls
+            calls.clear()
+            fake_clock[0] += 0.5
+            r2 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertFalse(r2["ok"])
+            self.assertEqual(r2["error"], "timed out")
+            self.assertEqual(calls, [])
+
+            # 3. Past 2s wake cooldown, still inside 60s fallback cooldown: retries 19878 only, skips 19880
+            fake_clock[0] += 2.5
+            r3 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertFalse(r3["ok"])
+            self._wait_wake_idle(svc, cache_key)
+            self.assertEqual([c[0] for c in calls], [19878])
+
+            # 4. Past 60s fallback cooldown: primary HTTP 404 is preserved even when 19880 refuses
+            calls.clear()
+            fake_clock[0] += 65.0
+            mode["step"] = "primary_404_fb_refused"
+            svc.fetch_activity_batch(targets, timeout_ms=350)
+            self._wait_wake_idle(svc, cache_key)
+            self.assertEqual([c[0] for c in calls], [19878, 19880])
+            r4 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertFalse(r4["ok"])
+            self.assertEqual(r4["error"], "HTTP 404")
+
+            # 5. Past 60s fallback cooldown again: 19880 succeeds and gets cached
+            calls.clear()
+            fake_clock[0] += 65.0
+            mode["step"] = "fb_ok"
+            svc.fetch_activity_batch(targets, timeout_ms=350)
+            self._wait_wake_idle(svc, cache_key)
+            r5 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertTrue(r5["ok"])
+            self.assertEqual(r5["port"], 19880)
+            self.assertEqual(r5["cursorMoveAgeMs"], 33)
+        finally:
+            svc._activity_executor.shutdown(wait=True)
+            svc._activity_wake_executor.shutdown(wait=True)
+            svc.pool.close_all()
+            svc.activity_pool.close_all()
+
+    def test_activity_warm_timeout_triggers_async_wake_and_recovers(self):
+        fake_clock = [200.0]
+        svc = keyboard_bridge.KeyboardBridgeService(
+            peer_cache=keyboard_bridge.TailscalePeerCache(status_fetcher=lambda: {"nodes": []}),
+            clock=lambda: fake_clock[0],
+        )
+        wake_release = threading.Event()
+        warm_should_timeout = {"flag": False}
+        ok_payload = {
+            "ok": True,
+            "deviceId": "win-2",
+            "cursorMoveAgeMs": 15,
+            "trackpadAgeMs": 999999,
+            "clickAgeMs": 999999,
+            "scrollAgeMs": 999999,
+            "cursorDeltaPx": 20,
+            "trackpadGesture": False,
+            "permissionMode": "user32_poll",
+        }
+
+        def fake_query(host, port, connect_timeout=None, read_timeout=None):
+            if connect_timeout is None and warm_should_timeout["flag"]:
+                warm_should_timeout["flag"] = False
+                return None, 350, "timed out", True
+            if connect_timeout == svc.activity_wake_connect_timeout and not wake_release.is_set():
+                wake_release.wait(timeout=2.0)
+            return ok_payload, 12, "", False
+
+        svc._query_activity_port = fake_query
+        cache_key = "win-2|127.0.0.1|19878"
+        targets = [{"deviceId": "win-2", "host": "127.0.0.1", "port": 19878, "fallbackPort": 0}]
+        try:
+            # Initial cold wake succeeds immediately
+            wake_release.set()
+            r1 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertTrue(r1["ok"])
+
+            # Warm poll times out once -> returns timed out and immediately kicks off async wake without 2s delay
+            wake_release.clear()
+            warm_should_timeout["flag"] = True
+            r2 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertFalse(r2["ok"])
+            self.assertEqual(r2["error"], "timed out")
+            with svc._activity_port_lock:
+                self.assertTrue(svc._activity_wake_state[cache_key]["in_flight"])
+
+            # Release wake -> next batch recovers to ok=True
+            wake_release.set()
+            self._wait_wake_idle(svc, cache_key)
+            r3 = svc.fetch_activity_batch(targets, timeout_ms=350)["results"][0]
+            self.assertTrue(r3["ok"])
+            self.assertEqual(r3["cursorMoveAgeMs"], 15)
+        finally:
+            wake_release.set()
+            svc._activity_executor.shutdown(wait=True)
+            svc._activity_wake_executor.shutdown(wait=True)
             svc.pool.close_all()
             svc.activity_pool.close_all()
 

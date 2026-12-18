@@ -3,6 +3,7 @@ package com.meridian11.books.bentobar.items
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -163,6 +164,7 @@ data class RemoteActivitySample(
     val trackpadGesture: Boolean = false,
     val rttMs: Int = 0,
     val permissionMode: String = "",
+    val error: String = "",
 ) {
     fun effectiveAgeMs(rawAgeMs: Long, nowMs: Long): Long {
         if (!reachable || rawAgeMs < 0L || rawAgeMs >= NO_ACTIVITY_MS) return NO_ACTIVITY_MS
@@ -186,6 +188,25 @@ data class RemoteActivitySample(
 
     companion object {
         const val NO_ACTIVITY_MS = 600_000L
+
+        fun formatErrorLabel(rawError: String?, port: Int): String {
+            val clean = rawError?.trim().orEmpty()
+            if (clean.isEmpty()) return "未连遥测 :$port"
+            val lower = clean.lowercase(Locale.ROOT)
+            if (lower == "connecting" || lower.contains("waking")) return "连接遥测中 :$port"
+            val reason = when {
+                lower.contains("timed out") || lower.contains("timeout") -> "超时"
+                lower.contains("refused") -> "拒绝连接"
+                lower.startsWith("http 404") || lower.startsWith("http 405") || lower.startsWith("http 501") -> "无遥测接口"
+                lower.startsWith("http ") -> clean.take(12)
+                lower.contains("unsupported") -> "不支持"
+                lower.contains("ok=false") -> "未就绪"
+                lower.contains("unreachable") || lower.contains("no route") -> "网络不可达"
+                lower.contains("reset") || lower.contains("broken pipe") -> "连接重置"
+                else -> clean.take(12)
+            }
+            return "未连 :$port ($reason)"
+        }
     }
 }
 

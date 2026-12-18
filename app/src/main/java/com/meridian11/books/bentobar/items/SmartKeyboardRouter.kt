@@ -368,6 +368,7 @@ object SmartKeyboardRouter {
                             trackpadGesture = item.trackpadGesture,
                             rttMs = item.rttMs,
                             permissionMode = item.permissionMode,
+                            error = if (item.ok) "" else item.error.trim(),
                         )
                     }
                 } else {
@@ -417,7 +418,12 @@ object SmartKeyboardRouter {
                             )
                         }
                     }
-                    RemoteActivitySample(deviceId = dev.id, reachable = false, sampledAtMs = sampledAt)
+                    RemoteActivitySample(
+                        deviceId = dev.id,
+                        reachable = false,
+                        sampledAtMs = sampledAt,
+                        error = if (ips.isEmpty()) "unreachable" else "直连未响应",
+                    )
                 },
             )
         }

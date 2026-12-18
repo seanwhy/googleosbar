@@ -29,10 +29,15 @@ DEFAULT_TARGET_PORT = 19878
 DEFAULT_ACTIVITY_PORT = 19878
 FALLBACK_ACTIVITY_PORT = 19880
 TAILSCALE_CACHE_TTL_SEC = 15.0
-CONNECT_TIMEOUT_SEC = 0.5
+CONNECT_TIMEOUT_SEC = 1.0
 READ_TIMEOUT_SEC = 1.5
 ACTIVITY_CONNECT_TIMEOUT_SEC = 0.25
 ACTIVITY_READ_TIMEOUT_SEC = 0.35
+ACTIVITY_WAKE_CONNECT_TIMEOUT_SEC = 1.5
+ACTIVITY_WAKE_READ_TIMEOUT_SEC = 1.0
+ACTIVITY_FALLBACK_CONNECT_TIMEOUT_SEC = 0.4
+ACTIVITY_WAKE_MIN_INTERVAL_SEC = 2.0
+ACTIVITY_FALLBACK_COOLDOWN_SEC = 60.0
 ACTIVITY_PORT_CACHE_TTL_SEC = 30.0
 VPS_READ_TIMEOUT_SEC = 6.0
 POOL_MAX_IDLE_SEC = 60.0
@@ -347,8 +352,16 @@ class TargetConnectionPool:
         self._lock = threading.Lock()
         self._pool: dict[tuple[str, int], list[tuple[http.client.HTTPConnection, float]]] = {}
 
-    def _open_connection(self, host: str, port: int) -> http.client.HTTPConnection:
-        conn = http.client.HTTPConnection(host, port, timeout=self.connect_timeout)
+    def _open_connection(
+        self,
+        host: str,
+        port: int,
+        connect_timeout: float | None = None,
+        read_timeout: float | None = None,
+    ) -> http.client.HTTPConnection:
+        c_timeout = self.connect_timeout if connect_timeout is None else connect_timeout
+        r_timeout = self.read_timeout if read_timeout is None else read_timeout
+        conn = http.client.HTTPConnection(host, port, timeout=c_timeout)
         conn.connect()
         if conn.sock is not None:
             try:
@@ -359,8 +372,17 @@ class TargetConnectionPool:
                 conn.sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
             except OSError:
                 pass
-            conn.sock.settimeout(self.read_timeout)
+            conn.sock.settimeout(r_timeout)
         return conn
+
+    def has_connection(self, host: str, port: int) -> bool:
+        key = (host, port)
+        now = self._clock()
+        with self._lock:
+            bucket = self._pool.get(key)
+            if not bucket:
+                return False
+            return any((now - last_used) <= self.max_idle_sec and conn.sock is not None for conn, last_used in bucket)
 
     def _checkout(self, key: tuple[str, int]) -> http.client.HTTPConnection | None:
         now = self._clock()
@@ -420,6 +442,8 @@ class TargetConnectionPool:
         path: str,
         body: bytes | None = None,
         headers: dict[str, str] | None = None,
+        connect_timeout: float | None = None,
+        read_timeout: float | None = None,
     ) -> tuple[int, bytes]:
         key = (host, port)
         conn = self._checkout(key)
@@ -431,8 +455,18 @@ class TargetConnectionPool:
 
         for attempt in (0, 1):
             if conn is None:
-                conn = self._open_connection(host, port)
+                if connect_timeout is None and read_timeout is None:
+                    conn = self._open_connection(host, port)
+                else:
+                    conn = self._open_connection(
+                        host,
+                        port,
+                        connect_timeout=connect_timeout,
+                        read_timeout=read_timeout,
+                    )
                 was_reused = False
+            elif read_timeout is not None and conn.sock is not None:
+                conn.sock.settimeout(read_timeout)
             try:
                 conn.request(method, path, body=body, headers=req_headers)
                 resp = conn.getresponse()
@@ -442,6 +476,12 @@ class TargetConnectionPool:
                 if should_close:
                     self._close_quietly(conn)
                 else:
+                    if read_timeout is not None and conn.sock is not None:
+                        try:
+                            conn.sock.settimeout(self.read_timeout)
+                        except OSError:
+                            self._close_quietly(conn)
+                            return resp.status, resp_body
                     self._checkin(key, conn)
                 return resp.status, resp_body
             except (http.client.HTTPException, OSError, EOFError):
@@ -465,21 +505,32 @@ class KeyboardBridgeService:
         identity_paths: tuple[str, ...] | list[str] = DEFAULT_IDENTITY_PATHS,
         vps_request: Callable[[str, str, dict[str, str], bytes | None], tuple[int, bytes]] | None = None,
         activity_pool: TargetConnectionPool | None = None,
+        clock: Callable[[], float] | None = None,
     ):
         self.port = port
+        self._clock = clock or time.monotonic
         self.pool = pool or TargetConnectionPool()
         self.activity_pool = activity_pool or TargetConnectionPool(
             connect_timeout=ACTIVITY_CONNECT_TIMEOUT_SEC,
             read_timeout=ACTIVITY_READ_TIMEOUT_SEC,
             max_per_target=2,
+            clock=self._clock,
         )
         self.peer_cache = peer_cache or TailscalePeerCache()
         self.identity_paths = tuple(identity_paths)
         self.vps_pool = VpsConnectionPool()
         self._vps_request = vps_request or self.vps_pool.request
         self._activity_executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="kb-activity")
+        self._activity_wake_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="kb-act-wake")
         self._activity_port_lock = threading.Lock()
         self._activity_port_cache: dict[str, tuple[int, float]] = {}
+        self._activity_fallback_cooldown: dict[tuple[str, int], float] = {}
+        self._activity_wake_state: dict[str, dict[str, Any]] = {}
+        self.activity_wake_connect_timeout = ACTIVITY_WAKE_CONNECT_TIMEOUT_SEC
+        self.activity_wake_read_timeout = ACTIVITY_WAKE_READ_TIMEOUT_SEC
+        self.activity_fallback_connect_timeout = ACTIVITY_FALLBACK_CONNECT_TIMEOUT_SEC
+        self.activity_wake_min_interval = ACTIVITY_WAKE_MIN_INTERVAL_SEC
+        self.activity_fallback_cooldown_sec = ACTIVITY_FALLBACK_COOLDOWN_SEC
 
     def _require_identity(self) -> dict[str, Any]:
         ident = load_vm_identity(self.identity_paths)
@@ -729,88 +780,44 @@ class KeyboardBridgeService:
             "error": str(ack.get("error") or f"HTTP {status}"),
         }
 
-    def _query_activity_port(self, host: str, port: int) -> tuple[dict[str, Any] | None, int, str]:
-        t0 = time.monotonic()
-        try:
-            status, body = self.activity_pool.request(
-                "GET",
-                host,
-                port,
-                "/api/input/activity",
-                headers={"Accept": "application/json"},
-            )
-            rtt_ms = max(1, int(round((time.monotonic() - t0) * 1000.0)))
-        except Exception as exc:
-            rtt_ms = max(1, int(round((time.monotonic() - t0) * 1000.0)))
-            return None, rtt_ms, str(exc) or exc.__class__.__name__
-
-        if not (200 <= status < 300):
-            return None, rtt_ms, f"HTTP {status}"
-
-        try:
-            data = json.loads(body.decode("utf-8", "replace")) if body else {}
-        except Exception:
-            return None, rtt_ms, "invalid activity JSON"
-
-        if not isinstance(data, dict) or not bool(data.get("ok")):
-            return None, rtt_ms, str(data.get("error") or "activity ok=false") if isinstance(data, dict) else "invalid reply"
-
-        return data, rtt_ms, ""
-
-    def _fetch_single_activity(
-        self,
+    @staticmethod
+    def _make_activity_ok(
         device_id: str,
         host: str,
-        primary_port: int,
-        fallback_port: int | None,
+        port: int,
+        rtt_ms: int,
+        data: dict[str, Any],
     ) -> dict[str, Any]:
-        cache_key = f"{device_id}|{host}"
-        now = time.monotonic()
-        cached_port: int | None = None
-        with self._activity_port_lock:
-            entry = self._activity_port_cache.get(cache_key)
-            if entry is not None and (now - entry[1]) < ACTIVITY_PORT_CACHE_TTL_SEC:
-                cached_port = entry[0]
+        return {
+            "deviceId": device_id or str(data.get("deviceId") or "").strip(),
+            "host": host,
+            "port": port,
+            "ok": True,
+            "rttMs": rtt_ms,
+            "cursorMoveAgeMs": int(data.get("cursorMoveAgeMs", 999999)),
+            "trackpadAgeMs": int(data.get("trackpadAgeMs", 999999)),
+            "clickAgeMs": int(data.get("clickAgeMs", 999999)),
+            "scrollAgeMs": int(data.get("scrollAgeMs", 999999)),
+            "cursorDeltaPx": int(data.get("cursorDeltaPx", 0)),
+            "trackpadGesture": bool(data.get("trackpadGesture", False)),
+            "permissionMode": str(data.get("permissionMode") or ""),
+            "error": "",
+        }
 
-        ports_to_try: list[int] = []
-        for p in (cached_port, primary_port, fallback_port):
-            if p is not None and p not in ports_to_try:
-                ports_to_try.append(p)
-
-        last_rtt = 0
-        last_err = "unreachable"
-        for p in ports_to_try:
-            data, rtt_ms, err = self._query_activity_port(host, p)
-            last_rtt = rtt_ms
-            if data is not None:
-                with self._activity_port_lock:
-                    self._activity_port_cache[cache_key] = (p, time.monotonic())
-                return {
-                    "deviceId": device_id or str(data.get("deviceId") or "").strip(),
-                    "host": host,
-                    "port": p,
-                    "ok": True,
-                    "rttMs": rtt_ms,
-                    "cursorMoveAgeMs": int(data.get("cursorMoveAgeMs", 999999)),
-                    "trackpadAgeMs": int(data.get("trackpadAgeMs", 999999)),
-                    "clickAgeMs": int(data.get("clickAgeMs", 999999)),
-                    "scrollAgeMs": int(data.get("scrollAgeMs", 999999)),
-                    "cursorDeltaPx": int(data.get("cursorDeltaPx", 0)),
-                    "trackpadGesture": bool(data.get("trackpadGesture", False)),
-                    "permissionMode": str(data.get("permissionMode") or ""),
-                    "error": "",
-                }
-            last_err = err
-
-        with self._activity_port_lock:
-            self._activity_port_cache.pop(cache_key, None)
-
+    @staticmethod
+    def _make_activity_err(
+        device_id: str,
+        host: str,
+        port: int,
+        rtt_ms: int,
+        error: str,
+    ) -> dict[str, Any]:
         return {
             "deviceId": device_id,
             "host": host,
-            "port": primary_port,
+            "port": port,
             "ok": False,
-            "rttMs": last_rtt,
+            "rttMs": rtt_ms,
             "cursorMoveAgeMs": 999999,
             "trackpadAgeMs": 999999,
             "clickAgeMs": 999999,
@@ -818,8 +825,206 @@ class KeyboardBridgeService:
             "cursorDeltaPx": 0,
             "trackpadGesture": False,
             "permissionMode": "",
-            "error": last_err,
+            "error": error,
         }
+
+    def _query_activity_port(
+        self,
+        host: str,
+        port: int,
+        connect_timeout: float | None = None,
+        read_timeout: float | None = None,
+    ) -> tuple[dict[str, Any] | None, int, str, bool]:
+        t0 = self._clock()
+        try:
+            status, body = self.activity_pool.request(
+                "GET",
+                host,
+                port,
+                "/api/input/activity",
+                headers={"Accept": "application/json"},
+                connect_timeout=connect_timeout,
+                read_timeout=read_timeout,
+            )
+            rtt_ms = max(1, int(round((self._clock() - t0) * 1000.0)))
+        except Exception as exc:
+            rtt_ms = max(1, int(round((self._clock() - t0) * 1000.0)))
+            is_timeout = isinstance(exc, (TimeoutError, socket.timeout))
+            return None, rtt_ms, str(exc) or exc.__class__.__name__, is_timeout
+
+        if not (200 <= status < 300):
+            return None, rtt_ms, f"HTTP {status}", False
+
+        try:
+            data = json.loads(body.decode("utf-8", "replace")) if body else {}
+        except Exception:
+            return None, rtt_ms, "invalid activity JSON", False
+
+        if not isinstance(data, dict) or not bool(data.get("ok")):
+            err = str(data.get("error") or "activity ok=false") if isinstance(data, dict) else "invalid reply"
+            return None, rtt_ms, err, False
+
+        return data, rtt_ms, "", False
+
+    def _run_wake_target(
+        self,
+        cache_key: str,
+        device_id: str,
+        host: str,
+        primary_port: int,
+        fallback_port: int | None,
+    ) -> dict[str, Any]:
+        last_rtt = 0
+        try:
+            data, rtt_ms, err, primary_timeout = self._query_activity_port(
+                host,
+                primary_port,
+                connect_timeout=self.activity_wake_connect_timeout,
+                read_timeout=self.activity_wake_read_timeout,
+            )
+            last_rtt = rtt_ms
+            if data is not None:
+                now = self._clock()
+                with self._activity_port_lock:
+                    self._activity_port_cache[cache_key] = (primary_port, now)
+                    self._activity_wake_state[cache_key] = {
+                        "in_flight": False,
+                        "failures": 0,
+                        "last_error": "",
+                        "next_wake_at": 0.0,
+                    }
+                return self._make_activity_ok(device_id, host, primary_port, rtt_ms, data)
+
+            primary_err = err or "unreachable"
+
+            if fallback_port is not None and fallback_port != primary_port:
+                now_fb = self._clock()
+                with self._activity_port_lock:
+                    cooldown_until = self._activity_fallback_cooldown.get((host, fallback_port), 0.0)
+                if now_fb >= cooldown_until:
+                    fb_connect = (
+                        self.activity_fallback_connect_timeout
+                        if primary_timeout
+                        else self.activity_wake_connect_timeout
+                    )
+                    fb_data, fb_rtt, _fb_err, _fb_timeout = self._query_activity_port(
+                        host,
+                        fallback_port,
+                        connect_timeout=fb_connect,
+                        read_timeout=self.activity_wake_read_timeout,
+                    )
+                    if fb_data is not None:
+                        now_ok = self._clock()
+                        with self._activity_port_lock:
+                            self._activity_fallback_cooldown.pop((host, fallback_port), None)
+                            self._activity_port_cache[cache_key] = (fallback_port, now_ok)
+                            self._activity_wake_state[cache_key] = {
+                                "in_flight": False,
+                                "failures": 0,
+                                "last_error": "",
+                                "next_wake_at": 0.0,
+                            }
+                        return self._make_activity_ok(device_id, host, fallback_port, fb_rtt, fb_data)
+                    with self._activity_port_lock:
+                        self._activity_fallback_cooldown[(host, fallback_port)] = (
+                            self._clock() + self.activity_fallback_cooldown_sec
+                        )
+
+            now_fail = self._clock()
+            with self._activity_port_lock:
+                self._activity_port_cache.pop(cache_key, None)
+                prev = self._activity_wake_state.get(cache_key) or {}
+                prev_failures = int(prev.get("failures", 0))
+                self._activity_wake_state[cache_key] = {
+                    "in_flight": False,
+                    "failures": prev_failures + 1,
+                    "last_error": primary_err,
+                    "next_wake_at": now_fail + self.activity_wake_min_interval,
+                }
+            return self._make_activity_err(device_id, host, primary_port, last_rtt, primary_err)
+        except Exception as exc:
+            err_msg = str(exc) or exc.__class__.__name__
+            now_fail = self._clock()
+            with self._activity_port_lock:
+                self._activity_port_cache.pop(cache_key, None)
+                prev = self._activity_wake_state.get(cache_key) or {}
+                prev_failures = int(prev.get("failures", 0))
+                self._activity_wake_state[cache_key] = {
+                    "in_flight": False,
+                    "failures": prev_failures + 1,
+                    "last_error": err_msg,
+                    "next_wake_at": now_fail + self.activity_wake_min_interval,
+                }
+            return self._make_activity_err(device_id, host, primary_port, last_rtt, err_msg)
+
+    def _fetch_warm_activity(
+        self,
+        cache_key: str,
+        device_id: str,
+        host: str,
+        preferred_port: int,
+        primary_port: int,
+        fallback_port: int | None,
+    ) -> dict[str, Any]:
+        data, rtt_ms, err, is_timeout = self._query_activity_port(host, preferred_port)
+        if data is not None:
+            now = self._clock()
+            with self._activity_port_lock:
+                self._activity_port_cache[cache_key] = (preferred_port, now)
+                state = self._activity_wake_state.get(cache_key)
+                if state is not None:
+                    state["failures"] = 0
+                    state["last_error"] = ""
+                    state["next_wake_at"] = 0.0
+            return self._make_activity_ok(device_id, host, preferred_port, rtt_ms, data)
+
+        first_err = err or "unreachable"
+        if preferred_port == primary_port and not is_timeout and fallback_port is not None and fallback_port != primary_port:
+            now_fb = self._clock()
+            with self._activity_port_lock:
+                cooldown_until = self._activity_fallback_cooldown.get((host, fallback_port), 0.0)
+            if now_fb >= cooldown_until:
+                fb_data, fb_rtt, _fb_err, _fb_timeout = self._query_activity_port(host, fallback_port)
+                if fb_data is not None:
+                    now_ok = self._clock()
+                    with self._activity_port_lock:
+                        self._activity_fallback_cooldown.pop((host, fallback_port), None)
+                        self._activity_port_cache[cache_key] = (fallback_port, now_ok)
+                        state = self._activity_wake_state.get(cache_key)
+                        if state is not None:
+                            state["failures"] = 0
+                            state["last_error"] = ""
+                            state["next_wake_at"] = 0.0
+                    return self._make_activity_ok(device_id, host, fallback_port, fb_rtt, fb_data)
+                with self._activity_port_lock:
+                    self._activity_fallback_cooldown[(host, fallback_port)] = (
+                        self._clock() + self.activity_fallback_cooldown_sec
+                    )
+
+        now_fail = self._clock()
+        with self._activity_port_lock:
+            self._activity_port_cache.pop(cache_key, None)
+            state = self._activity_wake_state.setdefault(
+                cache_key,
+                {"in_flight": False, "failures": 0, "last_error": "", "next_wake_at": 0.0},
+            )
+            prev_failures = int(state.get("failures", 0))
+            state["failures"] = prev_failures + 1
+            state["last_error"] = first_err
+            if is_timeout and prev_failures == 0 and not bool(state.get("in_flight", False)):
+                state["in_flight"] = True
+                self._activity_wake_executor.submit(
+                    self._run_wake_target,
+                    cache_key,
+                    device_id,
+                    host,
+                    primary_port,
+                    fallback_port,
+                )
+            else:
+                state["next_wake_at"] = now_fail + self.activity_wake_min_interval
+
+        return self._make_activity_err(device_id, host, primary_port, rtt_ms, first_err)
 
     def fetch_activity_batch(self, targets: Any, timeout_ms: Any = 350) -> dict[str, Any]:
         if not isinstance(targets, list) or len(targets) == 0:
@@ -850,40 +1055,81 @@ class KeyboardBridgeService:
                     fallback_port = fb_clean
             validated.append((device_id, clean_host, primary_port, fallback_port))
 
-        futures = [
-            self._activity_executor.submit(
-                self._fetch_single_activity,
-                dev_id,
-                host,
-                p_port,
-                fb_port,
-            )
-            for dev_id, host, p_port, fb_port in validated
-        ]
-        deadline = time.monotonic() + (clean_timeout_ms / 1000.0) + 0.15
-        results: list[dict[str, Any]] = []
-        for (dev_id, host, p_port, _), fut in zip(validated, futures):
-            remaining = max(0.01, deadline - time.monotonic())
-            try:
-                results.append(fut.result(timeout=remaining))
-            except Exception as exc:
-                results.append(
-                    {
-                        "deviceId": dev_id,
-                        "host": host,
-                        "port": p_port,
-                        "ok": False,
-                        "rttMs": clean_timeout_ms,
-                        "cursorMoveAgeMs": 999999,
-                        "trackpadAgeMs": 999999,
-                        "clickAgeMs": 999999,
-                        "scrollAgeMs": 999999,
-                        "cursorDeltaPx": 0,
-                        "trackpadGesture": False,
-                        "permissionMode": "",
-                        "error": str(exc) or "activity timeout",
-                    }
+        results: list[dict[str, Any] | None] = [None] * len(validated)
+        pending: list[tuple[int, str, str, int, Any, str]] = []
+        now = self._clock()
+
+        for idx, (dev_id, host, p_port, fb_port) in enumerate(validated):
+            cache_key = f"{dev_id}|{host}|{p_port}"
+            has_primary_conn = self.activity_pool.has_connection(host, p_port)
+            has_fb_conn = fb_port is not None and self.activity_pool.has_connection(host, fb_port)
+
+            with self._activity_port_lock:
+                entry = self._activity_port_cache.get(cache_key)
+                cached_port = entry[0] if entry is not None and (now - entry[1]) < ACTIVITY_PORT_CACHE_TTL_SEC else None
+                state = self._activity_wake_state.get(cache_key)
+
+                if state is not None and bool(state.get("in_flight", False)):
+                    err_msg = str(state.get("last_error") or "") or "connecting"
+                    results[idx] = self._make_activity_err(dev_id, host, p_port, 0, err_msg)
+                    continue
+
+                if state is not None and int(state.get("failures", 0)) > 0:
+                    if now >= float(state.get("next_wake_at", 0.0)):
+                        state["in_flight"] = True
+                        self._activity_wake_executor.submit(
+                            self._run_wake_target,
+                            cache_key,
+                            dev_id,
+                            host,
+                            p_port,
+                            fb_port,
+                        )
+                    err_msg = str(state.get("last_error") or "") or "connecting"
+                    results[idx] = self._make_activity_err(dev_id, host, p_port, 0, err_msg)
+                    continue
+
+                if cached_port is not None or has_primary_conn or has_fb_conn:
+                    preferred_port = cached_port if cached_port is not None else (
+                        p_port if has_primary_conn or not has_fb_conn else fb_port
+                    )
+                    fut = self._activity_executor.submit(
+                        self._fetch_warm_activity,
+                        cache_key,
+                        dev_id,
+                        host,
+                        preferred_port,
+                        p_port,
+                        fb_port,
+                    )
+                    pending.append((idx, dev_id, host, p_port, fut, "warm"))
+                    continue
+
+                self._activity_wake_state[cache_key] = {
+                    "in_flight": True,
+                    "failures": 0,
+                    "last_error": "",
+                    "next_wake_at": 0.0,
+                }
+                fut = self._activity_wake_executor.submit(
+                    self._run_wake_target,
+                    cache_key,
+                    dev_id,
+                    host,
+                    p_port,
+                    fb_port,
                 )
+                pending.append((idx, dev_id, host, p_port, fut, "initial_wake"))
+
+        deadline = self._clock() + (clean_timeout_ms / 1000.0) + 0.15
+        for idx, dev_id, host, p_port, fut, mode in pending:
+            remaining = max(0.01, deadline - self._clock())
+            try:
+                results[idx] = fut.result(timeout=remaining)
+            except Exception as exc:
+                err_msg = "connecting" if mode == "initial_wake" else (str(exc) or "activity timeout")
+                results[idx] = self._make_activity_err(dev_id, host, p_port, clean_timeout_ms, err_msg)
+
         return {"ok": True, "results": results}
 
 

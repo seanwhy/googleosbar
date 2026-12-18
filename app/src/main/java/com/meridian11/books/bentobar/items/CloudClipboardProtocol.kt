@@ -3245,7 +3245,7 @@ object VmKeyboardBridgeClient {
     private const val BRIDGE_HEALTH_CONNECT_MS = 280
     private const val BRIDGE_HEALTH_READ_MS = 500
     private const val BRIDGE_CONNECT_TIMEOUT_MS = 450
-    private const val BRIDGE_READ_TIMEOUT_MS = 1_800
+    private const val BRIDGE_READ_TIMEOUT_MS = 2_800
 
     val DEFAULT_BRIDGE_HOSTS: List<String> = listOf(
         "127.0.0.1",

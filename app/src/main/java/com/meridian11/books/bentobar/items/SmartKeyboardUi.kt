@@ -222,7 +222,7 @@ internal fun SmartKeyboardMenuCard(
                     }
                     val actTag = when {
                         !topo.enabled -> "未参与联动"
-                        sample == null || !sample.reachable -> "未连遥测 :${topo.sanitizedPort}"
+                        sample == null || !sample.reachable -> RemoteActivitySample.formatErrorLabel(sample?.error, topo.sanitizedPort)
                         else -> {
                             val tpAge = sample.trackpadEffectiveAgeMs(now)
                             val curAge = sample.cursorOrClickAgeMs(now)
@@ -262,10 +262,13 @@ internal fun SmartKeyboardMenuCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = actTag,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = if (sample?.reachable == true) MaterialTheme.colorScheme.onSurface else Color(0xFFEF6C00),
                         )
                     }
