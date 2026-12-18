@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <!-- Touchpad 4-finger gesture item & settings -->
+    <string name="item_gesture_title">4-finger gestures</string>
+    <string name="item_gesture_desc">Switch virtual desktops with 4-finger touchpad swipes (via Shizuku).</string>
+
+    <string name="gesture_bar_on">4F</string>
+    <string name="gesture_bar_paused">Paused</string>
+    <string name="gesture_bar_off">Off</string>
+    <string name="gesture_bar_wait">Waiting</string>
+
+    <string name="gesture_section_title">Touchpad 4-finger gestures</string>
+    <string name="gesture_section_sub">Switch virtual desktops cleanly via Shizuku without disturbing 1–3 finger system gestures.</string>
+
+    <string name="gesture_state_running">Active</string>
+    <string name="gesture_state_paused">Paused</string>
+    <string name="gesture_state_waiting">Waiting for Shizuku</string>
+    <string name="gesture_state_off">Off</string>
+
+    <string name="gesture_enable">Enable 4-finger desktop swipe</string>
+    <string name="gesture_enable_help">Non-exclusive evdev listener; pauses automatically on screen off or lock screen.</string>
+
+    <string name="gesture_shizuku_title">Shizuku service</string>
+    <string name="gesture_shizuku_missing">Shizuku is not installed. Install Shizuku to read touchpad events without root.</string>
+    <string name="gesture_shizuku_stopped">Shizuku is not running. Start it in the Shizuku app and refresh.</string>
+    <string name="gesture_shizuku_denied">Permission needed so BentoBar can run the native gesture service.</string>
+    <string name="gesture_shizuku_ready">Authorized and ready to bind touchpad listener.</string>
+    <string name="gesture_shizuku_active_device">Listening on %1$s (%2$s)</string>
+    <string name="gesture_shizuku_error">Backend error: %1$s</string>
+
+    <string name="gesture_action_open_shizuku">Open Shizuku</string>
+    <string name="gesture_action_authorize">Authorize</string>
+    <string name="gesture_action_refresh">Refresh</string>
+
+    <string name="gesture_backend_title">Trigger backend</string>
+    <string name="gesture_backend_help">Virtual keyboard (/dev/uinput) gives the lowest latency; WM shell is a fallback if uinput is restricted.</string>
+    <string name="gesture_backend_uinput">Virtual keyboard (uinput)</string>
+    <string name="gesture_backend_wmshell">WM shell (desktopmode)</string>
+    <string name="gesture_backend_keycombo">input keycombination CLI</string>
+    <string name="gesture_backend_inject">InputManager reflection</string>
+
+    <string name="gesture_natural_title">Natural swipe direction</string>
+    <string name="gesture_natural_help">Swiping left moves to the next desktop; swiping right returns to the previous one.</string>
+
+    <string name="gesture_vertical_title">Enable vertical 4-finger trigger</string>
+    <string name="gesture_vertical_help">Map 4-finger up or down swipes when supported by the active backend.</string>
+
+    <string name="gesture_min_swipe_title">Trigger distance</string>
+    <string name="gesture_min_swipe_help">Horizontal 4-finger travel needed before switching desktops (default 16 mm).</string>
+
+    <string name="gesture_edge_margin_title">Edge exclusion margin</string>
+    <string name="gesture_edge_margin_help">Ignore 4-finger touches starting closer to the bezel than this distance (default 6 mm).</string>
+
+    <string name="gesture_axis_lock_title">Axis lock ratio</string>
+    <string name="gesture_axis_lock_help">How strongly horizontal travel must exceed vertical drift (default 1.6x).</string>
+
+    <string name="gesture_distance_mm_fmt">%1$d mm</string>
+
+    <string name="gesture_test_title">Test desktop switch</string>
+    <string name="gesture_test_help">Fire the configured backend immediately to verify desktop switching.</string>
+    <string name="gesture_test_prev">Prev desktop</string>
+    <string name="gesture_test_next">Next desktop</string>
+
+    <string name="gesture_item_options_help">Status: %1$s. Full tuning options live in Look under Touchpad 4-finger gestures.</string>
+
+    <string name="gesture_boot_notif_title">4-finger gestures need Shizuku</string>
+    <string name="gesture_boot_notif_body">Device rebooted. Open Shizuku to re-enable 4-finger desktop swipe.</string>
+</resources>

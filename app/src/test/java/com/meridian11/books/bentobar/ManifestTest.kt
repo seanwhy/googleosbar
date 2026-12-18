@@ -25,7 +25,7 @@ class ManifestTest {
         // Package visibility, not a permission: the apps in the launcher (folders, app shortcuts) and, by name, the
         // Googlebook's Feedback app (the Shortcut item's Report a bug). Nothing else is looked for.
         val queries = manifest.all("queries").single()
-        assertEquals(listOf(com.meridian11.books.bentobar.items.ShortcutRules.FEEDBACK_PACKAGE), queries.all("package").map { it.attr("name") })
+        assertEquals(listOf(com.meridian11.books.bentobar.items.ShortcutRules.FEEDBACK_PACKAGE, "moe.shizuku.privileged.api"), queries.all("package").map { it.attr("name") })
         assertEquals(listOf("android.intent.action.MAIN"), queries.all("intent").flatMap { it.all("action") }.map { it.attr("name") })
         assertEquals(listOf("android.intent.category.LAUNCHER"), queries.all("intent").flatMap { it.all("category") }.map { it.attr("name") })
     }
@@ -62,6 +62,7 @@ class ManifestTest {
             // Holiday cheer's snow, Thomas the elf, string lights and confetti: "Display over other apps", given in
             // Android's settings, and used only while one of them is switched on.
             "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
         ), manifest.all("uses-permission").map { it.attr("name") }.toSet())
     }
 
@@ -81,9 +82,14 @@ class ManifestTest {
         val merged = File("build/intermediates/merged_manifests/$type/process${type.replaceFirstChar { it.uppercase() }}Manifest/AndroidManifest.xml")
         assertTrue("the merged manifest is not where it was (a newer Android Gradle Plugin?): ${merged.path}", merged.isFile)
         val own = manifest.all("uses-permission").map { it.attr("name") }.toSet()
-        // AndroidX adds one of the app's own making, for receivers registered in code that no other app may reach.
-        assertEquals(own + "${manifest.getAttribute("package").ifEmpty { BuildConfig.APPLICATION_ID }}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-            xml(merged.path).all("uses-permission").map { it.attr("name") }.toSet())
+        // AndroidX adds one of the app's own making; dev.rikka.shizuku:provider merges API_V23.
+        assertEquals(
+            own + setOf(
+                "${manifest.getAttribute("package").ifEmpty { BuildConfig.APPLICATION_ID }}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                "moe.shizuku.manager.permission.API_V23",
+            ),
+            xml(merged.path).all("uses-permission").map { it.attr("name") }.toSet(),
+        )
     }
 
     @Test fun twoNotificationListenersEachItsOwnPromise() {
@@ -165,7 +171,7 @@ class ManifestTest {
         val exported = (application.all("activity") + application.all("service") + application.all("receiver") + application.all("provider"))
             .filter { it.attr("exported") == "true" }.map { it.attr("name") }.toSet()
         assertEquals(setOf(".ui.MainActivity", ".ui.BarMenuActivity", ".bar.BarService", ".tile.BarTile", ".tile.AwakeTile", ".tile.TimerTile",
-            ".items.MediaAccess", ".items.NoticeAccess"), exported)
+            ".items.MediaAccess", ".items.NoticeAccess", "rikka.shizuku.ShizukuProvider"), exported)
         for (service in application.all("service").filter { it.attr("exported") == "true" }) {
             assertNotNull(service.attr("name"), service.attr("permission").takeIf { it.isNotEmpty() })
         }
@@ -190,7 +196,7 @@ class ManifestTest {
         // Debug builds add the adb test hooks from src/debug, guarded by the shell's DUMP permission; a release has none.
         val hooks = if (type == "debug") setOf(".util.DebugReceiver", ".util.BarFlipActivity") else emptySet()
         assertEquals(setOf(".ui.MainActivity", ".ui.BarMenuActivity", ".bar.BarService", ".tile.BarTile", ".tile.AwakeTile", ".tile.TimerTile",
-            ".items.MediaAccess", ".items.NoticeAccess", "androidx.profileinstaller.ProfileInstallReceiver") + hooks, exported)
+            ".items.MediaAccess", ".items.NoticeAccess", "androidx.profileinstaller.ProfileInstallReceiver", "rikka.shizuku.ShizukuProvider") + hooks, exported)
         // The one a library adds: AndroidX's profile installer, which only the shell (it holds DUMP) can start.
         val installer = app.all("receiver").single { it.attr("name") == "androidx.profileinstaller.ProfileInstallReceiver" }
         assertEquals("android.permission.DUMP", installer.attr("permission"))

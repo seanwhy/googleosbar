@@ -11,3 +11,6 @@ executables/
 __pycache__/
 ai_usage_snapshot.json
 *.tmp
+.cxx/
+app/.cxx/
+build-gesture-host/

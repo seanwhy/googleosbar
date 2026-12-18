@@ -22,3 +22,15 @@
 -keep class com.google.firebase.encoders.** { *; }
 -dontwarn com.google.android.datatransport.**
 -dontwarn com.google.firebase.encoders.**
+
+# Shizuku AIDL, UserService, and Gesture JNI callbacks
+-keep class rikka.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
+-keep class moe.shizuku.server.** { *; }
+-dontwarn moe.shizuku.server.**
+-keep class com.meridian11.books.bentobar.gesture.** { *; }
+-keepnames class com.meridian11.books.bentobar.gesture.GestureUserService
+-keepclassmembers class com.meridian11.books.bentobar.gesture.GestureUserService {
+    <init>(...);
+    <methods>;
+}

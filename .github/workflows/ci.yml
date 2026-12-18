@@ -33,7 +33,13 @@ jobs:
           java-version: "21"
 
       - name: SDK packages
-        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.3.13750724" "cmake;3.31.6" > /dev/null
+
+      - name: Host C11 gesture tests
+        run: |
+          cmake -S native/gesture -B build-gesture-host
+          cmake --build build-gesture-host -j"$(nproc)"
+          ctest --test-dir build-gesture-host --output-on-failure
 
       # The heap comes from gradle.properties. There is no keystore on this runner, so assembleRelease builds unsigned
       # (app/build.gradle.kts signs only when ~/.config/bentobar holds a key); a real release is signed by release.yml.

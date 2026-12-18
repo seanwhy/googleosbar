@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 触控板四指手势状态栏项与设置 -->
+    <string name="item_gesture_title">四指手势</string>
+    <string name="item_gesture_desc">通过 Shizuku 用触控板四指滑动切换虚拟桌面。</string>
+
+    <string name="gesture_bar_on">四指</string>
+    <string name="gesture_bar_paused">已暂停</string>
+    <string name="gesture_bar_off">已关闭</string>
+    <string name="gesture_bar_wait">等待中</string>
+
+    <string name="gesture_section_title">触控板四指手势</string>
+    <string name="gesture_section_sub">免 Root 通过 Shizuku 切换桌面，完整保留系统原生 1 至 3 指手势。</string>
+
+    <string name="gesture_state_running">运行中</string>
+    <string name="gesture_state_paused">已暂停</string>
+    <string name="gesture_state_waiting">等待 Shizuku</string>
+    <string name="gesture_state_off">已关闭</string>
+
+    <string name="gesture_enable">启用四指切换桌面</string>
+    <string name="gesture_enable_help">非独占读取触控板事件，息屏或锁屏时自动暂停识别。</string>
+
+    <string name="gesture_shizuku_title">Shizuku 服务</string>
+    <string name="gesture_shizuku_missing">未安装 Shizuku。安装 Shizuku 后即可免 Root 读取触控板事件。</string>
+    <string name="gesture_shizuku_stopped">Shizuku 尚未启动。请先在 Shizuku 应用中激活服务后刷新。</string>
+    <string name="gesture_shizuku_denied">需要授权 BentoBar 使用 Shizuku 以启动原生手势监听。</string>
+    <string name="gesture_shizuku_ready">已授权并就绪，可绑定触控板监听服务。</string>
+    <string name="gesture_shizuku_active_device">正在监听 %1$s (%2$s)</string>
+    <string name="gesture_shizuku_error">后端错误：%1$s</string>
+
+    <string name="gesture_action_open_shizuku">打开 Shizuku</string>
+    <string name="gesture_action_authorize">立即授权</string>
+    <string name="gesture_action_refresh">刷新状态</string>
+
+    <string name="gesture_backend_title">触发后端</string>
+    <string name="gesture_backend_help">虚拟键盘（/dev/uinput）延迟最低；若受权限限制可切换至 WM shell 回退方案。</string>
+    <string name="gesture_backend_uinput">虚拟键盘 (uinput)</string>
+    <string name="gesture_backend_wmshell">WM shell (desktopmode)</string>
+    <string name="gesture_backend_keycombo">input keycombination 命令</string>
+    <string name="gesture_backend_inject">InputManager 反射注入</string>
+
+    <string name="gesture_natural_title">自然滑动方向</string>
+    <string name="gesture_natural_help">四指向左滑切换到下一个桌面，向右滑返回上一个桌面。</string>
+
+    <string name="gesture_vertical_title">启用四指上下滑动</string>
+    <string name="gesture_vertical_help">当所选后端支持时，触发四指上滑或下滑动作。</string>
+
+    <string name="gesture_min_swipe_title">触发距离</string>
+    <string name="gesture_min_swipe_help">触发切换所需的四指水平滑动距离（默认 16 mm）。</string>
+
+    <string name="gesture_edge_margin_title">边缘防误触边距</string>
+    <string name="gesture_edge_margin_help">忽略起手位置距触控板边缘小于此值的四指触控（默认 6 mm）。</string>
+
+    <string name="gesture_axis_lock_title">主轴锁定比例</string>
+    <string name="gesture_axis_lock_help">水平位移相对垂直偏移所需满足的最小倍率（默认 1.6x）。</string>
+
+    <string name="gesture_distance_mm_fmt">%1$d mm</string>
+
+    <string name="gesture_test_title">测试桌面切换</string>
+    <string name="gesture_test_help">立即通过当前选定的后端触发切换，用于验证效果。</string>
+    <string name="gesture_test_prev">上一桌面</string>
+    <string name="gesture_test_next">下一桌面</string>
+
+    <string name="gesture_item_options_help">当前状态：%1$s。完整灵敏度与后端设置位于「外观」页面的「触控板四指手势」。</string>
+
+    <string name="gesture_boot_notif_title">四指手势需要启动 Shizuku</string>
+    <string name="gesture_boot_notif_body">设备已重启，请激活 Shizuku 服务以恢复四指切换桌面。</string>
+</resources>

@@ -53,6 +53,7 @@
          over other apps" in Android's settings, and drawn only while one of them is switched on. Untouchable windows: they
          never take a touch. The accessibility service draws none of them. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- The app picker for app shortcuts and folders lists launchable apps only. -->
     <queries>
@@ -62,6 +63,7 @@
         </intent>
         <!-- The Googlebook's Feedback app, for the Shortcut item's Report a bug: offered only where it is. -->
         <package android:name="com.google.android.desktop.feedback" />
+        <package android:name="moe.shizuku.privileged.api" />
         <!-- System document providers, for resolving copied file URIs in Cloud Clipboard. -->
         <provider android:authorities="com.android.externalstorage.documents;com.android.providers.downloads.documents;com.android.providers.media.documents" />
     </queries>
@@ -229,5 +231,20 @@
             android:exported="false"
             android:foregroundServiceType="camera" />
 
+        <receiver
+            android:name=".gesture.GestureBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

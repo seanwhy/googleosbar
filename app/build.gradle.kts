@@ -14,8 +14,8 @@ android {
         applicationId = "com.meridian11.books.bentobar"
         minSdk = 34
         targetSdk = 37
-        versionCode = 54
-        versionName = "2.5.3.1"
+        versionCode = 55
+        versionName = "2.5.4"
     }
 
     androidResources {
@@ -65,9 +65,17 @@ android {
         warningsAsErrors = false
         baseline = file("lint-baseline.xml")
     }
+    ndkVersion = "27.3.13750724"
+    externalNativeBuild {
+        cmake {
+            path = file("../native/gesture/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 }
 
@@ -87,6 +95,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     testImplementation(libs.junit)
     // The Compose tests alone (see the build type): Robolectric hosts the composables on the JVM, ui-test drives them, and
     // ui-test-manifest declares the empty activity they are set into.

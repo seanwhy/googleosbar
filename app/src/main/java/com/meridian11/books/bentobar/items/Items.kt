@@ -63,6 +63,7 @@ object Items {
         MirrorItem,
         AttentionItem,
         HolidayItem,
+        com.meridian11.books.bentobar.gesture.GestureItem,
         // Online
         WeatherItem,
         AirItem,

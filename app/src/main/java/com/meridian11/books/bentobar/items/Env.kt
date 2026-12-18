@@ -95,6 +95,7 @@ object Env {
         Caffeine.init(app)
         ChargeOptimization.init(app)
         AiUsageTerminal.init(app)
+        com.meridian11.books.bentobar.gesture.GestureController.init(app)
     }
 
     /**
