@@ -104,8 +104,8 @@ class LinuxVmRulesTest {
     }
 
     @Test fun unaddedSuggestionsFiltersExistingUnits() {
-        val out = LinuxVmRules.unaddedSuggestions(listOf("sshd.service", "tailscaled", "docker"))
-        assertFalse("sshd" in out)
+        val out = LinuxVmRules.unaddedSuggestions(listOf("ssh.service", "tailscaled", "docker"))
+        assertFalse("ssh" in out)
         assertFalse("tailscaled" in out)
         assertFalse("docker" in out)
         assertTrue("nginx" in out)

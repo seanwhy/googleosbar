@@ -24,7 +24,7 @@ import time
 API_VERSION = 1
 SELF_UNIT = "ai-usage-daemon"
 DEFAULT_ALLOWLIST = [
-    "sshd",
+    "ssh",
     "tailscaled",
     "docker",
     "ai-usage-daemon",
@@ -66,7 +66,19 @@ def _systemctl_prefix() -> list[str]:
     return ["sudo", "-n"]
 
 
-def _run(cmd: list[str], timeout: float = 10.0) -> tuple[int, str, str]:
+def _user_systemd_env() -> dict[str, str]:
+    env = dict(os.environ)
+    if hasattr(os, "getuid"):
+        uid = os.getuid()
+        runtime_dir = env.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
+        env["XDG_RUNTIME_DIR"] = runtime_dir
+        bus_path = os.path.join(runtime_dir, "bus")
+        if "DBUS_SESSION_BUS_ADDRESS" not in env and os.path.exists(bus_path):
+            env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus_path}"
+    return env
+
+
+def _run(cmd: list[str], timeout: float = 10.0, env: dict[str, str] | None = None) -> tuple[int, str, str]:
     try:
         res = subprocess.run(
             cmd,
@@ -74,6 +86,7 @@ def _run(cmd: list[str], timeout: float = 10.0) -> tuple[int, str, str]:
             stderr=subprocess.PIPE,
             timeout=timeout,
             check=False,
+            env=env,
         )
         return (
             res.returncode,
@@ -86,6 +99,37 @@ def _run(cmd: list[str], timeout: float = 10.0) -> tuple[int, str, str]:
         return 124, "", "command timed out"
     except Exception as exc:
         return 1, "", str(exc)
+
+
+def _resolve_unit_scope(unit: str) -> str:
+    """Return 'user' if unit is only loaded in systemd --user, else 'system'."""
+    rc_sys, out_sys, _ = _run(
+        ["systemctl", "show", "--no-pager", "-p", "LoadState", f"{unit}.service"],
+        timeout=4.0,
+    )
+    sys_state = ""
+    if rc_sys == 0 and out_sys:
+        for line in out_sys.splitlines():
+            if line.startswith("LoadState="):
+                sys_state = line.split("=", 1)[1].strip()
+                break
+    if sys_state not in ("", "not-found", "error"):
+        return "system"
+
+    rc_usr, out_usr, _ = _run(
+        ["systemctl", "--user", "show", "--no-pager", "-p", "LoadState", f"{unit}.service"],
+        timeout=4.0,
+        env=_user_systemd_env(),
+    )
+    usr_state = ""
+    if rc_usr == 0 and out_usr:
+        for line in out_usr.splitlines():
+            if line.startswith("LoadState="):
+                usr_state = line.split("=", 1)[1].strip()
+                break
+    if usr_state not in ("", "not-found", "error"):
+        return "user"
+    return "system"
 
 
 def normalize_unit_name(raw: str | None) -> str | None:
@@ -224,7 +268,7 @@ def read_vm_metrics() -> dict:
     }
 
 
-def _unknown_service_entry(unit: str) -> dict:
+def _unknown_service_entry(unit: str, scope: str = "system") -> dict:
     return {
         "unit": unit,
         "installed": False,
@@ -237,10 +281,11 @@ def _unknown_service_entry(unit: str) -> dict:
         "memory_mb": None,
         "description": "",
         "self_daemon": unit == SELF_UNIT,
+        "scope": scope,
     }
 
 
-def _block_to_entry(unit: str, props: dict[str, str]) -> dict:
+def _block_to_entry(unit: str, props: dict[str, str], scope: str = "system") -> dict:
     load_state = props.get("LoadState", "").strip()
     active_state = props.get("ActiveState", "").strip() or "unknown"
     sub_state = props.get("SubState", "").strip()
@@ -269,10 +314,11 @@ def _block_to_entry(unit: str, props: dict[str, str]) -> dict:
         "memory_mb": memory_mb,
         "description": desc,
         "self_daemon": unit == SELF_UNIT,
+        "scope": scope,
     }
 
 
-def parse_systemctl_show(output: str, requested_units: list[str]) -> list[dict]:
+def parse_systemctl_show(output: str, requested_units: list[str], scope: str = "system") -> list[dict]:
     """Parse batched `systemctl show` output and preserve requested unit ordering."""
     if not requested_units:
         return []
@@ -303,9 +349,9 @@ def parse_systemctl_show(output: str, requested_units: list[str]) -> list[dict]:
         if props is None and len(parsed_blocks) == len(requested_units):
             props = parsed_blocks[idx]
         if props is None:
-            results.append(_unknown_service_entry(unit))
+            results.append(_unknown_service_entry(unit, scope=scope))
         else:
-            results.append(_block_to_entry(unit, props))
+            results.append(_block_to_entry(unit, props, scope=scope))
     return results
 
 
@@ -314,21 +360,43 @@ def read_services_snapshot(path: str | None = None) -> dict:
     units = load_allowlist(path)
     services: list[dict]
     if units:
+        props = "Id,LoadState,ActiveState,SubState,UnitFileState,MainPID,MemoryCurrent,Description"
         cmd = [
             "systemctl",
             "show",
             "--no-pager",
             "-p",
-            "Id,LoadState,ActiveState,SubState,UnitFileState,MainPID,MemoryCurrent,Description",
+            props,
             *[f"{u}.service" for u in units],
         ]
         rc, out, _ = _run(cmd, timeout=5.0)
         if out:
-            services = parse_systemctl_show(out, units)
+            services = parse_systemctl_show(out, units, scope="system")
         elif rc != 0:
-            services = [_unknown_service_entry(u) for u in units]
+            services = [_unknown_service_entry(u, scope="system") for u in units]
         else:
-            services = [_unknown_service_entry(u) for u in units]
+            services = [_unknown_service_entry(u, scope="system") for u in units]
+
+        missing = [svc["unit"] for svc in services if not svc.get("installed")]
+        if missing:
+            user_cmd = [
+                "systemctl",
+                "--user",
+                "show",
+                "--no-pager",
+                "-p",
+                props,
+                *[f"{u}.service" for u in missing],
+            ]
+            _, user_out, _ = _run(user_cmd, timeout=5.0, env=_user_systemd_env())
+            if user_out:
+                user_entries = {
+                    entry["unit"]: entry
+                    for entry in parse_systemctl_show(user_out, missing, scope="user")
+                    if entry.get("installed")
+                }
+                if user_entries:
+                    services = [user_entries.get(svc["unit"], svc) for svc in services]
     else:
         services = []
 
@@ -342,15 +410,21 @@ def read_services_snapshot(path: str | None = None) -> dict:
     }
 
 
-def _schedule_self_restart() -> None:
+def _schedule_self_restart(scope: str = "system") -> None:
     def _do_restart() -> None:
-        cmd = [*_systemctl_prefix(), "systemctl", "--no-block", "restart", f"{SELF_UNIT}.service"]
+        if scope == "user":
+            cmd = ["systemctl", "--user", "--no-block", "restart", f"{SELF_UNIT}.service"]
+            env = _user_systemd_env()
+        else:
+            cmd = [*_systemctl_prefix(), "systemctl", "--no-block", "restart", f"{SELF_UNIT}.service"]
+            env = None
         try:
             subprocess.Popen(
                 cmd,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
+                env=env,
             )
         except Exception:
             pass
@@ -361,7 +435,7 @@ def _schedule_self_restart() -> None:
 
 
 def perform_service_action(unit: str, action: str, path: str | None = None) -> dict:
-    """Execute an allowlisted systemd lifecycle action."""
+    """Execute an allowlisted systemd lifecycle action (system or user scope)."""
     norm = normalize_unit_name(unit)
     act = (action or "").strip().lower()
     if norm is None:
@@ -402,18 +476,24 @@ def perform_service_action(unit: str, action: str, path: str | None = None) -> d
         }
 
     with _action_lock:
+        scope = _resolve_unit_scope(norm)
         if norm == SELF_UNIT and act == "restart":
-            _schedule_self_restart()
+            _schedule_self_restart(scope=scope)
             return {
                 "ok": True,
                 "message": "Restarting ai-usage-daemon...",
                 "restarting_self": True,
                 "unit": norm,
                 "action": act,
+                "scope": scope,
             }
 
-        cmd = [*_systemctl_prefix(), "systemctl", act, f"{norm}.service"]
-        rc, out, err = _run(cmd, timeout=20.0)
+        if scope == "user":
+            cmd = ["systemctl", "--user", act, f"{norm}.service"]
+            rc, out, err = _run(cmd, timeout=20.0, env=_user_systemd_env())
+        else:
+            cmd = [*_systemctl_prefix(), "systemctl", act, f"{norm}.service"]
+            rc, out, err = _run(cmd, timeout=20.0)
         snapshot = read_services_snapshot(path)
         if rc != 0:
             detail = err or out or f"exit {rc}"
@@ -423,6 +503,7 @@ def perform_service_action(unit: str, action: str, path: str | None = None) -> d
                 "message": f"{norm} {act} failed: {detail}",
                 "unit": norm,
                 "action": act,
+                "scope": scope,
                 "snapshot": snapshot,
             }
         return {
@@ -430,6 +511,7 @@ def perform_service_action(unit: str, action: str, path: str | None = None) -> d
             "message": f"{norm} {act} succeeded",
             "unit": norm,
             "action": act,
+            "scope": scope,
             "snapshot": snapshot,
         }
 
@@ -532,13 +614,18 @@ def read_service_logs(unit: str, lines: int = 30, path: str | None = None) -> di
         limit = 30
     limit = max(1, min(100, limit))
 
-    prefix = _systemctl_prefix()
-    base_cmd = ["journalctl", "-u", f"{norm}.service", "-n", str(limit), "--no-pager", "--output=short-iso"]
-    rc, out, err = _run([*prefix, *base_cmd], timeout=5.0)
-    if rc != 0 and prefix:
-        rc2, out2, err2 = _run(base_cmd, timeout=5.0)
-        if rc2 == 0 or out2:
-            rc, out, err = rc2, out2, err2
+    scope = _resolve_unit_scope(norm)
+    if scope == "user":
+        cmd = ["journalctl", "--user", "-u", f"{norm}.service", "-n", str(limit), "--no-pager", "--output=short-iso"]
+        rc, out, err = _run(cmd, timeout=5.0, env=_user_systemd_env())
+    else:
+        prefix = _systemctl_prefix()
+        base_cmd = ["journalctl", "-u", f"{norm}.service", "-n", str(limit), "--no-pager", "--output=short-iso"]
+        rc, out, err = _run([*prefix, *base_cmd], timeout=5.0)
+        if rc != 0 and prefix:
+            rc2, out2, err2 = _run(base_cmd, timeout=5.0)
+            if rc2 == 0 or out2:
+                rc, out, err = rc2, out2, err2
 
     if rc != 0 and not out:
         return {

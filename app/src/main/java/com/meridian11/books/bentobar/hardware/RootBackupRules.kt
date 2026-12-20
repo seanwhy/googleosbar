@@ -747,8 +747,6 @@ object RootBackupRules {
                 i=${'$'}((i + 1))
                 sleep 2
             done
-            echo "${'$'}${'$'}" > "${'$'}PID_FILE"
-            trap 'rm -f "${'$'}PID_FILE"' EXIT INT TERM
             sleep 60
             while true; do
                 if [ -x "${'$'}RUNNER" ]; then
@@ -756,7 +754,8 @@ object RootBackupRules {
                 fi
                 sleep 1800
             done
-        ) >/dev/null 2>&1 &
+        ) </dev/null >/dev/null 2>&1 &
+        echo "${'$'}!" > "${'$'}PID_FILE"
         exit 0
     """.trimIndent()
 

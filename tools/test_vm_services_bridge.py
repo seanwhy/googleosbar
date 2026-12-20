@@ -152,23 +152,70 @@ class VmServicesBridgeTests(unittest.TestCase):
                 self.assertFalse(res["ok"])
                 self.assertEqual(res["http_status"], 400)
 
-            with mock.patch.object(vb, "_schedule_self_restart") as mock_sched:
-                self_restart = vb.perform_service_action("ai-usage-daemon", "restart", path=path)
-                self.assertTrue(self_restart["ok"])
-                self.assertTrue(self_restart["restarting_self"])
-                mock_sched.assert_called_once()
+            with mock.patch.object(vb, "_resolve_unit_scope", return_value="user"):
+                with mock.patch.object(vb, "_schedule_self_restart") as mock_sched:
+                    self_restart = vb.perform_service_action("ai-usage-daemon", "restart", path=path)
+                    self.assertTrue(self_restart["ok"])
+                    self.assertTrue(self_restart["restarting_self"])
+                    self.assertEqual(self_restart["scope"], "user")
+                    mock_sched.assert_called_once_with(scope="user")
 
             calls = []
 
-            def fake_run(cmd, timeout=10.0):
+            def fake_run(cmd, timeout=10.0, env=None):
                 calls.append(cmd)
                 return 0, "", ""
 
+            with mock.patch.object(vb, "_resolve_unit_scope", return_value="system"):
+                with mock.patch.object(vb, "_run", side_effect=fake_run):
+                    ok_res = vb.perform_service_action("sshd.service", "restart", path=path)
+                    self.assertTrue(ok_res["ok"])
+                    self.assertEqual(ok_res["unit"], "sshd")
+                    self.assertTrue(any("restart" in c and "sshd.service" in c for c in calls))
+
+            user_calls = []
+
+            def fake_user_run(cmd, timeout=10.0, env=None):
+                user_calls.append(cmd)
+                return 0, "", ""
+
+            with mock.patch.object(vb, "_resolve_unit_scope", return_value="user"):
+                with mock.patch.object(vb, "_run", side_effect=fake_user_run):
+                    user_res = vb.perform_service_action("sshd", "restart", path=path)
+                    self.assertTrue(user_res["ok"])
+                    self.assertEqual(user_res["scope"], "user")
+                    self.assertEqual(user_calls[0][:4], ["systemctl", "--user", "restart", "sshd.service"])
+
+    def test_read_services_snapshot_merges_user_scope_units(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "allowlist.json")
+            vb.save_allowlist(["ssh", "ai-usage-daemon"], path=path)
+
+            sys_out = "\n\n".join(
+                [
+                    "Id=ssh.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=10\nMemoryCurrent=1048576",
+                    "Id=ai-usage-daemon.service\nLoadState=not-found\nActiveState=inactive\nSubState=dead\nUnitFileState=\nMainPID=0\nMemoryCurrent=",
+                ]
+            )
+            usr_out = (
+                "Id=ai-usage-daemon.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=42\nMemoryCurrent=2097152"
+            )
+
+            def fake_run(cmd, timeout=10.0, env=None):
+                if "--user" in cmd:
+                    return 0, usr_out, ""
+                return 0, sys_out, ""
+
             with mock.patch.object(vb, "_run", side_effect=fake_run):
-                ok_res = vb.perform_service_action("sshd.service", "restart", path=path)
-                self.assertTrue(ok_res["ok"])
-                self.assertEqual(ok_res["unit"], "sshd")
-                self.assertTrue(any("restart" in c and "sshd.service" in c for c in calls))
+                snap = vb.read_services_snapshot(path=path)
+            self.assertEqual(len(snap["services"]), 2)
+            ssh_svc, daemon_svc = snap["services"]
+            self.assertEqual(ssh_svc["scope"], "system")
+            self.assertTrue(ssh_svc["installed"])
+            self.assertEqual(daemon_svc["scope"], "user")
+            self.assertTrue(daemon_svc["installed"])
+            self.assertTrue(daemon_svc["active"])
+            self.assertEqual(daemon_svc["pid"], 42)
 
     def test_read_service_logs_guards_and_redacts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -181,7 +228,7 @@ class VmServicesBridgeTests(unittest.TestCase):
 
             seen_cmds = []
 
-            def fake_run(cmd, timeout=10.0):
+            def fake_run(cmd, timeout=10.0, env=None):
                 seen_cmds.append(cmd)
                 return (
                     0,
@@ -190,16 +237,29 @@ class VmServicesBridgeTests(unittest.TestCase):
                     "",
                 )
 
-            with mock.patch.object(vb, "_run", side_effect=fake_run):
-                res = vb.read_service_logs("sshd", lines=999, path=path)
-                self.assertTrue(res["ok"])
-                self.assertEqual(res["count"], 2)
-                self.assertNotIn("secretToken123", res["lines"][0])
-                self.assertIn("Bearer [REDACTED]", res["lines"][0])
-                self.assertNotIn("abcdef123456", res["lines"][1])
-                self.assertIn("ya29.[REDACTED]", res["lines"][1])
-                # Clamped to 100.
-                self.assertIn("100", seen_cmds[0])
+            with mock.patch.object(vb, "_resolve_unit_scope", return_value="system"):
+                with mock.patch.object(vb, "_run", side_effect=fake_run):
+                    res = vb.read_service_logs("sshd", lines=999, path=path)
+                    self.assertTrue(res["ok"])
+                    self.assertEqual(res["count"], 2)
+                    self.assertNotIn("secretToken123", res["lines"][0])
+                    self.assertIn("Bearer [REDACTED]", res["lines"][0])
+                    self.assertNotIn("abcdef123456", res["lines"][1])
+                    self.assertIn("ya29.[REDACTED]", res["lines"][1])
+                    # Clamped to 100.
+                    self.assertIn("100", seen_cmds[0])
+
+            user_log_cmds = []
+
+            def fake_user_logs(cmd, timeout=10.0, env=None):
+                user_log_cmds.append(cmd)
+                return 0, "2026-12-20T10:00:00+0000 user unit ok\n", ""
+
+            with mock.patch.object(vb, "_resolve_unit_scope", return_value="user"):
+                with mock.patch.object(vb, "_run", side_effect=fake_user_logs):
+                    res_u = vb.read_service_logs("sshd", lines=5, path=path)
+                    self.assertTrue(res_u["ok"])
+                    self.assertEqual(user_log_cmds[0][:3], ["journalctl", "--user", "-u"])
 
 
 if __name__ == "__main__":
