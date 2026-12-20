@@ -1232,6 +1232,20 @@ internal fun HardwarePopupMenu(host: MenuHost) {
 
         MenuDivider()
 
+        val winSnap by WindowFreedomController.snapshot.collectAsState()
+        val unlockLabel = stringResource(R.string.window_quick_unlock)
+        val unlockDetail = winSnap.foreground?.pkg?.substringAfterLast('.')
+        MenuEntry(
+            icon = Sym.WYSIWYG,
+            label = unlockLabel,
+            detail = unlockDetail,
+            enabled = snap.suGranted && !winSnap.busy,
+        ) {
+            host.afterClose { triggerQuickWindowUnlock() }
+        }
+
+        MenuDivider()
+
         MenuEntry(
             icon = Sym.REFRESH,
             label = stringResource(R.string.hardware_action_refresh),

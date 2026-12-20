@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="window_section_title">Window freedom</string>
+    <string name="window_section_sub">Unlock freeform resizing, multi-window, and landscape rules using native root commands.</string>
+    <string name="window_badge_count">%1$d/5 on</string>
+    <string name="window_badge_no_su">Root required</string>
+    <string name="window_badge_idle">Not checked</string>
+    <string name="window_badge_checking">Checking…</string>
+
+    <string name="window_status_title">Window overrides</string>
+    <string name="window_status_hint">Tap Refresh to inspect current global flags and foreground window.</string>
+    <string name="window_status_ready">Active flags: %1$d/5 · Overrides: %2$d</string>
+    <string name="window_status_ready_boot">Active flags: %1$d/5 · Overrides: %2$d · Boot script on</string>
+    <string name="window_status_no_su">Root access is required to apply system window overrides.</string>
+
+    <string name="window_action_refresh">Refresh</string>
+    <string name="window_action_enable_all">Enable all</string>
+    <string name="window_action_disable_all">Reset all</string>
+    <string name="window_action_apply">Apply</string>
+    <string name="window_action_reset">Reset</string>
+    <string name="window_action_use_fg">Use active: %1$s</string>
+
+    <string name="window_flag_resizable">Force resizable</string>
+    <string name="window_flag_resizable_help">Allow activities marked non-resizable to resize freely in desktop mode.</string>
+    <string name="window_flag_multi">Multi-window all</string>
+    <string name="window_flag_multi_help">Allow non-resizable apps to open side by side or in floating windows.</string>
+    <string name="window_flag_freeform">Freeform support</string>
+    <string name="window_flag_freeform_help">Enable global freeform windowing support in system settings.</string>
+    <string name="window_flag_external">External desktop</string>
+    <string name="window_flag_external_help">Force desktop windowing mode on connected external displays.</string>
+    <string name="window_flag_orientation">Ignore orientation</string>
+    <string name="window_flag_orientation_help">Ignore portrait-lock requests on the main display.</string>
+
+    <string name="window_apps_title">Per-app overrides</string>
+    <string name="window_apps_pkg_label">Package name</string>
+    <string name="window_apps_preset_label">Preset</string>
+    <string name="window_apps_empty">No per-app overrides saved.</string>
+
+    <string name="window_preset_unlock_all">Unlock all</string>
+    <string name="window_preset_resize_only">Resize</string>
+    <string name="window_preset_fullscreen_ratio">Full ratio</string>
+    <string name="window_preset_force_landscape">Landscape</string>
+
+    <string name="window_quick_unlock">Unlock window</string>
+    <string name="window_toast_unlocked">Unlocked %1$s</string>
+    <string name="window_toast_failed">Unlock failed: %1$s</string>
+
+    <string name="window_msg_saved">Window settings saved and persisted.</string>
+    <string name="window_msg_unlocked">Override applied without killing the app.</string>
+    <string name="window_msg_reset">Override cleared.</string>
+    <string name="window_msg_invalid_pkg">Enter a valid, unprotected package name.</string>
+    <string name="window_msg_no_app">No eligible foreground app detected.</string>
+    <string name="window_msg_error">Command failed: %1$s</string>
+</resources>

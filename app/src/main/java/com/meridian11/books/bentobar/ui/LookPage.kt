@@ -149,6 +149,7 @@ fun LookPage() {
         val config = LocalResources.current.configuration
         var lang by remember(config) { mutableStateOf(currentAppLanguage(context)) }
         com.meridian11.books.bentobar.hardware.HardwareSettingsSection()
+        com.meridian11.books.bentobar.hardware.WindowFreedomSettingsSection()
         com.meridian11.books.bentobar.gesture.GestureSettingsSection()
         PageSection(stringResource(R.string.look_language))
         PageCard {
