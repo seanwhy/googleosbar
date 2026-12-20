@@ -13,7 +13,7 @@ object LinuxVmRules {
     const val MAX_ALLOWLIST_UNITS = 32
 
     val DEFAULT_ALLOWLIST: List<String> = listOf(
-        "sshd",
+        "ssh",
         "tailscaled",
         "docker",
         "ai-usage-daemon",
@@ -21,7 +21,7 @@ object LinuxVmRules {
     )
 
     val QUICK_ADD_SUGGESTIONS: List<String> = listOf(
-        "sshd",
+        "ssh",
         "tailscaled",
         "docker",
         "ai-usage-daemon",
