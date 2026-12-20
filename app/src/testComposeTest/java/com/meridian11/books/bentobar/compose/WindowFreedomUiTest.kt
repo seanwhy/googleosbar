@@ -74,9 +74,16 @@ class WindowFreedomUiTest {
     @Test
     fun settingsSectionTogglesGlobalFlagAndResetsOverride() {
         val calls = mutableListOf<String>()
+        var resizable = false
+        var hasOverride = true
         WindowFreedomController.setRunnerForTest(object : ShellRunner {
             override fun run(script: String, timeoutMs: Long): ShellResult {
                 calls.add(script)
+                when {
+                    script.contains("settings put global force_resizable_activities 1") -> resizable = true
+                    script.contains("settings put global force_resizable_activities 0") -> resizable = false
+                    script.contains("am compat reset-all --no-kill com.example.reader") -> hasOverride = false
+                }
                 return if (script.contains("===META===")) {
                     ShellResult(
                         0,
@@ -85,7 +92,7 @@ class WindowFreedomUiTest {
                         su_ok=1
                         boot_script=1
                         ===GLOBAL===
-                        force_resizable_activities=1
+                        force_resizable_activities=${if (resizable) "1" else "0"}
                         enable_non_resizable_multi_window=0
                         enable_freeform_support=0
                         force_desktop_mode_on_external_displays=0
@@ -94,7 +101,7 @@ class WindowFreedomUiTest {
                         ===TOP===
                         topResumedActivity=ActivityRecord{1 u10 com.example.reader/.Main t1000088}
                         ===APPS===
-                        com.example.reader=unlock_all
+                        ${if (hasOverride) "com.example.reader=unlock_all" else ""}
                         """.trimIndent(),
                         "",
                     )
