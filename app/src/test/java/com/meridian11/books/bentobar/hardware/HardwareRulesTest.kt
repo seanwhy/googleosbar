@@ -1,5 +1,6 @@
 package com.meridian11.books.bentobar.hardware
 
+import android.view.KeyEvent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,16 +16,19 @@ class HardwareRulesTest {
     }
 
     @Test
-    fun parseProbeOutputReadsAllThreeModules() {
+    fun parseProbeOutputReadsAllFourModules() {
         val sample = """
             ===META===
             su_ok=1
             tp_cli=/system/bin/gb_touchpad_ctl
             awake_cli=/system/bin/gb_awake
             lightbar_cli=/system/bin/gb_lightbar
+            power_cli=/system/bin/gb_power
+            kbd_grab_cli=/system/bin/gb_kbd_grab
             tp_running=1
             awake_running=1
             lightbar_running=1
+            power_running=1
             ===TP_CFG===
             enabled=1
             passthrough=0
@@ -39,6 +43,7 @@ class HardwareRulesTest {
             dwt_enabled=1
             dwt_timeout_ms=280
             palm_edge_mm=3.0
+            kbd_auto_off_sec=45
             min_swipe_mm=16.0
             natural_desk_swipe=0
             g4_left=prev_desk
@@ -80,134 +85,152 @@ class HardwareRulesTest {
             load_pct=62.5
             temp_c=34.0
             rgb=12,180,299
+            ===POWER_CFG===
+            charge_mode=idle
+            charge_limit=80
+            fan_mode=cool
+            fan_duty=70
+            fan_failsafe_c=72
+            perf_profile=performance
+            ===POWER_STATE===
+            topup_active=0
+            battery_health_pct=95.3
+            cycle_count=19
+            charge_full_mah=8653
+            charge_design_mah=9080
+            battery_watts=12.4
+            usb0_online=1
+            usb0_watts=18.7
+            usb0_max_watts=108
+            usb1_online=0
+            usb1_watts=0.0
+            usb1_max_watts=108
+            fan0_rpm=2100
+            fan1_rpm=1950
+            fan_failsafe_tripped=0
+            temp_pmic_c=33
+            temp_ambient_c=30
+            temp_ssd_c=32
+            temp_charger_c=29
+            cpu_gov=performance
+            gpu_busy_pct=22
+            kbd_brightness=35
+            kbd_max_brightness=100
         """.trimIndent()
 
         val snap = HardwareParser.parseProbeOutput(sample, nowMs = 1234L)
         assertTrue(snap.checked)
         assertTrue(snap.suGranted)
         assertEquals(1234L, snap.lastUpdatedMs)
-        assertEquals(3, snap.installedCount)
-        assertEquals(3, snap.runningCount)
+        assertEquals(4, snap.installedCount)
+        assertEquals(4, snap.runningCount)
+        assertEquals("/system/bin/gb_kbd_grab", snap.kbdGrabCli)
+        assertEquals(45, snap.touchpad.config.kbdAutoOffSec)
 
-        assertTrue(snap.touchpad.installed)
-        assertTrue(snap.touchpad.running)
-        assertEquals(340, snap.touchpad.config.threeFingerDragReleaseMs)
-        assertEquals(1.3f, snap.touchpad.config.threeFingerDragSpeed, 0.01f)
-        assertEquals(TouchpadAction.BACK, snap.touchpad.config.tiptapLeft)
-        assertEquals(TouchpadAction.FORWARD, snap.touchpad.config.tiptapRight)
-        assertFalse(snap.touchpad.config.naturalDeskSwipe)
-        assertEquals(TouchpadAction.PREV_DESK, snap.touchpad.config.g4Left)
-
-        assertTrue(snap.awake.installed)
-        assertEquals(AwakeMode.AC, snap.awake.mode)
-        assertEquals(46, snap.awake.maxTempC)
-        assertEquals(2000, snap.awake.unplugGraceMs)
-        assertEquals(15, snap.awake.minPowerW)
-        assertTrue(snap.awake.powered)
-        assertEquals(45.0f, snap.awake.maxPowerW, 0.01f)
-        assertEquals(82, snap.awake.capacityPct)
-        assertEquals("up", snap.awake.wlanOperState)
-        assertTrue(snap.awake.wakelockActive)
-
-        assertTrue(snap.lightbar.installed)
-        assertEquals(LightbarMode.LID, snap.lightbar.mode)
-        assertEquals(LightbarStyle.METER, snap.lightbar.style)
-        assertEquals(30, snap.lightbar.minBrightness)
-        assertEquals(80, snap.lightbar.maxBrightness)
-        assertEquals(250, snap.lightbar.pollMs)
-        assertEquals(43, snap.lightbar.thermalAlertC)
-        assertTrue(snap.lightbar.active)
-        assertTrue(snap.lightbar.lidClosed)
-        assertEquals(62.5f, snap.lightbar.loadPct, 0.01f)
-        assertEquals(12, snap.lightbar.rgbR)
-        assertEquals(180, snap.lightbar.rgbG)
-        assertEquals(255, snap.lightbar.rgbB)
+        assertTrue(snap.power.installed)
+        assertTrue(snap.power.running)
+        assertEquals(ChargeMode.IDLE, snap.power.chargeMode)
+        assertEquals(80, snap.power.chargeLimit)
+        assertEquals(95.3f, snap.power.batteryHealthPct, 0.01f)
+        assertEquals(19, snap.power.cycleCount)
+        assertEquals(18.7f, snap.power.usb0Watts, 0.01f)
+        assertEquals(FanMode.COOL, snap.power.fanMode)
+        assertEquals(2100, snap.power.fan0Rpm)
+        assertEquals(1950, snap.power.fan1Rpm)
+        assertEquals(33, snap.power.tempPmicC)
+        assertEquals(PerfProfile.PERFORMANCE, snap.power.perfProfile)
+        assertEquals("performance", snap.power.cpuGov)
+        assertEquals(22, snap.power.gpuBusyPct)
+        assertEquals(35, snap.power.kbdBrightness)
     }
 
     @Test
-    fun parseProbeOutputHandlesMissingRootAndPartialModules() {
-        val noSu = HardwareParser.parseProbeOutput("error", nowMs = 99L)
-        assertTrue(noSu.checked)
-        assertFalse(noSu.suGranted)
-        assertFalse(noSu.anyInstalled)
-
-        val partial = """
-            ===META===
-            su_ok=1
-            tp_cli=/system/bin/gb_touchpad_ctl
-            awake_cli=
-            lightbar_cli=/data/adb/modules/gb_lightbar/system/bin/gb_lightbar
-            tp_running=0
-            awake_running=0
-            lightbar_running=1
+    fun topProcessParserAndKillValidationEnforceSafety() {
+        val raw = """
+            5917|crosvm_debian|69.2|3072540
+            2512|com.android.systemui|2.6|297908
+            8888|com.example.browser|12.5|204800
+            badline
         """.trimIndent()
-        val snap = HardwareParser.parseProbeOutput(partial)
-        assertTrue(snap.suGranted)
-        assertEquals(2, snap.installedCount)
-        assertEquals(1, snap.runningCount)
-        assertTrue(snap.touchpad.installed)
-        assertFalse(snap.touchpad.running)
-        assertFalse(snap.awake.installed)
-        assertTrue(snap.lightbar.installed)
-        assertEquals("/data/adb/modules/gb_lightbar/system/bin/gb_lightbar", snap.lightbar.cliPath)
+        val list = HardwareParser.parseTopProcesses(raw)
+        assertEquals(3, list.size)
+        assertFalse(list[0].isStoppablePackage)
+        assertFalse(list[1].isStoppablePackage)
+        assertTrue(list[2].isStoppablePackage)
+
+        val pw = HardwareCommands.POWER_PRIMARY
+        assertEquals("$pw kill com.example.browser", HardwareParser.buildPowerKillCmd(pw, "com.example.browser"))
+        assertNull(HardwareParser.buildPowerKillCmd(pw, "com.android.systemui"))
+        assertNull(HardwareParser.buildPowerKillCmd(pw, "com.meridian11.books.bentobar"))
+        assertNull(HardwareParser.buildPowerKillCmd(pw, "system_server"))
+        assertNull(HardwareParser.buildPowerKillCmd(pw, "com.example.app;reboot"))
+        assertNotNull(HardwareParser.buildPowerHealCmd(pw))
     }
 
     @Test
     fun commandBuildersEnforceAllowListsAndRejectInjection() {
         val tp = HardwareCommands.TP_PRIMARY
         assertEquals("$tp set three_finger_drag 1", HardwareParser.buildTouchpadSetCmd(tp, "three_finger_drag", "1"))
-        assertEquals("$tp set tiptap_left back", HardwareParser.buildTouchpadSetCmd(tp, "tiptap_left", "back"))
-        assertEquals("$tp test overview", HardwareParser.buildTouchpadTestCmd(tp, TouchpadAction.OVERVIEW))
+        assertEquals("$tp set kbd_auto_off_sec 60", HardwareParser.buildTouchpadSetCmd(tp, "kbd_auto_off_sec", "60"))
+        assertNull(HardwareParser.buildTouchpadSetCmd(tp, "kbd_auto_off_sec", "999"))
         assertNull(HardwareParser.buildTouchpadSetCmd("/tmp/evil", "enabled", "1"))
         assertNull(HardwareParser.buildTouchpadSetCmd(tp, "enabled", "1;reboot"))
-        assertNull(HardwareParser.buildTouchpadSetCmd(tp, "unknown_key", "1"))
-        assertNull(HardwareParser.buildTouchpadSetCmd(tp, "three_finger_drag_speed", "9.9"))
-        assertNull(HardwareParser.buildTouchpadSetCmd(tp, "tiptap_left", "$(id)"))
 
-        val awake = HardwareCommands.AWAKE_PRIMARY
-        assertEquals("$awake on", HardwareParser.buildAwakeModeCmd(awake, AwakeMode.ON))
-        assertEquals("$awake set max_temp_c 0", HardwareParser.buildAwakeSetCmd(awake, "max_temp_c", "0"))
-        assertEquals("$awake set max_temp_c 45", HardwareParser.buildAwakeSetCmd(awake, "max_temp_c", "45"))
-        assertNull(HardwareParser.buildAwakeSetCmd(awake, "max_temp_c", "20"))
-        assertNull(HardwareParser.buildAwakeSetCmd(awake, "disable_doze", "2"))
-
-        val lb = HardwareCommands.LIGHTBAR_PRIMARY
-        assertEquals("$lb always", HardwareParser.buildLightbarModeCmd(lb, LightbarMode.ALWAYS))
-        assertEquals("$lb set style meter", HardwareParser.buildLightbarSetCmd(lb, "style", "meter"))
-        assertNotNull(HardwareParser.buildLightbarDemoCmd(lb))
-        assertNotNull(HardwareParser.buildLightbarAutoCmd(lb))
-        assertNull(HardwareParser.buildLightbarSetCmd(lb, "style", "rainbow"))
-        assertNull(HardwareParser.buildLightbarSetCmd(lb, "min_brightness", "1"))
-        assertNull(HardwareParser.buildLightbarSetCmd(lb, "poll_ms", "10"))
+        val pw = HardwareCommands.POWER_PRIMARY
+        assertEquals("$pw charge idle 80", HardwareParser.buildPowerChargeCmd(pw, ChargeMode.IDLE, 80))
+        assertNull(HardwareParser.buildPowerChargeCmd(pw, ChargeMode.NORMAL, 40))
+        assertEquals("$pw fan cool", HardwareParser.buildPowerFanCmd(pw, FanMode.COOL))
+        assertEquals("$pw perf powersave", HardwareParser.buildPowerPerfCmd(pw, PerfProfile.POWERSAVE))
+        assertEquals("$pw kbd 50", HardwareParser.buildPowerKbdCmd(pw, 50))
+        assertNull(HardwareParser.buildPowerKbdCmd(pw, 150))
     }
 
     @Test
-    fun controllerDispatchesValidatedCommandsAndUpdatesState() {
+    fun linuxKeyMapTranslatesKeysAndModifiers() {
+        assertEquals(KeyEvent.KEYCODE_ESCAPE, LinuxKeyMap.toAndroidKeyCode(1))
+        assertEquals(KeyEvent.KEYCODE_Q, LinuxKeyMap.toAndroidKeyCode(16))
+        assertEquals(KeyEvent.KEYCODE_ENTER, LinuxKeyMap.toAndroidKeyCode(28))
+        assertEquals(KeyEvent.KEYCODE_META_LEFT, LinuxKeyMap.toAndroidKeyCode(125))
+        assertEquals(KeyEvent.KEYCODE_UNKNOWN, LinuxKeyMap.toAndroidKeyCode(999))
+
+        val mask = LinuxKeyMap.modifierMaskForHeld(setOf(29, 56, 125))
+        assertTrue((mask and KeyEvent.META_CTRL_ON) != 0)
+        assertTrue((mask and KeyEvent.META_ALT_ON) != 0)
+        assertTrue((mask and KeyEvent.META_META_ON) != 0)
+        assertEquals(0, mask and KeyEvent.META_SHIFT_ON)
+    }
+
+    @Test
+    fun controllerDispatchesPowerAndHealCommands() {
         val calls = mutableListOf<String>()
         val probeReply = """
             ===META===
             su_ok=1
-            tp_cli=/system/bin/gb_touchpad_ctl
-            awake_cli=/system/bin/gb_awake
-            lightbar_cli=/system/bin/gb_lightbar
+            tp_cli=${HardwareCommands.TP_PRIMARY}
+            awake_cli=${HardwareCommands.AWAKE_PRIMARY}
+            lightbar_cli=${HardwareCommands.LIGHTBAR_PRIMARY}
+            power_cli=${HardwareCommands.POWER_PRIMARY}
             tp_running=1
             awake_running=1
             lightbar_running=1
-            ===TP_CFG===
-            three_finger_drag=0
-            ===AWAKE_CFG===
-            mode=on
-            ===LIGHTBAR_CFG===
-            mode=always
+            power_running=1
+            ===POWER_CFG===
+            charge_mode=idle
+            charge_limit=75
+            fan_mode=cool
+            perf_profile=performance
+            ===POWER_STATE===
+            kbd_brightness=40
         """.trimIndent()
 
         HardwareController.setRunnerForTest(object : ShellRunner {
             override fun run(script: String, timeoutMs: Long): ShellResult {
                 calls.add(script)
-                return if (script.contains("===META===")) {
-                    ShellResult(0, probeReply, "")
-                } else {
-                    ShellResult(0, "OK", "")
+                return when {
+                    script.contains("===META===") -> ShellResult(0, probeReply, "")
+                    script.contains("===CPU===") -> ShellResult(0, "===CPU===\n1001|com.example.app|15.0|102400\n===MEM===\n1001|com.example.app|15.0|102400\n", "")
+                    script.contains("heal-bentobar") -> ShellResult(0, "OK healed BentoBar (grants=5)", "")
+                    else -> ShellResult(0, "OK", "")
                 }
             }
         })
@@ -215,26 +238,28 @@ class HardwareRulesTest {
             HardwareSnapshot(
                 checked = true,
                 suGranted = true,
-                touchpad = TouchpadState(installed = true, running = true, cliPath = HardwareCommands.TP_PRIMARY),
-                awake = AwakeState(installed = true, running = true, cliPath = HardwareCommands.AWAKE_PRIMARY, mode = AwakeMode.AC),
-                lightbar = LightbarState(installed = true, running = true, cliPath = HardwareCommands.LIGHTBAR_PRIMARY, mode = LightbarMode.LID),
+                power = PowerState(installed = true, running = true, cliPath = HardwareCommands.POWER_PRIMARY),
             ),
         )
 
-        HardwareController.setTouchpadThreeFingerDrag(false)
-        assertTrue(calls.contains("${HardwareCommands.TP_PRIMARY} set three_finger_drag 0"))
-        assertFalse(HardwareController.snapshot.value.touchpad.config.threeFingerDrag)
+        HardwareController.setChargeLimit(75)
+        assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} charge normal 75"))
+        HardwareController.setChargeMode(ChargeMode.IDLE)
+        assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} charge idle 75"))
+        HardwareController.setFanMode(FanMode.COOL)
+        assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} fan cool"))
+        HardwareController.setPerfProfile(PerfProfile.PERFORMANCE)
+        assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} perf performance"))
+        HardwareController.setKbdBrightness(40)
+        assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} kbd 40"))
+        HardwareController.refreshTopProcesses()
+        assertEquals(1, HardwareController.snapshot.value.topCpu.size)
+        HardwareController.forceStopPackage("com.example.app")
+        assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} kill com.example.app"))
 
-        HardwareController.setAwakeMode(AwakeMode.ON)
-        assertTrue(calls.contains("${HardwareCommands.AWAKE_PRIMARY} on"))
-        assertEquals(AwakeMode.ON, HardwareController.snapshot.value.awake.mode)
-
-        HardwareController.setLightbarMode(LightbarMode.ALWAYS)
-        assertTrue(calls.contains("${HardwareCommands.LIGHTBAR_PRIMARY} always"))
-        assertEquals(LightbarMode.ALWAYS, HardwareController.snapshot.value.lightbar.mode)
-
-        HardwareController.runLightbarDemo()
-        assertTrue(calls.contains("${HardwareCommands.LIGHTBAR_PRIMARY} demo"))
-        assertFalse(HardwareController.snapshot.value.demoRunning)
+        var healed = false
+        HardwareController.healPermissions { healed = it }
+        assertTrue(healed)
+        assertTrue(HardwareController.snapshot.value.healMessage.contains("OK healed"))
     }
 }

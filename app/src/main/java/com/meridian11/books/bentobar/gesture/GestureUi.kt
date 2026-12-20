@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.items.MenuHost
 import com.meridian11.books.bentobar.ui.Bento
 import com.meridian11.books.bentobar.ui.BentoButton
@@ -51,9 +53,13 @@ import kotlin.math.roundToInt
 fun GestureSettingsSection() {
     val cfg by GestureController.config.collectAsState()
     val st by GestureController.status.collectAsState()
+    val hw by HardwareController.snapshot.collectAsState()
+    val rootTpActive = hw.suGranted && hw.touchpad.running
+    var showLegacy by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     val stateBadge = when {
+        rootTpActive -> stringResource(R.string.hardware_module_running)
         !cfg.enabled -> stringResource(R.string.gesture_state_off)
         st.daemonRunning && st.paused -> stringResource(R.string.gesture_state_paused)
         st.daemonRunning -> stringResource(R.string.gesture_state_running)
@@ -73,6 +79,19 @@ fun GestureSettingsSection() {
     )
 
     PageCard(Modifier.testTag("gesture_card")) {
+        if (rootTpActive && !showLegacy) {
+            SettingRow(
+                name = stringResource(R.string.gesture_section_title),
+                help = stringResource(R.string.hardware_gesture_root_active),
+            ) {
+                BentoButton(
+                    text = stringResource(R.string.hardware_gesture_show_legacy),
+                    onClick = { showLegacy = true },
+                    kind = ButtonKind.TONAL,
+                )
+            }
+            return@PageCard
+        }
         SwitchSetting(
             name = stringResource(R.string.gesture_enable),
             checked = cfg.enabled,

@@ -27,8 +27,64 @@
     <string name="hardware_action_refresh">刷新</string>
 
     <string name="hardware_tab_touchpad">触控板</string>
-    <string name="hardware_tab_awake">合盖保活</string>
+    <string name="hardware_tab_awake">保活</string>
     <string name="hardware_tab_lightbar">灯条</string>
+    <string name="hardware_tab_power">电源散热</string>
+
+    <string name="hardware_off_short">关闭</string>
+    <string name="hardware_sec_fmt">%1$d s</string>
+    <string name="hardware_tp_kbd_auto_off">键盘灯无操作熄灭</string>
+    <string name="hardware_tp_kbd_auto_off_help">停止打字后自动熄灭键盘背光，再次按键立即恢复。</string>
+
+    <string name="hardware_pw_battery_title">电池与 USB-C</string>
+    <string name="hardware_pw_battery_summary">健康 %1$s · %2$d 次循环 · USB1 %3$s · USB2 %4$s</string>
+    <string name="hardware_pw_charge_mode">充电模式</string>
+    <string name="hardware_pw_charge_help">可设上限、插电旁路直通或临时充满一次至 100%。</string>
+    <string name="hardware_pw_charge_normal">限充</string>
+    <string name="hardware_pw_charge_idle">旁路直通</string>
+    <string name="hardware_pw_charge_topup">临时充满</string>
+    <string name="hardware_pw_charge_limit">充电上限</string>
+    <string name="hardware_pw_fan_title">双风扇与主板温度</string>
+    <string name="hardware_pw_fan_telemetry">F0 %1$d · F1 %2$d RPM · PMIC %3$d° · SSD %4$d° · CHG %5$d° · 环境 %6$d°</string>
+    <string name="hardware_pw_fan_failsafe_tripped">已触发高温保护，风扇已自动切回自动调速。</string>
+    <string name="hardware_pw_fan_mode">风扇模式</string>
+    <string name="hardware_pw_fan_auto">自动</string>
+    <string name="hardware_pw_fan_quiet">静音</string>
+    <string name="hardware_pw_fan_balanced">均衡</string>
+    <string name="hardware_pw_fan_cool">强冷</string>
+    <string name="hardware_pw_fan_max">满速</string>
+    <string name="hardware_pw_perf_title">性能档位</string>
+    <string name="hardware_pw_perf_help">CPU 调速器：%1$s · GPU 占用：%2$d%%</string>
+    <string name="hardware_pw_perf_save">省电</string>
+    <string name="hardware_pw_perf_bal">均衡</string>
+    <string name="hardware_pw_perf_max">性能</string>
+    <string name="hardware_pw_kbd_title">键盘背光亮度</string>
+    <string name="hardware_pw_top_title">高占用进程</string>
+    <string name="hardware_pw_top_help">实时显示 CPU 与内存前 5 进程，支持一键强停用户应用。</string>
+    <string name="hardware_pw_kill_btn">强停</string>
+    <string name="hardware_pw_top_cpu">CPU 占用前 5</string>
+    <string name="hardware_pw_top_mem">内存占用前 5</string>
+    <string name="hardware_pw_ec_title">EC 与充电控制</string>
+    <string name="hardware_pw_health_label">电池健康</string>
+    <string name="hardware_pw_cycles_label">循环次数</string>
+    <string name="hardware_pw_usb_label">USB-C 功率</string>
+    <string name="hardware_pw_fans_label">双风扇转速</string>
+    <string name="hardware_pw_temps_label">主板温度</string>
+    <string name="hardware_menu_fan_cool">风扇：强冷模式</string>
+    <string name="hardware_menu_perf_max">性能：满血模式</string>
+
+    <string name="hardware_heal_section">Root 快速修复</string>
+    <string name="hardware_heal_title">一键授权与自愈</string>
+    <string name="hardware_heal_help">通过 Root 自动补齐权限并恢复无障碍与通知访问服务。</string>
+    <string name="hardware_heal_button">Root 一键修复</string>
+    <string name="hardware_heal_ok">权限与服务已修复完成。</string>
+    <string name="hardware_kbd_grab_title">Root 独占键盘接管</string>
+    <string name="hardware_kbd_grab_help">远程映射时通过 evdev 独占抓取物理键盘，让 Meta 与 Alt+Tab 零延迟透传远端。</string>
+    <string name="hardware_kbd_grab_active">Root独占</string>
+    <string name="hardware_kbd_sysfs_note">已与系统物理键盘背光双向实时同步（%1$d%%）。</string>
+    <string name="hardware_kbd_auto_off_note">无操作 %1$d 秒后自动熄灭。</string>
+    <string name="hardware_gesture_root_active">Root 触控板代理运行中，已自动收起旧版 Shizuku 四指手势以避免冲突。</string>
+    <string name="hardware_gesture_show_legacy">展开旧版 Shizuku</string>
 
     <string name="hardware_module_running">运行中</string>
     <string name="hardware_module_stopped">已停止</string>

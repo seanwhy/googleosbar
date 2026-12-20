@@ -19,10 +19,16 @@ import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuSegment
 import com.meridian11.books.bentobar.ui.Meter
 import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.Sparkline
 import com.meridian11.books.bentobar.ui.rememberTick
+import com.meridian11.books.bentobar.hardware.ChargeMode
+import com.meridian11.books.bentobar.hardware.HardwareController
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.meridian11.books.bentobar.util.Fmt
 import com.meridian11.books.bentobar.util.Sym
 import java.util.Locale
@@ -125,8 +131,28 @@ object MemoryItem : ItemType("memory", R.string.item_memory_title, Sym.MEMORY_AL
                 if (m.low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             if (m.threshold > 0) InfoRow(stringResource(R.string.memory_low_below), Fmt.bytes(m.threshold.toDouble()))
             Sparkline(m.usedHistory.toList(), max = 1.0)
-            Spacer(Modifier.height(6.dp))
-            MenuNote(stringResource(R.string.memory_per_app_note))
+            val hw by HardwareController.snapshot.collectAsState()
+            if (hw.suGranted && hw.power.installed) {
+                LaunchedEffect(Unit) { HardwareController.refreshTopProcesses() }
+                if (hw.topMem.isNotEmpty()) {
+                    MenuDivider()
+                    SectionLabel(stringResource(R.string.hardware_pw_top_mem))
+                    hw.topMem.take(5).forEach { proc ->
+                        InfoRow(
+                            proc.name.substringAfterLast('.'),
+                            "${proc.rssKb / 1024L} MB",
+                        )
+                        if (proc.isStoppablePackage) {
+                            MenuEntry(Sym.STOP, "${stringResource(R.string.hardware_pw_kill_btn)} ${proc.name.substringAfterLast('.')}") {
+                                HardwareController.forceStopPackage(proc.name)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                MenuNote(stringResource(R.string.memory_per_app_note))
+            }
             MenuDivider()
             MenuEntry(Sym.APPS, stringResource(R.string.common_apps)) { host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_SETTINGS)) }
         }
@@ -176,6 +202,36 @@ object BatteryItem : ItemType("battery", R.string.item_battery_title, Sym.BOLT, 
             if (b.cycles >= 0) InfoRow(stringResource(R.string.battery_cycles), b.cycles.toString())
             if (b.chargeTimeMs > 0) InfoRow(stringResource(R.string.battery_full_in), Fmt.duration(b.chargeTimeMs))
             InfoRow(stringResource(R.string.battery_thermal_state), b.thermalText())
+            val hw by HardwareController.snapshot.collectAsState()
+            if (hw.suGranted && hw.power.installed) {
+                val pw = hw.power
+                MenuDivider()
+                SectionLabel(stringResource(R.string.hardware_pw_ec_title))
+                if (pw.batteryHealthPct > 0f) {
+                    InfoRow(
+                        stringResource(R.string.hardware_pw_health_label),
+                        "${String.format(Locale.ROOT, "%.1f%%", pw.batteryHealthPct)} (${pw.chargeFullMah}/${pw.chargeDesignMah} mAh)",
+                    )
+                }
+                if (pw.cycleCount > 0) {
+                    InfoRow(stringResource(R.string.hardware_pw_cycles_label), pw.cycleCount.toString())
+                }
+                InfoRow(
+                    stringResource(R.string.hardware_pw_usb_label),
+                    "${String.format(Locale.ROOT, "%.1fW", pw.usb0Watts)} / ${String.format(Locale.ROOT, "%.1fW", pw.usb1Watts)}",
+                )
+                Spacer(Modifier.height(6.dp))
+                val modes = listOf(ChargeMode.NORMAL, ChargeMode.IDLE, ChargeMode.TOPUP)
+                MenuSegment(
+                    labels = listOf(
+                        "${pw.chargeLimit}%",
+                        stringResource(R.string.hardware_pw_charge_idle),
+                        stringResource(R.string.hardware_pw_charge_topup),
+                    ),
+                    selected = modes.indexOf(pw.chargeMode).coerceAtLeast(0),
+                    onChoose = { HardwareController.setChargeMode(modes[it]) },
+                )
+            }
             MenuDivider()
             MenuEntry(Sym.BOLT, stringResource(R.string.battery_usage)) { host.close(); Env.launch(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
             MenuEntry(Sym.SETTINGS, stringResource(R.string.battery_saver)) { host.close(); Env.launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }

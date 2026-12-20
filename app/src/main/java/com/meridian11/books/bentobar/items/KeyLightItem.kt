@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.Display
 import com.meridian11.books.bentobar.data.ItemConfig
+import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.items.KeyLightRules.Says
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
@@ -46,13 +47,31 @@ object KeyLightItem : ItemType("keylight", R.string.item_keylight_title, Sym.BAC
     private data class Staged(val has: Boolean, val level: Float?)
     @Volatile private var staging: Staged? = null
 
-    internal fun has(): Boolean = staging?.has ?: hasNow ?: light.has().also { hasNow = it }
-    internal fun level(): Float? = staging.let { if (it != null) it.level else light.level }
-    private fun says(): Says = KeyLightRules.says(has(), staging == null && light.refused, level())
+    private fun rootKbdAvailable(): Boolean {
+        if (staging != null) return false
+        val snap = HardwareController.snapshot.value
+        return snap.suGranted && snap.power.installed && snap.power.kbdMaxBrightness > 0
+    }
 
-    override fun onLive() { hasNow = null }
+    private fun rootKbdLevel(): Float? {
+        if (!rootKbdAvailable()) return null
+        val p = HardwareController.snapshot.value.power
+        return (p.kbdBrightness.toFloat() / p.kbdMaxBrightness.toFloat()).coerceIn(0f, 1f)
+    }
 
-    override fun menuOpening(item: ItemConfig) { hasNow = light.has() }
+    internal fun has(): Boolean = staging?.has ?: (rootKbdAvailable() || (hasNow ?: light.has().also { hasNow = it }))
+    internal fun level(): Float? = if (staging != null) staging?.level else (rootKbdLevel() ?: light.level)
+    private fun says(): Says = KeyLightRules.says(has(), staging == null && !rootKbdAvailable() && light.refused, level())
+
+    override fun onLive() {
+        hasNow = null
+        HardwareController.refreshIfStale()
+    }
+
+    override fun menuOpening(item: ItemConfig) {
+        hasNow = light.has()
+        HardwareController.refreshIfStale()
+    }
 
     override fun sample(now: Long) {
         val at = hasAt
@@ -86,7 +105,11 @@ object KeyLightItem : ItemType("keylight", R.string.item_keylight_title, Sym.BAC
     /** From the strip's pointer handling and the menu, where nothing catches: [KeyLight] never throws. */
     private fun slide(to: Float) {
         val s = staging
-        if (s != null) staging = s.copy(level = to.coerceIn(0f, 1f)) else light.slide(to)
+        when {
+            s != null -> staging = s.copy(level = to.coerceIn(0f, 1f))
+            rootKbdAvailable() -> HardwareController.setKbdBrightness((to.coerceIn(0f, 1f) * 100f).roundToInt())
+            else -> light.slide(to)
+        }
     }
 
     private fun giveBack() {
@@ -114,14 +137,24 @@ object KeyLightItem : ItemType("keylight", R.string.item_keylight_title, Sym.BAC
                 Slider(value = v, onValueChange = { dragging = true; v = it; slide(it) }, onValueChangeFinished = { dragging = false; Ticker.refresh(type) },
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = title })
             }
-            MenuNote(stringResource(when (says) {
-                Says.NO_KEYBOARD -> R.string.keylight_none_note
-                Says.NOT_ON_THIS_DEVICE -> R.string.keylight_refused_note
-                Says.SYSTEM -> R.string.keylight_system_note
-                Says.OURS -> R.string.keylight_ours_note
-            }))
-            MenuDivider()
-            MenuEntry(Sym.RESTART_ALT, stringResource(R.string.keylight_give_back), enabled = level != null) { giveBack() }
+            if (rootKbdAvailable()) {
+                val snap = HardwareController.snapshot.value
+                val pct = ((level ?: 0f) * 100f).roundToInt()
+                MenuNote(stringResource(R.string.hardware_kbd_sysfs_note, pct))
+                val autoOff = snap.touchpad.config.kbdAutoOffSec
+                if (autoOff > 0) {
+                    MenuNote(stringResource(R.string.hardware_kbd_auto_off_note, autoOff))
+                }
+            } else {
+                MenuNote(stringResource(when (says) {
+                    Says.NO_KEYBOARD -> R.string.keylight_none_note
+                    Says.NOT_ON_THIS_DEVICE -> R.string.keylight_refused_note
+                    Says.SYSTEM -> R.string.keylight_system_note
+                    Says.OURS -> R.string.keylight_ours_note
+                }))
+                MenuDivider()
+                MenuEntry(Sym.RESTART_ALT, stringResource(R.string.keylight_give_back), enabled = level != null) { giveBack() }
+            }
         }
     }
 

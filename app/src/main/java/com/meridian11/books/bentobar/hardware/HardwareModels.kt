@@ -35,6 +35,41 @@ enum class LightbarStyle(val cli: String) {
     }
 }
 
+enum class ChargeMode(val cli: String) {
+    NORMAL("normal"),
+    IDLE("idle"),
+    TOPUP("topup");
+
+    companion object {
+        fun fromCli(raw: String?): ChargeMode =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: NORMAL
+    }
+}
+
+enum class FanMode(val cli: String) {
+    AUTO("auto"),
+    QUIET("quiet"),
+    BALANCED("balanced"),
+    COOL("cool"),
+    MAX("max");
+
+    companion object {
+        fun fromCli(raw: String?): FanMode =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: AUTO
+    }
+}
+
+enum class PerfProfile(val cli: String) {
+    POWERSAVE("powersave"),
+    BALANCED("balanced"),
+    PERFORMANCE("performance");
+
+    companion object {
+        fun fromCli(raw: String?): PerfProfile =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: BALANCED
+    }
+}
+
 enum class TouchpadAction(val cli: String) {
     NONE("none"),
     BACK("back"),
@@ -78,6 +113,7 @@ data class TouchpadConfig(
     val dwtEnabled: Boolean = true,
     val dwtTimeoutMs: Int = 250,
     val palmEdgeMm: Float = 0f,
+    val kbdAutoOffSec: Int = 0,
     val minSwipeMm: Float = 14f,
     val naturalDeskSwipe: Boolean = true,
     val g4Left: TouchpadAction = TouchpadAction.NEXT_DESK,
@@ -142,6 +178,53 @@ data class LightbarState(
 )
 
 @Immutable
+data class PowerState(
+    val installed: Boolean = false,
+    val running: Boolean = false,
+    val cliPath: String = "",
+    val chargeMode: ChargeMode = ChargeMode.NORMAL,
+    val chargeLimit: Int = 80,
+    val topupActive: Boolean = false,
+    val batteryHealthPct: Float = 0f,
+    val cycleCount: Int = 0,
+    val chargeFullMah: Int = 0,
+    val chargeDesignMah: Int = 0,
+    val batteryWatts: Float = 0f,
+    val usb0Online: Boolean = false,
+    val usb0Watts: Float = 0f,
+    val usb0MaxWatts: Int = 0,
+    val usb1Online: Boolean = false,
+    val usb1Watts: Float = 0f,
+    val usb1MaxWatts: Int = 0,
+    val fanMode: FanMode = FanMode.AUTO,
+    val fanDuty: Int = 45,
+    val fanFailsafeC: Int = 72,
+    val fan0Rpm: Int = 0,
+    val fan1Rpm: Int = 0,
+    val fanFailsafeTripped: Boolean = false,
+    val tempPmicC: Int = 0,
+    val tempAmbientC: Int = 0,
+    val tempSsdC: Int = 0,
+    val tempChargerC: Int = 0,
+    val perfProfile: PerfProfile = PerfProfile.BALANCED,
+    val cpuGov: String = "walt",
+    val gpuBusyPct: Int = 0,
+    val kbdBrightness: Int = 0,
+    val kbdMaxBrightness: Int = 100,
+)
+
+@Immutable
+data class TopProcess(
+    val pid: Int,
+    val name: String,
+    val cpuPct: Float,
+    val rssKb: Long,
+) {
+    val isStoppablePackage: Boolean
+        get() = HardwareParser.isKillablePackage(name)
+}
+
+@Immutable
 data class HardwareSnapshot(
     val checked: Boolean = false,
     val busy: Boolean = false,
@@ -151,25 +234,41 @@ data class HardwareSnapshot(
     val touchpad: TouchpadState = TouchpadState(),
     val awake: AwakeState = AwakeState(),
     val lightbar: LightbarState = LightbarState(),
+    val power: PowerState = PowerState(),
+    val kbdGrabCli: String = "",
+    val topCpu: List<TopProcess> = emptyList(),
+    val topMem: List<TopProcess> = emptyList(),
+    val healMessage: String = "",
     val lastUpdatedMs: Long = 0L,
 ) {
     val anyInstalled: Boolean
-        get() = touchpad.installed || awake.installed || lightbar.installed
+        get() = touchpad.installed || awake.installed || lightbar.installed || power.installed
 
     val runningCount: Int
-        get() = listOf(touchpad.running, awake.running, lightbar.running).count { it }
+        get() = listOf(touchpad.running, awake.running, lightbar.running, power.running).count { it }
 
     val installedCount: Int
-        get() = listOf(touchpad.installed, awake.installed, lightbar.installed).count { it }
+        get() = listOf(touchpad.installed, awake.installed, lightbar.installed, power.installed).count { it }
 }
 
 /**
- * Pure parsers and strictly allow-listed command builders for the three companion modules.
+ * Pure parsers and strictly allow-listed command builders for companion modules.
  * Keeping every CLI argument validated here prevents arbitrary shell interpolation.
  */
 object HardwareParser {
     private val SAFE_VALUE_RE = Regex("^[a-z0-9_.]{1,32}$")
+    private val SAFE_PKG_RE = Regex("^[a-zA-Z0-9._]{3,128}$")
     private val ACTION_CLI_SET = TouchpadAction.entries.map { it.cli }.toSet()
+
+    private val PROTECTED_PACKAGES = setOf(
+        "android",
+        "system_server",
+        "surfaceflinger",
+        "com.android.systemui",
+        "com.android.phone",
+        "com.android.settings",
+        "com.meridian11.books.bentobar",
+    )
 
     private val ALLOWED_TP_PATHS = setOf(
         HardwareCommands.TP_PRIMARY,
@@ -183,6 +282,14 @@ object HardwareParser {
         HardwareCommands.LIGHTBAR_PRIMARY,
         HardwareCommands.LIGHTBAR_FALLBACK,
     )
+    private val ALLOWED_POWER_PATHS = setOf(
+        HardwareCommands.POWER_PRIMARY,
+        HardwareCommands.POWER_FALLBACK,
+    )
+    private val ALLOWED_KBD_GRAB_PATHS = setOf(
+        HardwareCommands.KBD_GRAB_PRIMARY,
+        HardwareCommands.KBD_GRAB_FALLBACK,
+    )
 
     private val ALLOWED_TP_BOOL_KEYS = setOf(
         "enabled",
@@ -195,6 +302,7 @@ object HardwareParser {
     private val ALLOWED_TP_INT_RANGES = mapOf(
         "three_finger_drag_release_ms" to (0..1000),
         "dwt_timeout_ms" to (0..1000),
+        "kbd_auto_off_sec" to (0..300),
     )
     private val ALLOWED_TP_FLOAT_RANGES = mapOf(
         "three_finger_drag_speed" to (0.3f..3.0f),
@@ -239,6 +347,14 @@ object HardwareParser {
         "thermal_alert_c",
     )
 
+    fun isKillablePackage(name: String): Boolean {
+        val clean = name.trim()
+        if (!SAFE_PKG_RE.matches(clean)) return false
+        if ('.' !in clean || ':' in clean) return false
+        if (clean in PROTECTED_PACKAGES) return false
+        return true
+    }
+
     fun parseKv(text: String): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         for (rawLine in text.lineSequence()) {
@@ -276,6 +392,22 @@ object HardwareParser {
         return Triple(r, g, b)
     }
 
+    fun parseTopProcesses(stdout: String): List<TopProcess> {
+        val out = ArrayList<TopProcess>(5)
+        for (raw in stdout.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            val parts = line.split('|')
+            if (parts.size < 4) continue
+            val pid = parts[0].trim().toIntOrNull() ?: continue
+            val name = parts[1].trim().ifEmpty { continue }
+            val cpu = parts[2].trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: 0f
+            val rss = parts[3].trim().toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            out.add(TopProcess(pid = pid, name = name, cpuPct = cpu, rssKb = rss))
+        }
+        return out
+    }
+
     fun parseProbeOutput(stdout: String, nowMs: Long = 0L): HardwareSnapshot {
         val sections = splitSections(stdout)
         val meta = parseKv(sections["META"].orEmpty())
@@ -291,6 +423,8 @@ object HardwareParser {
         val tpCli = meta["tp_cli"].orEmpty().takeIf { it in ALLOWED_TP_PATHS }.orEmpty()
         val awakeCli = meta["awake_cli"].orEmpty().takeIf { it in ALLOWED_AWAKE_PATHS }.orEmpty()
         val lbCli = meta["lightbar_cli"].orEmpty().takeIf { it in ALLOWED_LIGHTBAR_PATHS }.orEmpty()
+        val powerCli = meta["power_cli"].orEmpty().takeIf { it in ALLOWED_POWER_PATHS }.orEmpty()
+        val kbdGrabCli = meta["kbd_grab_cli"].orEmpty().takeIf { it in ALLOWED_KBD_GRAB_PATHS }.orEmpty()
 
         val tpCfgMap = parseKv(sections["TP_CFG"].orEmpty())
         val tpCfg = TouchpadConfig(
@@ -307,6 +441,7 @@ object HardwareParser {
             dwtEnabled = parseBool(tpCfgMap["dwt_enabled"], true),
             dwtTimeoutMs = parseInt(tpCfgMap["dwt_timeout_ms"], 250).coerceIn(0, 1000),
             palmEdgeMm = parseFloat(tpCfgMap["palm_edge_mm"], 0f).coerceIn(0f, 15f),
+            kbdAutoOffSec = parseInt(tpCfgMap["kbd_auto_off_sec"], 0).coerceIn(0, 300),
             minSwipeMm = parseFloat(tpCfgMap["min_swipe_mm"], 14f).coerceIn(4f, 50f),
             naturalDeskSwipe = parseBool(tpCfgMap["natural_desk_swipe"], true),
             g4Left = TouchpadAction.fromCli(tpCfgMap["g4_left"] ?: "next_desk"),
@@ -326,10 +461,14 @@ object HardwareParser {
         val lbState = parseKv(sections["LIGHTBAR_STATE"].orEmpty())
         val (rgbR, rgbG, rgbB) = parseRgbCsv(lbState["rgb"])
 
+        val pwCfg = parseKv(sections["POWER_CFG"].orEmpty())
+        val pwState = parseKv(sections["POWER_STATE"].orEmpty())
+
         return HardwareSnapshot(
             checked = true,
             suGranted = true,
             lastUpdatedMs = nowMs,
+            kbdGrabCli = kbdGrabCli,
             touchpad = TouchpadState(
                 installed = tpCli.isNotEmpty(),
                 running = parseBool(meta["tp_running"], false),
@@ -377,10 +516,44 @@ object HardwareParser {
                 rgbG = rgbG,
                 rgbB = rgbB,
             ),
+            power = PowerState(
+                installed = powerCli.isNotEmpty(),
+                running = parseBool(meta["power_running"], false),
+                cliPath = powerCli,
+                chargeMode = ChargeMode.fromCli(pwCfg["charge_mode"] ?: pwState["charge_mode"]),
+                chargeLimit = parseInt(pwCfg["charge_limit"] ?: pwState["charge_limit"], 80).coerceIn(60, 100),
+                topupActive = parseBool(pwState["topup_active"], false),
+                batteryHealthPct = parseFloat(pwState["battery_health_pct"], 0f).coerceIn(0f, 100f),
+                cycleCount = parseInt(pwState["cycle_count"], 0).coerceAtLeast(0),
+                chargeFullMah = parseInt(pwState["charge_full_mah"], 0).coerceAtLeast(0),
+                chargeDesignMah = parseInt(pwState["charge_design_mah"], 0).coerceAtLeast(0),
+                batteryWatts = parseFloat(pwState["battery_watts"], 0f).coerceAtLeast(0f),
+                usb0Online = parseBool(pwState["usb0_online"], false),
+                usb0Watts = parseFloat(pwState["usb0_watts"], 0f).coerceAtLeast(0f),
+                usb0MaxWatts = parseFloat(pwState["usb0_max_watts"], 0f).toInt().coerceAtLeast(0),
+                usb1Online = parseBool(pwState["usb1_online"], false),
+                usb1Watts = parseFloat(pwState["usb1_watts"], 0f).coerceAtLeast(0f),
+                usb1MaxWatts = parseFloat(pwState["usb1_max_watts"], 0f).toInt().coerceAtLeast(0),
+                fanMode = FanMode.fromCli(pwCfg["fan_mode"] ?: pwState["fan_mode"]),
+                fanDuty = parseInt(pwCfg["fan_duty"] ?: pwState["fan_duty"], 45).coerceIn(0, 100),
+                fanFailsafeC = parseInt(pwCfg["fan_failsafe_c"] ?: pwState["fan_failsafe_c"], 72).coerceIn(55, 85),
+                fan0Rpm = parseInt(pwState["fan0_rpm"], 0).coerceAtLeast(0),
+                fan1Rpm = parseInt(pwState["fan1_rpm"], 0).coerceAtLeast(0),
+                fanFailsafeTripped = parseBool(pwState["fan_failsafe_tripped"], false),
+                tempPmicC = parseInt(pwState["temp_pmic_c"], 0),
+                tempAmbientC = parseInt(pwState["temp_ambient_c"], 0),
+                tempSsdC = parseInt(pwState["temp_ssd_c"], 0),
+                tempChargerC = parseInt(pwState["temp_charger_c"], 0),
+                perfProfile = PerfProfile.fromCli(pwCfg["perf_profile"] ?: pwState["perf_profile"]),
+                cpuGov = pwState["cpu_gov"].orEmpty().ifEmpty { "walt" },
+                gpuBusyPct = parseInt(pwState["gpu_busy_pct"], 0).coerceIn(0, 100),
+                kbdBrightness = parseInt(pwState["kbd_brightness"], 0).coerceIn(0, 100),
+                kbdMaxBrightness = parseInt(pwState["kbd_max_brightness"], 100).coerceIn(1, 255),
+            ),
         )
     }
 
-    private fun splitSections(stdout: String): Map<String, String> {
+    internal fun splitSections(stdout: String): Map<String, String> {
         val result = LinkedHashMap<String, String>()
         var currentKey: String? = null
         val buf = StringBuilder()
@@ -475,5 +648,46 @@ object HardwareParser {
     fun buildLightbarAutoCmd(cliPath: String): String? {
         if (cliPath !in ALLOWED_LIGHTBAR_PATHS) return null
         return "$cliPath auto"
+    }
+
+    fun buildPowerChargeCmd(cliPath: String, mode: ChargeMode, limit: Int? = null): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        if (limit != null) {
+            if (limit !in 60..100) return null
+            return "$cliPath charge ${mode.cli} $limit"
+        }
+        return "$cliPath charge ${mode.cli}"
+    }
+
+    fun buildPowerFanCmd(cliPath: String, mode: FanMode): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        return "$cliPath fan ${mode.cli}"
+    }
+
+    fun buildPowerPerfCmd(cliPath: String, profile: PerfProfile): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        return "$cliPath perf ${profile.cli}"
+    }
+
+    fun buildPowerKbdCmd(cliPath: String, brightness: Int): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        if (brightness !in 0..100) return null
+        return "$cliPath kbd $brightness"
+    }
+
+    fun buildPowerTopBatchCmd(cliPath: String): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        return "echo ===CPU===; $cliPath top cpu; echo ===MEM===; $cliPath top mem"
+    }
+
+    fun buildPowerKillCmd(cliPath: String, pkg: String): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        if (!isKillablePackage(pkg)) return null
+        return "$cliPath kill ${pkg.trim()}"
+    }
+
+    fun buildPowerHealCmd(cliPath: String): String? {
+        if (cliPath !in ALLOWED_POWER_PATHS) return null
+        return "$cliPath heal-bentobar"
     }
 }

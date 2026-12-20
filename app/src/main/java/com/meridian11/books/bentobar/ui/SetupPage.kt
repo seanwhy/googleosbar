@@ -205,6 +205,26 @@ fun SetupPage(setup: SetupState, declined: Boolean, wontAsk: Set<String>, types:
             RowLine()
             Text(stringResource(R.string.setup_online_off_note), Modifier.padding(vertical = Space.m), style = Bento.type.help, color = Bento.colors.ink3)
         }
+
+        val hw by com.meridian11.books.bentobar.hardware.HardwareController.snapshot.collectAsState()
+        PageSection(stringResource(R.string.hardware_heal_section))
+        PageCard(Modifier.testTag("setup-root-heal")) {
+            val healHelp = hw.healMessage.ifEmpty { stringResource(R.string.hardware_heal_help) }
+            SettingRow(
+                name = stringResource(R.string.hardware_heal_title),
+                help = healHelp,
+            ) {
+                BentoButton(
+                    text = stringResource(R.string.hardware_heal_button),
+                    onClick = {
+                        com.meridian11.books.bentobar.hardware.HardwareController.healPermissions {
+                            Setup.refresh(activity)
+                        }
+                    },
+                    kind = ButtonKind.TONAL,
+                )
+            }
+        }
     }
 }
 

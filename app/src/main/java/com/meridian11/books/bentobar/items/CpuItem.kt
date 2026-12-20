@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -13,12 +16,15 @@ import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.hardware.HardwareController
+import com.meridian11.books.bentobar.hardware.PerfProfile
 import com.meridian11.books.bentobar.ui.CoreBars
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuSegment
 import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.Sparkline
 import com.meridian11.books.bentobar.ui.SwitchRow
@@ -111,8 +117,44 @@ object CpuItem : ItemType("cpu", R.string.item_cpu_title, Sym.MEMORY, R.string.i
                     Sparkline(c.gpuHistory.toList(), color = MaterialTheme.colorScheme.tertiary, max = 1.0)
                 }
             } else HeatRow(Heat.status()) // whether the device is hot doesn't depend on its sharing the CPU's load
-            Spacer(Modifier.height(6.dp))
-            MenuNote(stringResource(R.string.cpu_per_app_note))
+            val hw by HardwareController.snapshot.collectAsState()
+            if (hw.suGranted && hw.power.installed) {
+                LaunchedEffect(Unit) { HardwareController.refreshTopProcesses() }
+                val pw = hw.power
+                MenuDivider()
+                SectionLabel(stringResource(R.string.hardware_pw_perf_title))
+                if (c.gpu == null) {
+                    InfoRow(stringResource(R.string.cpu_gpu), "${pw.gpuBusyPct}%")
+                }
+                val profiles = listOf(PerfProfile.POWERSAVE, PerfProfile.BALANCED, PerfProfile.PERFORMANCE)
+                MenuSegment(
+                    labels = listOf(
+                        stringResource(R.string.hardware_pw_perf_save),
+                        stringResource(R.string.hardware_pw_perf_bal),
+                        stringResource(R.string.hardware_pw_perf_max),
+                    ),
+                    selected = profiles.indexOf(pw.perfProfile).coerceAtLeast(0),
+                    onChoose = { HardwareController.setPerfProfile(profiles[it]) },
+                )
+                if (hw.topCpu.isNotEmpty()) {
+                    MenuDivider()
+                    SectionLabel(stringResource(R.string.hardware_pw_top_cpu))
+                    hw.topCpu.take(5).forEach { proc ->
+                        InfoRow(
+                            proc.name.substringAfterLast('.'),
+                            String.format(Locale.ROOT, "%.1f%%", proc.cpuPct),
+                        )
+                        if (proc.isStoppablePackage) {
+                            MenuEntry(Sym.STOP, "${stringResource(R.string.hardware_pw_kill_btn)} ${proc.name.substringAfterLast('.')}") {
+                                HardwareController.forceStopPackage(proc.name)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(6.dp))
+                MenuNote(stringResource(R.string.cpu_per_app_note))
+            }
             MenuDivider()
             MenuEntry(Sym.BOLT, stringResource(R.string.cpu_battery_usage)) { host.close(); Env.launch(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
             MenuEntry(Sym.APPS, stringResource(R.string.common_apps)) { host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_SETTINGS)) }

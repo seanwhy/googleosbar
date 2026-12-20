@@ -85,8 +85,14 @@ object HardwareCommands {
     const val LIGHTBAR_PRIMARY = "/system/bin/gb_lightbar"
     const val LIGHTBAR_FALLBACK = "/data/adb/modules/gb_lightbar/system/bin/gb_lightbar"
 
+    const val POWER_PRIMARY = "/system/bin/gb_power"
+    const val POWER_FALLBACK = "/data/adb/modules/gb_power/system/bin/gb_power"
+
+    const val KBD_GRAB_PRIMARY = "/system/bin/gb_kbd_grab"
+    const val KBD_GRAB_FALLBACK = "/data/adb/modules/gb_touchpad/system/bin/gb_kbd_grab"
+
     /**
-     * Batched POSIX shell probe that gathers metadata, configs, and live state for all three
+     * Batched POSIX shell probe that gathers metadata, configs, and live state for all four
      * companion modules in a single `su` invocation.
      */
     val PROBE_SCRIPT: String = """
@@ -104,9 +110,19 @@ object HardwareCommands {
         if [ -x "$LIGHTBAR_PRIMARY" ]; then LB_CLI="$LIGHTBAR_PRIMARY"
         elif [ -x "$LIGHTBAR_FALLBACK" ]; then LB_CLI="$LIGHTBAR_FALLBACK"
         fi
+        PW_CLI=""
+        if [ -x "$POWER_PRIMARY" ]; then PW_CLI="$POWER_PRIMARY"
+        elif [ -x "$POWER_FALLBACK" ]; then PW_CLI="$POWER_FALLBACK"
+        fi
+        KG_CLI=""
+        if [ -x "$KBD_GRAB_PRIMARY" ]; then KG_CLI="$KBD_GRAB_PRIMARY"
+        elif [ -x "$KBD_GRAB_FALLBACK" ]; then KG_CLI="$KBD_GRAB_FALLBACK"
+        fi
         echo "tp_cli=${'$'}TP_CLI"
         echo "awake_cli=${'$'}AWAKE_CLI"
         echo "lightbar_cli=${'$'}LB_CLI"
+        echo "power_cli=${'$'}PW_CLI"
+        echo "kbd_grab_cli=${'$'}KG_CLI"
         TP_RUN=0
         if [ -n "${'$'}TP_CLI" ] && "${'$'}TP_CLI" ping 2>/dev/null | grep -q "PONG"; then TP_RUN=1; fi
         echo "tp_running=${'$'}TP_RUN"
@@ -122,6 +138,12 @@ object HardwareCommands {
             if [ -n "${'$'}LPID" ] && kill -0 "${'$'}LPID" 2>/dev/null; then LB_RUN=1; fi
         fi
         echo "lightbar_running=${'$'}LB_RUN"
+        PW_RUN=0
+        if [ -f /data/adb/gb_power/daemon.pid ]; then
+            PPID_D=${'$'}(cat /data/adb/gb_power/daemon.pid 2>/dev/null)
+            if [ -n "${'$'}PPID_D" ] && kill -0 "${'$'}PPID_D" 2>/dev/null; then PW_RUN=1; fi
+        fi
+        echo "power_running=${'$'}PW_RUN"
         echo "===TP_CFG==="
         if [ "${'$'}TP_RUN" = "1" ]; then
             "${'$'}TP_CLI" get 2>/dev/null || cat /data/adb/gb_touchpad/config.conf 2>/dev/null
@@ -150,6 +172,13 @@ object HardwareCommands {
         [ -f /data/adb/gb_lightbar/config.conf ] && cat /data/adb/gb_lightbar/config.conf 2>/dev/null
         echo "===LIGHTBAR_STATE==="
         [ -f /data/adb/gb_lightbar/state.env ] && cat /data/adb/gb_lightbar/state.env 2>/dev/null
+        echo "===POWER_CFG==="
+        [ -f /data/adb/gb_power/config.conf ] && cat /data/adb/gb_power/config.conf 2>/dev/null
+        echo "===POWER_STATE==="
+        [ -f /data/adb/gb_power/state.env ] && cat /data/adb/gb_power/state.env 2>/dev/null
+        if [ -r /sys/class/leds/chromeos::kbd_backlight/brightness ]; then
+            echo "kbd_brightness=${'$'}(cat /sys/class/leds/chromeos::kbd_backlight/brightness 2>/dev/null)"
+        fi
         exit 0
     """.trimIndent()
 }

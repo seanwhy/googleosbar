@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -59,8 +60,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Look-page control center for the three companion hardware modules:
- * touchpad proxy, lid-closed keep-awake, and Gemini lightbar.
+ * Look-page control center for the four companion hardware modules:
+ * touchpad proxy, lid-closed keep-awake, Gemini lightbar, and power/fan/system control.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -121,12 +122,18 @@ fun HardwareSettingsSection() {
             SegmentPart(stringResource(R.string.hardware_tab_touchpad)),
             SegmentPart(stringResource(R.string.hardware_tab_awake)),
             SegmentPart(stringResource(R.string.hardware_tab_lightbar)),
+            SegmentPart(stringResource(R.string.hardware_tab_power)),
         )
         Box(Modifier.fillMaxWidth().padding(vertical = Space.s)) {
             Segment(
                 parts = tabs,
                 chosen = tabIndex,
-                onChoose = { tabIndex = it },
+                onChoose = {
+                    tabIndex = it
+                    if (it == 3 && snap.suGranted && snap.power.installed) {
+                        HardwareController.refreshTopProcesses()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().testTag("hardware_tabs"),
                 role = Role.Tab,
             )
@@ -137,10 +144,16 @@ fun HardwareSettingsSection() {
         when (tabIndex) {
             0 -> TouchpadTabContent(snap.touchpad, enabled = snap.suGranted && snap.touchpad.installed)
             1 -> AwakeTabContent(snap.awake, enabled = snap.suGranted && snap.awake.installed)
-            else -> LightbarTabContent(
+            2 -> LightbarTabContent(
                 lb = snap.lightbar,
                 demoRunning = snap.demoRunning,
                 enabled = snap.suGranted && snap.lightbar.installed,
+            )
+            else -> PowerTabContent(
+                power = snap.power,
+                topCpu = snap.topCpu,
+                topMem = snap.topMem,
+                enabled = snap.suGranted && snap.power.installed,
             )
         }
     }
@@ -338,6 +351,40 @@ private fun TouchpadTabContent(tp: TouchpadState, enabled: Boolean) {
             )
             Spacer(Modifier.width(Space.s))
             SliderValue(dwtLabel, stringResource(R.string.hardware_ms_fmt, 600))
+        }
+    }
+
+    RowLine()
+
+    var kbdOffDraft by remember(cfg.kbdAutoOffSec) {
+        mutableFloatStateOf((cfg.kbdAutoOffSec / 15f).coerceIn(0f, 20f))
+    }
+    val kbdOffSec = kbdOffDraft.roundToInt().coerceIn(0, 20) * 15
+    val kbdOffLabel = if (kbdOffSec == 0) {
+        stringResource(R.string.hardware_off_short)
+    } else {
+        stringResource(R.string.hardware_sec_fmt, kbdOffSec)
+    }
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_kbd_auto_off),
+        help = stringResource(R.string.hardware_tp_kbd_auto_off_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = kbdOffDraft.coerceIn(0f, 20f),
+                onValue = { kbdOffDraft = it },
+                onDone = {
+                    val snapped = kbdOffDraft.roundToInt().coerceIn(0, 20) * 15
+                    if (enabled) HardwareController.setTouchpadKbdAutoOffSec(snapped)
+                },
+                range = 0..20,
+                label = stringResource(R.string.hardware_tp_kbd_auto_off),
+                said = kbdOffLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(kbdOffLabel, stringResource(R.string.hardware_sec_fmt, 300))
         }
     }
 
@@ -816,6 +863,223 @@ private fun LightbarTabContent(lb: LightbarState, demoRunning: Boolean, enabled:
 }
 
 @Composable
+private fun PowerTabContent(
+    power: PowerState,
+    topCpu: List<TopProcess>,
+    topMem: List<TopProcess>,
+    enabled: Boolean,
+) {
+    // --- Battery & Charge ---
+    val healthText = String.format(Locale.US, "%.1f%%", power.batteryHealthPct)
+    val usb0Text = String.format(Locale.US, "%.1fW", power.usb0Watts)
+    val usb1Text = String.format(Locale.US, "%.1fW", power.usb1Watts)
+    val batSummary = if (!power.installed) {
+        stringResource(R.string.hardware_module_not_installed)
+    } else {
+        stringResource(
+            R.string.hardware_pw_battery_summary,
+            healthText,
+            power.cycleCount,
+            usb0Text,
+            usb1Text,
+        )
+    }
+
+    SettingRow(
+        name = stringResource(R.string.hardware_pw_battery_title),
+        help = batSummary,
+        helpWarn = power.installed && !power.running,
+    ) {
+        Text(
+            text = "${power.chargeLimit}%",
+            style = Bento.type.small.tabular,
+            color = Bento.colors.accent,
+        )
+    }
+
+    RowLine()
+
+    val chargeChoices = listOf(
+        ChargeMode.NORMAL to stringResource(R.string.hardware_pw_charge_normal),
+        ChargeMode.IDLE to stringResource(R.string.hardware_pw_charge_idle),
+        ChargeMode.TOPUP to stringResource(R.string.hardware_pw_charge_topup),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_pw_charge_mode),
+        choices = chargeChoices,
+        selected = power.chargeMode,
+        help = stringResource(R.string.hardware_pw_charge_help),
+        onSelect = { if (enabled) HardwareController.setChargeMode(it) },
+    )
+
+    RowLine()
+
+    var limitDraft by remember(power.chargeLimit) {
+        mutableFloatStateOf((power.chargeLimit / 5f).coerceIn(12f, 20f))
+    }
+    val limitPct = limitDraft.roundToInt().coerceIn(12, 20) * 5
+    val limitLabel = stringResource(R.string.hardware_pct_fmt, limitPct)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_pw_charge_limit),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = limitDraft.coerceIn(12f, 20f),
+                onValue = { limitDraft = it },
+                onDone = {
+                    val snapped = limitDraft.roundToInt().coerceIn(12, 20) * 5
+                    if (enabled) HardwareController.setChargeLimit(snapped)
+                },
+                range = 12..20,
+                label = stringResource(R.string.hardware_pw_charge_limit),
+                said = limitLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(limitLabel, stringResource(R.string.hardware_pct_fmt, 100))
+        }
+    }
+
+    RowLine()
+
+    // --- Dual Fans & EC Thermals ---
+    val fanTelemetry = if (power.fanFailsafeTripped) {
+        stringResource(R.string.hardware_pw_fan_failsafe_tripped)
+    } else {
+        stringResource(
+            R.string.hardware_pw_fan_telemetry,
+            power.fan0Rpm,
+            power.fan1Rpm,
+            power.tempPmicC,
+            power.tempSsdC,
+            power.tempChargerC,
+            power.tempAmbientC,
+        )
+    }
+    SettingRow(
+        name = stringResource(R.string.hardware_pw_fan_title),
+        help = fanTelemetry,
+        helpWarn = power.fanFailsafeTripped,
+    ) {
+        Text(
+            text = "${power.fan0Rpm} / ${power.fan1Rpm} RPM",
+            style = Bento.type.small.tabular,
+            color = Bento.colors.ink2,
+        )
+    }
+
+    RowLine()
+
+    val fanChoices = listOf(
+        FanMode.AUTO to stringResource(R.string.hardware_pw_fan_auto),
+        FanMode.QUIET to stringResource(R.string.hardware_pw_fan_quiet),
+        FanMode.BALANCED to stringResource(R.string.hardware_pw_fan_balanced),
+        FanMode.COOL to stringResource(R.string.hardware_pw_fan_cool),
+        FanMode.MAX to stringResource(R.string.hardware_pw_fan_max),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_pw_fan_mode),
+        choices = fanChoices,
+        selected = power.fanMode,
+        onSelect = { if (enabled) HardwareController.setFanMode(it) },
+    )
+
+    RowLine()
+
+    // --- Performance & GPU ---
+    val perfChoices = listOf(
+        PerfProfile.POWERSAVE to stringResource(R.string.hardware_pw_perf_save),
+        PerfProfile.BALANCED to stringResource(R.string.hardware_pw_perf_bal),
+        PerfProfile.PERFORMANCE to stringResource(R.string.hardware_pw_perf_max),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_pw_perf_title),
+        choices = perfChoices,
+        selected = power.perfProfile,
+        help = stringResource(R.string.hardware_pw_perf_help, power.cpuGov, power.gpuBusyPct),
+        onSelect = { if (enabled) HardwareController.setPerfProfile(it) },
+    )
+
+    RowLine()
+
+    // --- Keyboard Backlight ---
+    var kbdDraft by remember(power.kbdBrightness) {
+        mutableFloatStateOf(power.kbdBrightness.coerceIn(0, 100).toFloat())
+    }
+    val kbdVal = kbdDraft.roundToInt().coerceIn(0, 100)
+    val kbdLabel = stringResource(R.string.hardware_pct_fmt, kbdVal)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_pw_kbd_title),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = kbdDraft.coerceIn(0f, 100f),
+                onValue = { kbdDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setKbdBrightness(kbdDraft.roundToInt())
+                },
+                range = 0..100,
+                label = stringResource(R.string.hardware_pw_kbd_title),
+                said = kbdLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(kbdLabel, stringResource(R.string.hardware_pct_fmt, 100))
+        }
+    }
+
+    RowLine()
+
+    // --- Top Processes ---
+    SettingRow(
+        name = stringResource(R.string.hardware_pw_top_title),
+        help = stringResource(R.string.hardware_pw_top_help),
+    ) {
+        BentoButton(
+            text = stringResource(R.string.hardware_action_refresh),
+            onClick = { HardwareController.refreshTopProcesses() },
+            enabled = enabled,
+        )
+    }
+
+    if (topCpu.isNotEmpty() || topMem.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(bottom = Space.s)) {
+            val combined = topCpu.take(5)
+            combined.forEach { proc ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${proc.name.substringAfterLast('.')}",
+                        style = Bento.type.small,
+                        color = Bento.colors.ink,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(Space.s))
+                    Text(
+                        text = String.format(Locale.US, "%.1f%% · %dM", proc.cpuPct, proc.rssKb / 1024L),
+                        style = Bento.type.small.tabular,
+                        color = Bento.colors.ink2,
+                    )
+                    if (proc.isStoppablePackage) {
+                        Spacer(Modifier.width(Space.s))
+                        BentoButton(
+                            text = stringResource(R.string.hardware_pw_kill_btn),
+                            onClick = { HardwareController.forceStopPackage(proc.name) },
+                            kind = ButtonKind.DANGER,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun touchpadActionChoices(): List<Pair<TouchpadAction, String>> = listOf(
     TouchpadAction.NONE to stringResource(R.string.hardware_act_none),
     TouchpadAction.BACK to stringResource(R.string.hardware_act_back),
@@ -861,6 +1125,37 @@ internal fun HardwarePopupMenu(host: MenuHost) {
             }
             return@MenuCard
         }
+
+        val pwReady = snap.suGranted && snap.power.installed
+        MenuEntry(
+            icon = Sym.BOLT,
+            label = stringResource(R.string.hardware_pw_charge_idle),
+            checked = snap.power.chargeMode == ChargeMode.IDLE,
+            enabled = pwReady,
+        ) {
+            val next = if (snap.power.chargeMode == ChargeMode.IDLE) ChargeMode.NORMAL else ChargeMode.IDLE
+            HardwareController.setChargeMode(next)
+        }
+        MenuEntry(
+            icon = Sym.MODE_FAN,
+            label = stringResource(R.string.hardware_menu_fan_cool),
+            checked = snap.power.fanMode == FanMode.COOL || snap.power.fanMode == FanMode.MAX,
+            enabled = pwReady,
+        ) {
+            val next = if (snap.power.fanMode == FanMode.AUTO) FanMode.COOL else FanMode.AUTO
+            HardwareController.setFanMode(next)
+        }
+        MenuEntry(
+            icon = Sym.SPEED,
+            label = stringResource(R.string.hardware_menu_perf_max),
+            checked = snap.power.perfProfile == PerfProfile.PERFORMANCE,
+            enabled = pwReady,
+        ) {
+            val next = if (snap.power.perfProfile == PerfProfile.PERFORMANCE) PerfProfile.BALANCED else PerfProfile.PERFORMANCE
+            HardwareController.setPerfProfile(next)
+        }
+
+        MenuDivider()
 
         val awakeReady = snap.suGranted && snap.awake.installed
         MenuEntry(
@@ -908,14 +1203,6 @@ internal fun HardwarePopupMenu(host: MenuHost) {
             HardwareController.setLightbarMode(LightbarMode.ALWAYS)
         }
         MenuEntry(
-            icon = Sym.BRIGHTNESS_LOW,
-            label = stringResource(R.string.hardware_menu_lb_off),
-            checked = snap.lightbar.mode == LightbarMode.OFF,
-            enabled = lbReady,
-        ) {
-            HardwareController.setLightbarMode(LightbarMode.OFF)
-        }
-        MenuEntry(
             icon = Sym.AUTO_AWESOME,
             label = stringResource(if (snap.demoRunning) R.string.hardware_lb_demo_running else R.string.hardware_lb_demo),
             enabled = lbReady && !snap.demoRunning,
@@ -941,14 +1228,6 @@ internal fun HardwarePopupMenu(host: MenuHost) {
             enabled = tpReady,
         ) {
             HardwareController.setTouchpadTipTapEnabled(!snap.touchpad.config.tiptapEnabled)
-        }
-        MenuEntry(
-            icon = Sym.PAUSE_CIRCLE,
-            label = stringResource(R.string.hardware_tp_passthrough),
-            checked = snap.touchpad.config.passthrough,
-            enabled = tpReady,
-        ) {
-            HardwareController.setTouchpadPassthrough(!snap.touchpad.config.passthrough)
         }
 
         MenuDivider()

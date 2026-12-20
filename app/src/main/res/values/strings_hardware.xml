@@ -27,8 +27,64 @@
     <string name="hardware_action_refresh">Refresh</string>
 
     <string name="hardware_tab_touchpad">Touchpad</string>
-    <string name="hardware_tab_awake">Keep-Awake</string>
+    <string name="hardware_tab_awake">Awake</string>
     <string name="hardware_tab_lightbar">Lightbar</string>
+    <string name="hardware_tab_power">Power</string>
+
+    <string name="hardware_off_short">Off</string>
+    <string name="hardware_sec_fmt">%1$d s</string>
+    <string name="hardware_tp_kbd_auto_off">Keyboard light idle off</string>
+    <string name="hardware_tp_kbd_auto_off_help">Turn off keyboard backlight after typing stops and wake immediately on the next key.</string>
+
+    <string name="hardware_pw_battery_title">Battery &amp; USB-C</string>
+    <string name="hardware_pw_battery_summary">Health %1$s · %2$d cycles · USB1 %3$s · USB2 %4$s</string>
+    <string name="hardware_pw_charge_mode">Charge mode</string>
+    <string name="hardware_pw_charge_help">Cap charging, bypass the battery on AC, or top up once to 100%.</string>
+    <string name="hardware_pw_charge_normal">Limit</string>
+    <string name="hardware_pw_charge_idle">AC bypass</string>
+    <string name="hardware_pw_charge_topup">Top-up 100%</string>
+    <string name="hardware_pw_charge_limit">Charge limit</string>
+    <string name="hardware_pw_fan_title">Fans &amp; board temps</string>
+    <string name="hardware_pw_fan_telemetry">F0 %1$d · F1 %2$d RPM · PMIC %3$d° · SSD %4$d° · CHG %5$d° · AMB %6$d°</string>
+    <string name="hardware_pw_fan_failsafe_tripped">Thermal failsafe triggered; fans forced back to Auto.</string>
+    <string name="hardware_pw_fan_mode">Fan mode</string>
+    <string name="hardware_pw_fan_auto">Auto</string>
+    <string name="hardware_pw_fan_quiet">Quiet</string>
+    <string name="hardware_pw_fan_balanced">Balanced</string>
+    <string name="hardware_pw_fan_cool">Cool</string>
+    <string name="hardware_pw_fan_max">Max</string>
+    <string name="hardware_pw_perf_title">Performance</string>
+    <string name="hardware_pw_perf_help">CPU governor: %1$s · GPU load: %2$d%%</string>
+    <string name="hardware_pw_perf_save">Save</string>
+    <string name="hardware_pw_perf_bal">Balanced</string>
+    <string name="hardware_pw_perf_max">Perf</string>
+    <string name="hardware_pw_kbd_title">Keyboard backlight</string>
+    <string name="hardware_pw_top_title">Top processes</string>
+    <string name="hardware_pw_top_help">Live CPU and memory leaders with safe force-stop for user apps.</string>
+    <string name="hardware_pw_kill_btn">Stop</string>
+    <string name="hardware_pw_top_cpu">Top CPU</string>
+    <string name="hardware_pw_top_mem">Top Memory</string>
+    <string name="hardware_pw_ec_title">EC &amp; Charge Control</string>
+    <string name="hardware_pw_health_label">Health</string>
+    <string name="hardware_pw_cycles_label">Cycles</string>
+    <string name="hardware_pw_usb_label">USB-C Power</string>
+    <string name="hardware_pw_fans_label">Dual Fans</string>
+    <string name="hardware_pw_temps_label">Board Temps</string>
+    <string name="hardware_menu_fan_cool">Fan: Cool mode</string>
+    <string name="hardware_menu_perf_max">Perf: Max mode</string>
+
+    <string name="hardware_heal_section">Root quick setup</string>
+    <string name="hardware_heal_title">Repair permissions</string>
+    <string name="hardware_heal_help">Grant BentoBar permissions and restore accessibility and notification listeners via root.</string>
+    <string name="hardware_heal_button">Fix with Root</string>
+    <string name="hardware_heal_ok">Permissions and services repaired.</string>
+    <string name="hardware_kbd_grab_title">Root exclusive keyboard grab</string>
+    <string name="hardware_kbd_grab_help">Grab the physical keyboard via evdev while mapping so Meta and Alt+Tab reach the remote computer.</string>
+    <string name="hardware_kbd_grab_active">Root Grab</string>
+    <string name="hardware_kbd_sysfs_note">Synced directly with system keyboard backlight (%1$d%%).</string>
+    <string name="hardware_kbd_auto_off_note">Auto-off after %1$d s idle.</string>
+    <string name="hardware_gesture_root_active">Root touchpad proxy is running; legacy Shizuku gestures are paused to prevent conflicts.</string>
+    <string name="hardware_gesture_show_legacy">Show legacy Shizuku</string>
 
     <string name="hardware_module_running">Running</string>
     <string name="hardware_module_stopped">Stopped</string>

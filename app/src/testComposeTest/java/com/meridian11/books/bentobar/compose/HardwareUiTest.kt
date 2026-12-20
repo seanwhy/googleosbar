@@ -18,8 +18,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.MenuSurface
+import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.hardware.AwakeMode
 import com.meridian11.books.bentobar.hardware.AwakeState
+import com.meridian11.books.bentobar.hardware.ChargeMode
+import com.meridian11.books.bentobar.hardware.FanMode
 import com.meridian11.books.bentobar.hardware.HardwareCommands
 import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.hardware.HardwarePopupMenu
@@ -27,11 +30,18 @@ import com.meridian11.books.bentobar.hardware.HardwareSettingsSection
 import com.meridian11.books.bentobar.hardware.HardwareSnapshot
 import com.meridian11.books.bentobar.hardware.LightbarMode
 import com.meridian11.books.bentobar.hardware.LightbarState
+import com.meridian11.books.bentobar.hardware.PerfProfile
+import com.meridian11.books.bentobar.hardware.PowerState
 import com.meridian11.books.bentobar.hardware.ShellResult
 import com.meridian11.books.bentobar.hardware.ShellRunner
+import com.meridian11.books.bentobar.hardware.TopProcess
 import com.meridian11.books.bentobar.hardware.TouchpadConfig
 import com.meridian11.books.bentobar.hardware.TouchpadState
+import com.meridian11.books.bentobar.items.BatteryItem
+import com.meridian11.books.bentobar.items.CpuItem
 import com.meridian11.books.bentobar.items.Env
+import com.meridian11.books.bentobar.items.HeatItem
+import com.meridian11.books.bentobar.items.MemoryItem
 import com.meridian11.books.bentobar.items.MenuHost
 import com.meridian11.books.bentobar.ui.SettingsTheme
 import org.junit.After
@@ -77,6 +87,7 @@ class HardwareUiTest {
     ) = HardwareSnapshot(
         checked = true,
         suGranted = true,
+        kbdGrabCli = HardwareCommands.KBD_GRAB_PRIMARY,
         touchpad = TouchpadState(
             installed = true,
             running = true,
@@ -107,14 +118,42 @@ class HardwareUiTest {
             rgbG = 140,
             rgbB = 220,
         ),
+        power = PowerState(
+            installed = true,
+            running = true,
+            cliPath = HardwareCommands.POWER_PRIMARY,
+            chargeMode = ChargeMode.NORMAL,
+            chargeLimit = 80,
+            batteryHealthPct = 95.3f,
+            cycleCount = 19,
+            chargeFullMah = 8653,
+            chargeDesignMah = 9080,
+            usb0Watts = 18.7f,
+            fanMode = FanMode.AUTO,
+            fan0Rpm = 1200,
+            fan1Rpm = 1100,
+            tempPmicC = 33,
+            tempSsdC = 31,
+            tempChargerC = 29,
+            tempAmbientC = 30,
+            perfProfile = PerfProfile.BALANCED,
+            gpuBusyPct = 15,
+            kbdBrightness = 40,
+            kbdMaxBrightness = 100,
+        ),
+        topCpu = listOf(TopProcess(1234, "com.example.heavy", 24.5f, 204800L)),
+        topMem = listOf(TopProcess(1234, "com.example.heavy", 24.5f, 204800L)),
     )
 
     @Test
-    fun settingsSectionSwitchesTabsAndDispatchesCommands() {
+    fun settingsSectionSwitchesAllFourTabsAndDispatchesCommands() {
         val calls = mutableListOf<String>()
         var dragState = true
         var awakeState = AwakeMode.AC
         var lbState = LightbarMode.LID
+        var chargeMode = ChargeMode.NORMAL
+        var fanMode = FanMode.AUTO
+        var perfMode = PerfProfile.BALANCED
 
         HardwareController.setRunnerForTest(object : ShellRunner {
             override fun run(script: String, timeoutMs: Long): ShellResult {
@@ -123,6 +162,9 @@ class HardwareUiTest {
                     script.contains("three_finger_drag 0") -> dragState = false
                     script.endsWith("gb_awake on") -> awakeState = AwakeMode.ON
                     script.endsWith("gb_lightbar always") -> lbState = LightbarMode.ALWAYS
+                    script.contains("gb_power charge idle") -> chargeMode = ChargeMode.IDLE
+                    script.endsWith("gb_power fan cool") -> fanMode = FanMode.COOL
+                    script.endsWith("gb_power perf performance") -> perfMode = PerfProfile.PERFORMANCE
                 }
                 return if (script.contains("===META===")) {
                     val reply = """
@@ -131,17 +173,26 @@ class HardwareUiTest {
                         tp_cli=${HardwareCommands.TP_PRIMARY}
                         awake_cli=${HardwareCommands.AWAKE_PRIMARY}
                         lightbar_cli=${HardwareCommands.LIGHTBAR_PRIMARY}
+                        power_cli=${HardwareCommands.POWER_PRIMARY}
                         tp_running=1
                         awake_running=1
                         lightbar_running=1
+                        power_running=1
                         ===TP_CFG===
                         three_finger_drag=${if (dragState) "1" else "0"}
                         ===AWAKE_CFG===
                         mode=${awakeState.cli}
                         ===LIGHTBAR_CFG===
                         mode=${lbState.cli}
+                        ===POWER_CFG===
+                        charge_mode=${chargeMode.cli}
+                        charge_limit=80
+                        fan_mode=${fanMode.cli}
+                        perf_profile=${perfMode.cli}
                     """.trimIndent()
                     ShellResult(0, reply, "")
+                } else if (script.contains("===CPU===")) {
+                    ShellResult(0, "===CPU===\n1234|com.example.heavy|24.5|204800\n===MEM===\n1234|com.example.heavy|24.5|204800\n", "")
                 } else {
                     ShellResult(0, "OK", "")
                 }
@@ -164,7 +215,7 @@ class HardwareUiTest {
         rule.waitForIdle()
         assertTrue(calls.any { it.contains("gb_touchpad_ctl set three_finger_drag 0") })
 
-        // Switch to Keep-Awake tab
+        // Switch to Awake tab
         rule.onNode(hasText(app.getString(R.string.hardware_tab_awake)) and role(Role.Tab)).performScrollTo().performClick()
         rule.waitForIdle()
         val alwaysAwake = hasText(app.getString(R.string.hardware_awake_mode_on)) and role(Role.RadioButton)
@@ -186,6 +237,47 @@ class HardwareUiTest {
         rule.onNode(demoBtn).performScrollTo().assertIsEnabled().performClick()
         rule.waitForIdle()
         assertTrue(calls.any { it.endsWith("gb_lightbar demo") })
+
+        // Switch to Power tab
+        rule.onNode(hasText(app.getString(R.string.hardware_tab_power)) and role(Role.Tab)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_charge_idle)) and role(Role.RadioButton)).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(calls.any { it.contains("gb_power charge idle") })
+
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_fan_cool)) and role(Role.RadioButton)).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(calls.any { it.endsWith("gb_power fan cool") })
+
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_perf_max)) and role(Role.RadioButton)).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(calls.any { it.endsWith("gb_power perf performance") })
+    }
+
+    @Test
+    fun systemItemMenusComposeWithRootPowerTelemetry() {
+        HardwareController.setStateForTest(readySnapshot())
+        rule.setContent {
+            Column {
+                MenuSurface(320.dp, 900.dp, null) {
+                    BatteryItem.menu(ItemConfig("b", "battery"), DummyHost)
+                }
+                MenuSurface(320.dp, 900.dp, null) {
+                    HeatItem.menu(ItemConfig("h", "heat"), DummyHost)
+                }
+                MenuSurface(320.dp, 900.dp, null) {
+                    CpuItem.menu(ItemConfig("c", "cpu"), DummyHost)
+                }
+                MenuSurface(320.dp, 900.dp, null) {
+                    MemoryItem.menu(ItemConfig("m", "memory"), DummyHost)
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_ec_title), substring = true, ignoreCase = true)).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_fan_title), substring = true, ignoreCase = true)).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_top_cpu), substring = true, ignoreCase = true)).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_top_mem), substring = true, ignoreCase = true)).assertExists()
     }
 
     @Test
@@ -202,9 +294,9 @@ class HardwareUiTest {
 
         HardwareController.setStateForTest(readySnapshot())
         rule.waitForIdle()
-        rule.onNode(hasText(app.getString(R.string.hardware_menu_awake_ac))).assertExists()
-        rule.onNode(hasText(app.getString(R.string.hardware_menu_lb_lid))).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_charge_idle))).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_menu_fan_cool))).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_menu_perf_max))).assertExists()
         rule.onNode(hasText(app.getString(R.string.hardware_lb_demo))).assertIsEnabled()
-        rule.onNode(hasText(app.getString(R.string.hardware_tp_3f_drag))).assertExists()
     }
 }

@@ -50,6 +50,8 @@ import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.hardware.HardwareController
+import com.meridian11.books.bentobar.hardware.HardwareKbdGrab
 import com.meridian11.books.bentobar.ui.ChipRow
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MenuCard
@@ -222,6 +224,9 @@ object RemoteKeyboardItem : ItemType(
 
     internal fun isTripleEscEnabled(item: ItemConfig?): Boolean =
         item?.optBool("tripleEscExit", true) ?: true
+
+    internal fun isRootGrabEnabled(item: ItemConfig?): Boolean =
+        item?.optBool("rootGrab", true) ?: true
 
     internal fun transportModeOf(item: ItemConfig?): String {
         val raw = item?.opt("transportMode", RemoteKeyboardProtocol.MODE_AUTO)?.lowercase() ?: RemoteKeyboardProtocol.MODE_AUTO
@@ -532,6 +537,21 @@ object RemoteKeyboardItem : ItemType(
             probeDirectEndpointsAsync(session)
         }
 
+        if (isRootGrabEnabled(item)) {
+            val hw = HardwareController.snapshot.value
+            if (hw.suGranted && hw.kbdGrabCli.isNotEmpty()) {
+                HardwareKbdGrab.start(
+                    cliPath = hw.kbdGrabCli,
+                    onKeyEvent = { ev -> onKeyEvent(ev) },
+                    onEmergencyExit = {
+                        stopMapping(
+                            reason = Env.strOr(R.string.keyboard_stop_exit_shortcut, "Exit shortcut pressed; restored local keyboard input"),
+                        )
+                    },
+                )
+            }
+        }
+
         if (showToast) {
             val toastText = if (fromSmartRouter) {
                 Env.strOr(
@@ -558,6 +578,7 @@ object RemoteKeyboardItem : ItemType(
         keepConnections: Boolean = false,
     ) {
         val prev = activeSessionState.value
+        HardwareKbdGrab.stop()
         if (prev == null) {
             if (!fromSmartRouter && !silent) {
                 SmartKeyboardRouter.onManualOverride(SmartRouteTarget.LOCAL)
@@ -1760,6 +1781,10 @@ object RemoteKeyboardItem : ItemType(
                                     append(shortChannelBadge(active))
                                     append(" · ")
                                     append(active.activeChannelLabel)
+                                    if (HardwareKbdGrab.activeState.value) {
+                                        append(" · ")
+                                        append(stringResource(R.string.hardware_kbd_grab_active))
+                                    }
                                     append(" · ")
                                     append(statsText)
                                     if (active.lastKeyLabel.isNotBlank()) {
@@ -2120,6 +2145,16 @@ object RemoteKeyboardItem : ItemType(
                 help = stringResource(R.string.keyboard_opt_triple_esc_help),
             ) { enabled ->
                 set(item.with("tripleEscExit", if (enabled) null else "false"))
+            }
+
+            if (HardwareController.snapshot.collectAsState().value.kbdGrabCli.isNotEmpty()) {
+                SwitchRow(
+                    label = stringResource(R.string.hardware_kbd_grab_title),
+                    checked = isRootGrabEnabled(item),
+                    help = stringResource(R.string.hardware_kbd_grab_help),
+                ) { enabled ->
+                    set(item.with("rootGrab", if (enabled) null else "false"))
+                }
             }
 
             SwitchRow(

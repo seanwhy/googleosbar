@@ -6,18 +6,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
+import com.meridian11.books.bentobar.hardware.FanMode
+import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.ui.ChoiceRow
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuSegment
 import com.meridian11.books.bentobar.ui.Meter
+import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.Sparkline
 import com.meridian11.books.bentobar.ui.rememberTick
 import com.meridian11.books.bentobar.util.Fmt
@@ -110,6 +116,38 @@ object HeatItem : ItemType("heat", R.string.item_heat_title, Sym.DEVICE_THERMOST
                     stringResource(if (fahrenheit) R.string.heat_temp_f else R.string.heat_temp_c, HeatRules.oneDecimal(temp, fahrenheit)))
             }
             if (Env.cpu.current()) InfoRow(stringResource(R.string.heat_cpu_load), Fmt.percent(Env.cpu.total))
+            val hw by HardwareController.snapshot.collectAsState()
+            if (hw.suGranted && hw.power.installed) {
+                val pw = hw.power
+                MenuDivider()
+                SectionLabel(stringResource(R.string.hardware_pw_fan_title))
+                InfoRow(stringResource(R.string.hardware_pw_fans_label), "${pw.fan0Rpm} / ${pw.fan1Rpm} RPM")
+                InfoRow(
+                    stringResource(R.string.hardware_pw_temps_label),
+                    "PMIC ${pw.tempPmicC}° · SSD ${pw.tempSsdC}° · CHG ${pw.tempChargerC}°",
+                )
+                if (pw.fanFailsafeTripped) {
+                    MenuNote(stringResource(R.string.hardware_pw_fan_failsafe_tripped))
+                }
+                Spacer(Modifier.height(6.dp))
+                val fanModes = listOf(FanMode.AUTO, FanMode.QUIET, FanMode.COOL, FanMode.MAX)
+                val selectedIdx = when (pw.fanMode) {
+                    FanMode.AUTO -> 0
+                    FanMode.QUIET -> 1
+                    FanMode.BALANCED, FanMode.COOL -> 2
+                    FanMode.MAX -> 3
+                }
+                MenuSegment(
+                    labels = listOf(
+                        stringResource(R.string.hardware_pw_fan_auto),
+                        stringResource(R.string.hardware_pw_fan_quiet),
+                        stringResource(R.string.hardware_pw_fan_cool),
+                        stringResource(R.string.hardware_pw_fan_max),
+                    ),
+                    selected = selectedIdx,
+                    onChoose = { HardwareController.setFanMode(fanModes[it]) },
+                )
+            }
             Spacer(Modifier.height(6.dp))
             MenuNote(stringResource(if (level != null) R.string.heat_note else R.string.heat_note_no_level))
             MenuDivider()
