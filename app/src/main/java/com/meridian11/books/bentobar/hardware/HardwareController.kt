@@ -1,0 +1,333 @@
+package com.meridian11.books.bentobar.hardware
+
+import android.os.Build
+import com.meridian11.books.bentobar.items.Background
+import com.meridian11.books.bentobar.items.Ticker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+import java.util.concurrent.Executor
+
+/**
+ * Coordinates root-backed status reads and configuration updates for the three companion modules
+ * (`gb_touchpad`, `gb_awake`, `gb_lightbar`) without opening any network or IPC connections.
+ */
+object HardwareController {
+    private val _snapshot = MutableStateFlow(HardwareSnapshot())
+    val snapshot: StateFlow<HardwareSnapshot> = _snapshot.asStateFlow()
+
+    @Volatile private var runner: ShellRunner = SuShellRunner
+    @Volatile private var customRunnerSet = false
+
+    private val inlineExecutor = Executor { it.run() }
+
+    private fun executor(): Executor =
+        if (customRunnerSet) inlineExecutor else runCatching { Background.executor("hardware") }.getOrElse { inlineExecutor }
+
+    private fun isRobolectric(): Boolean =
+        runCatching { Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }.getOrDefault(false)
+
+    private fun notifyTicker() {
+        if (!customRunnerSet) {
+            runCatching { Ticker.refresh("hardware") }
+        }
+    }
+
+    private fun nowMs(): Long = System.currentTimeMillis()
+
+    fun refreshIfStale(maxAgeMs: Long = 4_000L) {
+        if (isRobolectric() && !customRunnerSet) return
+        val snap = _snapshot.value
+        if (snap.busy) return
+        if (snap.checked && nowMs() - snap.lastUpdatedMs < maxAgeMs) return
+        refresh()
+    }
+
+    fun refresh() {
+        if (isRobolectric() && !customRunnerSet) return
+        val current = _snapshot.value
+        if (current.busy) return
+        _snapshot.value = current.copy(busy = true, error = "")
+
+        executor().execute {
+            runProbeLocked()
+        }
+    }
+
+    private fun runProbeLocked() {
+        val result = runner.run(HardwareCommands.PROBE_SCRIPT, timeoutMs = 5_000L)
+        if (result.exitCode == 0 && result.stdout.contains("su_ok=1")) {
+            val parsed = HardwareParser.parseProbeOutput(result.stdout, nowMs())
+            _snapshot.value = parsed.copy(busy = false, demoRunning = _snapshot.value.demoRunning)
+        } else {
+            val err = result.stderr.trim().ifEmpty {
+                if (result.exitCode == -124) "timeout" else "exit_${result.exitCode}"
+            }
+            _snapshot.value = _snapshot.value.copy(
+                checked = true,
+                busy = false,
+                suGranted = false,
+                error = err,
+                lastUpdatedMs = nowMs(),
+            )
+        }
+        notifyTicker()
+    }
+
+    private fun executeValidated(
+        cmd: String?,
+        optimistic: (HardwareSnapshot) -> HardwareSnapshot,
+        timeoutMs: Long = 5_000L,
+        markDemo: Boolean = false,
+    ) {
+        if (cmd == null) return
+        val prev = _snapshot.value
+        _snapshot.value = optimistic(prev).let {
+            if (markDemo) it.copy(demoRunning = true, error = "") else it.copy(error = "")
+        }
+        notifyTicker()
+
+        executor().execute {
+            val result = runner.run(cmd, timeoutMs = timeoutMs)
+            if (result.exitCode != 0) {
+                val err = result.stderr.trim().ifEmpty { "exit_${result.exitCode}" }
+                _snapshot.value = _snapshot.value.copy(
+                    error = err,
+                    demoRunning = false,
+                )
+            } else if (markDemo) {
+                _snapshot.value = _snapshot.value.copy(demoRunning = false)
+            }
+            runProbeLocked()
+        }
+    }
+
+    private fun effectiveTpCli(): String =
+        _snapshot.value.touchpad.cliPath.ifEmpty { HardwareCommands.TP_PRIMARY }
+
+    private fun effectiveAwakeCli(): String =
+        _snapshot.value.awake.cliPath.ifEmpty { HardwareCommands.AWAKE_PRIMARY }
+
+    private fun effectiveLightbarCli(): String =
+        _snapshot.value.lightbar.cliPath.ifEmpty { HardwareCommands.LIGHTBAR_PRIMARY }
+
+    // --- Touchpad controls ---
+
+    private fun setTpBool(
+        key: String,
+        on: Boolean,
+        update: (TouchpadConfig) -> TouchpadConfig,
+    ) {
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), key, if (on) "1" else "0")
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = update(snap.touchpad.config)))
+        })
+    }
+
+    fun setTouchpadEnabled(on: Boolean) = setTpBool("enabled", on) { it.copy(enabled = on) }
+    fun setTouchpadPassthrough(on: Boolean) = setTpBool("passthrough", on) { it.copy(passthrough = on) }
+    fun setTouchpadThreeFingerDrag(on: Boolean) = setTpBool("three_finger_drag", on) { it.copy(threeFingerDrag = on) }
+    fun setTouchpadTipTapEnabled(on: Boolean) = setTpBool("tiptap_enabled", on) { it.copy(tiptapEnabled = on) }
+    fun setTouchpadDwtEnabled(on: Boolean) = setTpBool("dwt_enabled", on) { it.copy(dwtEnabled = on) }
+    fun setTouchpadNaturalSwipe(on: Boolean) = setTpBool("natural_desk_swipe", on) { it.copy(naturalDeskSwipe = on) }
+
+    fun setTouchpadDragReleaseMs(ms: Int) {
+        val clamped = ms.coerceIn(0, 1000)
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "three_finger_drag_release_ms", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = snap.touchpad.config.copy(threeFingerDragReleaseMs = clamped)))
+        })
+    }
+
+    fun setTouchpadDragSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.3f, 3.0f)
+        val text = String.format(Locale.US, "%.1f", clamped)
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "three_finger_drag_speed", text)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = snap.touchpad.config.copy(threeFingerDragSpeed = text.toFloat())))
+        })
+    }
+
+    fun setTouchpadDwtTimeoutMs(ms: Int) {
+        val clamped = ms.coerceIn(0, 1000)
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "dwt_timeout_ms", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = snap.touchpad.config.copy(dwtTimeoutMs = clamped)))
+        })
+    }
+
+    fun setTouchpadPalmEdgeMm(mm: Float) {
+        val clamped = mm.coerceIn(0f, 15f)
+        val text = String.format(Locale.US, "%.1f", clamped)
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "palm_edge_mm", text)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = snap.touchpad.config.copy(palmEdgeMm = text.toFloat())))
+        })
+    }
+
+    fun setTouchpadMinSwipeMm(mm: Float) {
+        val clamped = mm.coerceIn(4f, 50f)
+        val text = String.format(Locale.US, "%.1f", clamped)
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "min_swipe_mm", text)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = snap.touchpad.config.copy(minSwipeMm = text.toFloat())))
+        })
+    }
+
+    fun setTouchpadAction(key: String, action: TouchpadAction) {
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), key, action.cli)
+        executeValidated(cmd, optimistic = { snap ->
+            val cfg = snap.touchpad.config
+            val next = when (key) {
+                "tiptap_left" -> cfg.copy(tiptapLeft = action)
+                "tiptap_right" -> cfg.copy(tiptapRight = action)
+                "three_finger_tap" -> cfg.copy(threeFingerTap = action)
+                "four_finger_tap" -> cfg.copy(fourFingerTap = action)
+                "g4_left" -> cfg.copy(g4Left = action)
+                "g4_right" -> cfg.copy(g4Right = action)
+                "g4_up" -> cfg.copy(g4Up = action)
+                "g4_down" -> cfg.copy(g4Down = action)
+                "pinch_in" -> cfg.copy(pinchIn = action)
+                "pinch_out" -> cfg.copy(pinchOut = action)
+                else -> cfg
+            }
+            snap.copy(touchpad = snap.touchpad.copy(config = next))
+        })
+    }
+
+    fun testTouchpadAction(action: TouchpadAction) {
+        val cmd = HardwareParser.buildTouchpadTestCmd(effectiveTpCli(), action) ?: return
+        executor().execute {
+            runner.run(cmd, timeoutMs = 4_000L)
+        }
+    }
+
+    // --- Keep-Awake controls ---
+
+    fun setAwakeMode(mode: AwakeMode) {
+        val cmd = HardwareParser.buildAwakeModeCmd(effectiveAwakeCli(), mode)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(awake = snap.awake.copy(mode = mode))
+        })
+    }
+
+    fun setAwakeDisableDoze(on: Boolean) {
+        val cmd = HardwareParser.buildAwakeSetCmd(effectiveAwakeCli(), "disable_doze", if (on) "1" else "0")
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(awake = snap.awake.copy(disableDoze = on))
+        })
+    }
+
+    fun setAwakeWifiReconnect(on: Boolean) {
+        val cmd = HardwareParser.buildAwakeSetCmd(effectiveAwakeCli(), "wifi_reconnect", if (on) "1" else "0")
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(awake = snap.awake.copy(wifiReconnect = on))
+        })
+    }
+
+    fun setAwakeMaxTempC(tempC: Int) {
+        val normalized = if (tempC <= 0) 0 else tempC.coerceIn(35, 60)
+        val cmd = HardwareParser.buildAwakeSetCmd(effectiveAwakeCli(), "max_temp_c", normalized.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(awake = snap.awake.copy(maxTempC = normalized))
+        })
+    }
+
+    fun setAwakeUnplugGraceMs(ms: Int) {
+        val clamped = ms.coerceIn(0, 10000)
+        val cmd = HardwareParser.buildAwakeSetCmd(effectiveAwakeCli(), "unplug_grace_ms", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(awake = snap.awake.copy(unplugGraceMs = clamped))
+        })
+    }
+
+    fun setAwakeMinPowerW(watts: Int) {
+        val clamped = watts.coerceIn(0, 100)
+        val cmd = HardwareParser.buildAwakeSetCmd(effectiveAwakeCli(), "min_power_w", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(awake = snap.awake.copy(minPowerW = clamped))
+        })
+    }
+
+    // --- Lightbar controls ---
+
+    fun setLightbarMode(mode: LightbarMode) {
+        val cmd = HardwareParser.buildLightbarModeCmd(effectiveLightbarCli(), mode)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(mode = mode))
+        })
+    }
+
+    fun setLightbarStyle(style: LightbarStyle) {
+        val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "style", style.cli)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(style = style))
+        })
+    }
+
+    fun setLightbarMinBrightness(pct: Int) {
+        val clamped = pct.coerceIn(5, 100).coerceAtMost(_snapshot.value.lightbar.maxBrightness)
+        val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "min_brightness", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(minBrightness = clamped))
+        })
+    }
+
+    fun setLightbarMaxBrightness(pct: Int) {
+        val clamped = pct.coerceIn(10, 100).coerceAtLeast(_snapshot.value.lightbar.minBrightness)
+        val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "max_brightness", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(maxBrightness = clamped))
+        })
+    }
+
+    fun setLightbarPollMs(ms: Int) {
+        val clamped = ms.coerceIn(100, 5000)
+        val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "poll_ms", clamped.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(pollMs = clamped))
+        })
+    }
+
+    fun setLightbarThermalAlertC(tempC: Int) {
+        val normalized = if (tempC <= 0) 0 else tempC.coerceIn(35, 60)
+        val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "thermal_alert_c", normalized.toString())
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(thermalAlertC = normalized))
+        })
+    }
+
+    fun runLightbarDemo() {
+        if (_snapshot.value.demoRunning) return
+        val cmd = HardwareParser.buildLightbarDemoCmd(effectiveLightbarCli())
+        executeValidated(cmd, optimistic = { it }, timeoutMs = 15_000L, markDemo = true)
+    }
+
+    fun restoreLightbarAuto() {
+        val cmd = HardwareParser.buildLightbarAutoCmd(effectiveLightbarCli())
+        executeValidated(cmd, optimistic = { it })
+    }
+
+    // --- Test hooks ---
+
+    internal fun setStateForTest(snapshot: HardwareSnapshot) {
+        _snapshot.value = snapshot
+    }
+
+    internal fun setRunnerForTest(testRunner: ShellRunner?) {
+        if (testRunner == null) {
+            runner = SuShellRunner
+            customRunnerSet = false
+        } else {
+            runner = testRunner
+            customRunnerSet = true
+        }
+    }
+
+    internal fun resetForTest() {
+        runner = SuShellRunner
+        customRunnerSet = false
+        _snapshot.value = HardwareSnapshot()
+    }
+}

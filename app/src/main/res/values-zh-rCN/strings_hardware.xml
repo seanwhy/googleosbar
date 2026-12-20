@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_hardware_title">硬件模块</string>
+    <string name="item_hardware_desc">统一控制触控板代理、合盖保活与灯条动态灯效模块。</string>
+
+    <string name="hardware_bar_ready">硬件</string>
+    <string name="hardware_bar_no_su">无Root</string>
+    <string name="hardware_bar_none">未安装</string>
+    <string name="hardware_bar_hot">过热</string>
+    <string name="hardware_bar_active_fmt">%1$d/%2$d</string>
+
+    <string name="hardware_section_title">硬件模块控制</string>
+    <string name="hardware_section_sub">统一管理触控板手势代理、合盖保活与机身灯条模块配置。</string>
+
+    <string name="hardware_state_refreshing">读取中…</string>
+    <string name="hardware_state_idle">未检查</string>
+    <string name="hardware_state_no_su">需 Root 授权</string>
+    <string name="hardware_state_none">未安装模块</string>
+    <string name="hardware_state_active_fmt">%1$d/%2$d 运行中</string>
+
+    <string name="hardware_status_title">模块状态与权限</string>
+    <string name="hardware_status_hint">点击刷新以获取 Root 权限并读取模块实时状态。</string>
+    <string name="hardware_su_missing">未获取 Root 权限，请在 Root 管理器中允许 BentoBar 后点击刷新。</string>
+    <string name="hardware_modules_missing">当前设备未检测到配套硬件模块。</string>
+    <string name="hardware_status_ready">已连接，已安装的 %2$d 个模块中有 %1$d 个正在运行。</string>
+    <string name="hardware_status_error">命令执行出错：%1$s</string>
+    <string name="hardware_action_refresh">刷新</string>
+
+    <string name="hardware_tab_touchpad">触控板</string>
+    <string name="hardware_tab_awake">合盖保活</string>
+    <string name="hardware_tab_lightbar">灯条</string>
+
+    <string name="hardware_module_running">运行中</string>
+    <string name="hardware_module_stopped">已停止</string>
+    <string name="hardware_module_not_installed">未安装</string>
+
+    <string name="hardware_ms_fmt">%1$d ms</string>
+    <string name="hardware_mm_fmt">%1$d mm</string>
+    <string name="hardware_temp_c_fmt">%1$d°C</string>
+    <string name="hardware_watt_fmt">%1$d W</string>
+    <string name="hardware_pct_fmt">%1$d%%</string>
+
+    <string name="hardware_tp_status_title">触控板守护进程</string>
+    <string name="hardware_tp_test_prev">上一桌面</string>
+    <string name="hardware_tp_test_next">下一桌面</string>
+    <string name="hardware_tp_test_overview">多任务</string>
+    <string name="hardware_tp_enabled">启用手势代理</string>
+    <string name="hardware_tp_enabled_help">独占拦截多指手势以避免冲突，同时零延迟透传普通单双指操作。</string>
+    <string name="hardware_tp_passthrough">直通模式（暂停手势）</string>
+    <string name="hardware_tp_passthrough_help">临时跳过自定义手势识别，原始触摸流直接交给系统。</string>
+    <string name="hardware_tp_3f_drag">三指拖移</string>
+    <string name="hardware_tp_3f_drag_help">使用三指轻松拖移窗口或框选文本，松手可保持短时锁定。</string>
+    <string name="hardware_tp_drag_release">拖移锁定释放延迟</string>
+    <string name="hardware_tp_drag_release_help">抬起手指后保留左键按下的缓冲时间，方便分段拖动。</string>
+    <string name="hardware_tp_drag_speed">拖移速度倍率</string>
+    <string name="hardware_tp_drag_speed_help">调整三指拖移时指针的移动灵敏度。</string>
+    <string name="hardware_tp_tiptap">TipTap 左右轻敲</string>
+    <string name="hardware_tp_tiptap_help">一指按住触控板，另一指在左侧或右侧轻敲以快速返回/前进。</string>
+    <string name="hardware_tp_tiptap_left">TipTap 左敲动作</string>
+    <string name="hardware_tp_tiptap_right">TipTap 右敲动作</string>
+    <string name="hardware_tp_3f_tap">三指轻点</string>
+    <string name="hardware_tp_4f_tap">四指轻点</string>
+    <string name="hardware_tp_dwt">打字防误触</string>
+    <string name="hardware_tp_dwt_help">物理键盘按键后短时间内屏蔽触控板误触和掌托轻点。</string>
+    <string name="hardware_tp_dwt_timeout">打字静默时长</string>
+    <string name="hardware_tp_palm_edge">掌托边缘边距</string>
+    <string name="hardware_tp_min_swipe">最小滑动距离</string>
+    <string name="hardware_tp_natural">自然桌面滑动方向</string>
+    <string name="hardware_tp_natural_help">反转四指左右切换桌面的方向以匹配内容滚动习惯。</string>
+    <string name="hardware_tp_g4_left">四指左滑</string>
+    <string name="hardware_tp_g4_right">四指右滑</string>
+    <string name="hardware_tp_g4_up">四指上滑</string>
+    <string name="hardware_tp_g4_down">四指下滑</string>
+    <string name="hardware_tp_pinch_in">捏合动作</string>
+    <string name="hardware_tp_pinch_out">张开动作</string>
+
+    <string name="hardware_act_none">无动作</string>
+    <string name="hardware_act_back">返回</string>
+    <string name="hardware_act_forward">前进</string>
+    <string name="hardware_act_prev_desk">上一桌面</string>
+    <string name="hardware_act_next_desk">下一桌面</string>
+    <string name="hardware_act_overview">多任务总览</string>
+    <string name="hardware_act_show_desktop">显示桌面</string>
+    <string name="hardware_act_home">主屏幕</string>
+    <string name="hardware_act_all_apps">全部应用</string>
+    <string name="hardware_act_notifications">通知栏</string>
+    <string name="hardware_act_quick_settings">快捷设置</string>
+    <string name="hardware_act_snap_left">窗口靠左</string>
+    <string name="hardware_act_snap_right">窗口靠右</string>
+    <string name="hardware_act_maximize">最大化</string>
+    <string name="hardware_act_minimize">最小化</string>
+    <string name="hardware_act_move_prev_desk">窗口移至上桌面</string>
+    <string name="hardware_act_move_next_desk">窗口移至下桌面</string>
+    <string name="hardware_act_screenshot">截图</string>
+    <string name="hardware_act_lock_screen">锁屏</string>
+    <string name="hardware_act_middle_click">鼠标中键</string>
+
+    <string name="hardware_awake_status_title">合盖保活进程</string>
+    <string name="hardware_awake_power_ac">插电 (%1$sW)</string>
+    <string name="hardware_awake_power_bat">电池</string>
+    <string name="hardware_awake_wl_on">已锁定</string>
+    <string name="hardware_awake_wl_off">未锁定</string>
+    <string name="hardware_awake_telemetry">%1$s · %2$s · %3$s · 唤醒锁：%4$s · Wi-Fi：%5$s</string>
+    <string name="hardware_awake_thermal_tripped">电池温度达到 %1$s，已触发过热保护并暂停保活锁。</string>
+    <string name="hardware_awake_mode_title">保活模式</string>
+    <string name="hardware_awake_mode_help">合盖时按插电状态或强制保持系统与后台进程运行。</string>
+    <string name="hardware_awake_mode_ac">插电自动</string>
+    <string name="hardware_awake_mode_on">始终开启</string>
+    <string name="hardware_awake_mode_off">关闭</string>
+    <string name="hardware_awake_doze">禁用 Doze 休眠</string>
+    <string name="hardware_awake_doze_help">保活期间关闭轻度与深度 Doze 限制，避免后台断流。</string>
+    <string name="hardware_awake_wifi">Wi-Fi 自动重连</string>
+    <string name="hardware_awake_wifi_help">合盖插电唤醒时自动开启 Wi-Fi 重连并触发扫描。</string>
+    <string name="hardware_awake_thermal">过热保护</string>
+    <string name="hardware_awake_thermal_help">电池温度超过阈值时自动释放唤醒锁，防止合盖积热。</string>
+    <string name="hardware_awake_thermal_limit">保护温度阈值</string>
+    <string name="hardware_awake_grace">拔电缓冲延迟</string>
+    <string name="hardware_awake_grace_help">拔掉电源后等待片刻再允许系统进入休眠。</string>
+    <string name="hardware_awake_min_power">最低充电功率</string>
+    <string name="hardware_awake_min_power_help">忽略低于此功率的 USB 供电（0 W 表示不限）。</string>
+
+    <string name="hardware_lb_status_title">灯条实时状态</string>
+    <string name="hardware_lb_lid_closed">已合盖</string>
+    <string name="hardware_lb_lid_open">已开盖</string>
+    <string name="hardware_lb_driving">RGB 接管中</string>
+    <string name="hardware_lb_ec_auto">EC 自动</string>
+    <string name="hardware_lb_telemetry">CPU %1$s · %2$s · %3$s</string>
+    <string name="hardware_lb_mode_title">灯条模式</string>
+    <string name="hardware_lb_mode_help">在合盖或常亮模式下将实时 CPU 占用映射为灯条颜色。</string>
+    <string name="hardware_lb_mode_lid">合盖自动</string>
+    <string name="hardware_lb_mode_always">常亮显示</string>
+    <string name="hardware_lb_mode_off">关闭</string>
+    <string name="hardware_lb_style_title">灯效样式</string>
+    <string name="hardware_lb_style_gradient">渐变色</string>
+    <string name="hardware_lb_style_meter">分段灯条</string>
+    <string name="hardware_lb_min_bri">最低亮度</string>
+    <string name="hardware_lb_max_bri">最高亮度</string>
+    <string name="hardware_lb_poll_title">刷新间隔</string>
+    <string name="hardware_lb_alert">高温红灯警示</string>
+    <string name="hardware_lb_alert_help">电池温度超过阈值时切换为红色警示。</string>
+    <string name="hardware_lb_alert_temp">警示温度阈值</string>
+    <string name="hardware_lb_preview_title">效果预览与恢复</string>
+    <string name="hardware_lb_preview_help">运行约 5 秒的负载渐变演示，或立即恢复 EC 默认白灯。</string>
+    <string name="hardware_lb_demo">预览灯效</string>
+    <string name="hardware_lb_demo_running">演示中…</string>
+    <string name="hardware_lb_auto">恢复自动</string>
+
+    <string name="hardware_menu_awake_ac">合盖保活：插电自动</string>
+    <string name="hardware_menu_awake_on">合盖保活：始终开启</string>
+    <string name="hardware_menu_awake_off">合盖保活：关闭</string>
+    <string name="hardware_menu_lb_lid">灯条：合盖自动</string>
+    <string name="hardware_menu_lb_always">灯条：常亮显示</string>
+    <string name="hardware_menu_lb_off">灯条：关闭</string>
+
+    <string name="hardware_item_options_help">三项模块的完整配置位于「外观」页面的「硬件模块控制」。</string>
+</resources>

@@ -1,0 +1,479 @@
+package com.meridian11.books.bentobar.hardware
+
+import androidx.compose.runtime.Immutable
+import java.util.Locale
+
+enum class AwakeMode(val cli: String) {
+    AC("ac"),
+    ON("on"),
+    OFF("off");
+
+    companion object {
+        fun fromCli(raw: String?): AwakeMode =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: AC
+    }
+}
+
+enum class LightbarMode(val cli: String) {
+    LID("lid"),
+    ALWAYS("always"),
+    OFF("off");
+
+    companion object {
+        fun fromCli(raw: String?): LightbarMode =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: LID
+    }
+}
+
+enum class LightbarStyle(val cli: String) {
+    GRADIENT("gradient"),
+    METER("meter");
+
+    companion object {
+        fun fromCli(raw: String?): LightbarStyle =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: GRADIENT
+    }
+}
+
+enum class TouchpadAction(val cli: String) {
+    NONE("none"),
+    BACK("back"),
+    FORWARD("forward"),
+    PREV_DESK("prev_desk"),
+    NEXT_DESK("next_desk"),
+    OVERVIEW("overview"),
+    SHOW_DESKTOP("show_desktop"),
+    HOME("home"),
+    ALL_APPS("all_apps"),
+    NOTIFICATIONS("notifications"),
+    QUICK_SETTINGS("quick_settings"),
+    SNAP_LEFT("snap_left"),
+    SNAP_RIGHT("snap_right"),
+    MAXIMIZE("maximize"),
+    MINIMIZE("minimize"),
+    MOVE_WIN_PREV_DESK("move_win_prev_desk"),
+    MOVE_WIN_NEXT_DESK("move_win_next_desk"),
+    SCREENSHOT("screenshot"),
+    LOCK_SCREEN("lock_screen"),
+    MIDDLE_CLICK("middle_click");
+
+    companion object {
+        fun fromCli(raw: String?): TouchpadAction =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: NONE
+    }
+}
+
+@Immutable
+data class TouchpadConfig(
+    val enabled: Boolean = true,
+    val passthrough: Boolean = false,
+    val threeFingerDrag: Boolean = true,
+    val threeFingerDragReleaseMs: Int = 300,
+    val threeFingerDragSpeed: Float = 1.0f,
+    val tiptapEnabled: Boolean = true,
+    val tiptapLeft: TouchpadAction = TouchpadAction.BACK,
+    val tiptapRight: TouchpadAction = TouchpadAction.FORWARD,
+    val threeFingerTap: TouchpadAction = TouchpadAction.MIDDLE_CLICK,
+    val fourFingerTap: TouchpadAction = TouchpadAction.BACK,
+    val dwtEnabled: Boolean = true,
+    val dwtTimeoutMs: Int = 250,
+    val palmEdgeMm: Float = 0f,
+    val minSwipeMm: Float = 14f,
+    val naturalDeskSwipe: Boolean = true,
+    val g4Left: TouchpadAction = TouchpadAction.NEXT_DESK,
+    val g4Right: TouchpadAction = TouchpadAction.PREV_DESK,
+    val g4Up: TouchpadAction = TouchpadAction.OVERVIEW,
+    val g4Down: TouchpadAction = TouchpadAction.SHOW_DESKTOP,
+    val pinchIn: TouchpadAction = TouchpadAction.ALL_APPS,
+    val pinchOut: TouchpadAction = TouchpadAction.SHOW_DESKTOP,
+)
+
+@Immutable
+data class TouchpadState(
+    val installed: Boolean = false,
+    val running: Boolean = false,
+    val cliPath: String = "",
+    val config: TouchpadConfig = TouchpadConfig(),
+)
+
+@Immutable
+data class AwakeState(
+    val installed: Boolean = false,
+    val running: Boolean = false,
+    val cliPath: String = "",
+    val mode: AwakeMode = AwakeMode.AC,
+    val disableDoze: Boolean = true,
+    val wifiReconnect: Boolean = true,
+    val maxTempC: Int = 45,
+    val thermalHysteresisC: Int = 4,
+    val unplugGraceMs: Int = 1500,
+    val minPowerW: Int = 0,
+    val powered: Boolean = false,
+    val maxPowerW: Float = 0f,
+    val capacityPct: Int = -1,
+    val batteryStatus: String = "",
+    val tempC: Float = 0f,
+    val wantAwake: Boolean = false,
+    val thermalTripped: Boolean = false,
+    val wakelockActive: Boolean = false,
+    val dozeDisabled: Boolean = false,
+    val wlanOperState: String = "",
+    val wifiRecovering: Boolean = false,
+)
+
+@Immutable
+data class LightbarState(
+    val installed: Boolean = false,
+    val running: Boolean = false,
+    val cliPath: String = "",
+    val mode: LightbarMode = LightbarMode.LID,
+    val style: LightbarStyle = LightbarStyle.GRADIENT,
+    val minBrightness: Int = 35,
+    val maxBrightness: Int = 70,
+    val pollMs: Int = 500,
+    val thermalAlertC: Int = 44,
+    val active: Boolean = false,
+    val lidClosed: Boolean = false,
+    val loadPct: Float = 0f,
+    val tempC: Float = 0f,
+    val rgbR: Int = 0,
+    val rgbG: Int = 0,
+    val rgbB: Int = 0,
+)
+
+@Immutable
+data class HardwareSnapshot(
+    val checked: Boolean = false,
+    val busy: Boolean = false,
+    val demoRunning: Boolean = false,
+    val suGranted: Boolean = false,
+    val error: String = "",
+    val touchpad: TouchpadState = TouchpadState(),
+    val awake: AwakeState = AwakeState(),
+    val lightbar: LightbarState = LightbarState(),
+    val lastUpdatedMs: Long = 0L,
+) {
+    val anyInstalled: Boolean
+        get() = touchpad.installed || awake.installed || lightbar.installed
+
+    val runningCount: Int
+        get() = listOf(touchpad.running, awake.running, lightbar.running).count { it }
+
+    val installedCount: Int
+        get() = listOf(touchpad.installed, awake.installed, lightbar.installed).count { it }
+}
+
+/**
+ * Pure parsers and strictly allow-listed command builders for the three companion modules.
+ * Keeping every CLI argument validated here prevents arbitrary shell interpolation.
+ */
+object HardwareParser {
+    private val SAFE_VALUE_RE = Regex("^[a-z0-9_.]{1,32}$")
+    private val ACTION_CLI_SET = TouchpadAction.entries.map { it.cli }.toSet()
+
+    private val ALLOWED_TP_PATHS = setOf(
+        HardwareCommands.TP_PRIMARY,
+        HardwareCommands.TP_FALLBACK,
+    )
+    private val ALLOWED_AWAKE_PATHS = setOf(
+        HardwareCommands.AWAKE_PRIMARY,
+        HardwareCommands.AWAKE_FALLBACK,
+    )
+    private val ALLOWED_LIGHTBAR_PATHS = setOf(
+        HardwareCommands.LIGHTBAR_PRIMARY,
+        HardwareCommands.LIGHTBAR_FALLBACK,
+    )
+
+    private val ALLOWED_TP_BOOL_KEYS = setOf(
+        "enabled",
+        "passthrough",
+        "three_finger_drag",
+        "tiptap_enabled",
+        "dwt_enabled",
+        "natural_desk_swipe",
+    )
+    private val ALLOWED_TP_INT_RANGES = mapOf(
+        "three_finger_drag_release_ms" to (0..1000),
+        "dwt_timeout_ms" to (0..1000),
+    )
+    private val ALLOWED_TP_FLOAT_RANGES = mapOf(
+        "three_finger_drag_speed" to (0.3f..3.0f),
+        "palm_edge_mm" to (0.0f..15.0f),
+        "min_swipe_mm" to (4.0f..50.0f),
+    )
+    private val ALLOWED_TP_ACTION_KEYS = setOf(
+        "tiptap_left",
+        "tiptap_right",
+        "three_finger_tap",
+        "four_finger_tap",
+        "g3_left",
+        "g3_right",
+        "g3_up",
+        "g3_down",
+        "g4_left",
+        "g4_right",
+        "g4_up",
+        "g4_down",
+        "g5_left",
+        "g5_right",
+        "g5_up",
+        "g5_down",
+        "pinch_in",
+        "pinch_out",
+    )
+
+    private val ALLOWED_AWAKE_KEYS = setOf(
+        "disable_doze",
+        "wifi_reconnect",
+        "max_temp_c",
+        "thermal_hysteresis_c",
+        "unplug_grace_ms",
+        "min_power_w",
+    )
+
+    private val ALLOWED_LIGHTBAR_KEYS = setOf(
+        "style",
+        "min_brightness",
+        "max_brightness",
+        "poll_ms",
+        "thermal_alert_c",
+    )
+
+    fun parseKv(text: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (rawLine in text.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith('#') || line.startsWith("===")) continue
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val k = line.substring(0, eq).trim()
+            val v = line.substring(eq + 1).trim()
+            if (k.isNotEmpty()) out[k] = v
+        }
+        return out
+    }
+
+    fun parseBool(raw: String?, default: Boolean): Boolean {
+        val v = raw?.trim()?.lowercase(Locale.US) ?: return default
+        return when (v) {
+            "1", "true", "on", "yes" -> true
+            "0", "false", "off", "no" -> false
+            else -> default
+        }
+    }
+
+    fun parseInt(raw: String?, default: Int): Int = raw?.trim()?.toIntOrNull() ?: default
+
+    fun parseFloat(raw: String?, default: Float): Float =
+        raw?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() } ?: default
+
+    fun parseRgbCsv(raw: String?): Triple<Int, Int, Int> {
+        val parts = raw?.trim()?.split(',') ?: return Triple(0, 0, 0)
+        if (parts.size != 3) return Triple(0, 0, 0)
+        val r = parts[0].trim().toIntOrNull()?.coerceIn(0, 255) ?: 0
+        val g = parts[1].trim().toIntOrNull()?.coerceIn(0, 255) ?: 0
+        val b = parts[2].trim().toIntOrNull()?.coerceIn(0, 255) ?: 0
+        return Triple(r, g, b)
+    }
+
+    fun parseProbeOutput(stdout: String, nowMs: Long = 0L): HardwareSnapshot {
+        val sections = splitSections(stdout)
+        val meta = parseKv(sections["META"].orEmpty())
+        val suOk = parseBool(meta["su_ok"], false)
+        if (!suOk) {
+            return HardwareSnapshot(
+                checked = true,
+                suGranted = false,
+                lastUpdatedMs = nowMs,
+            )
+        }
+
+        val tpCli = meta["tp_cli"].orEmpty().takeIf { it in ALLOWED_TP_PATHS }.orEmpty()
+        val awakeCli = meta["awake_cli"].orEmpty().takeIf { it in ALLOWED_AWAKE_PATHS }.orEmpty()
+        val lbCli = meta["lightbar_cli"].orEmpty().takeIf { it in ALLOWED_LIGHTBAR_PATHS }.orEmpty()
+
+        val tpCfgMap = parseKv(sections["TP_CFG"].orEmpty())
+        val tpCfg = TouchpadConfig(
+            enabled = parseBool(tpCfgMap["enabled"], true),
+            passthrough = parseBool(tpCfgMap["passthrough"], false),
+            threeFingerDrag = parseBool(tpCfgMap["three_finger_drag"], true),
+            threeFingerDragReleaseMs = parseInt(tpCfgMap["three_finger_drag_release_ms"], 300).coerceIn(0, 1000),
+            threeFingerDragSpeed = parseFloat(tpCfgMap["three_finger_drag_speed"], 1.0f).coerceIn(0.3f, 3.0f),
+            tiptapEnabled = parseBool(tpCfgMap["tiptap_enabled"], true),
+            tiptapLeft = TouchpadAction.fromCli(tpCfgMap["tiptap_left"] ?: "back"),
+            tiptapRight = TouchpadAction.fromCli(tpCfgMap["tiptap_right"] ?: "forward"),
+            threeFingerTap = TouchpadAction.fromCli(tpCfgMap["three_finger_tap"] ?: "middle_click"),
+            fourFingerTap = TouchpadAction.fromCli(tpCfgMap["four_finger_tap"] ?: "back"),
+            dwtEnabled = parseBool(tpCfgMap["dwt_enabled"], true),
+            dwtTimeoutMs = parseInt(tpCfgMap["dwt_timeout_ms"], 250).coerceIn(0, 1000),
+            palmEdgeMm = parseFloat(tpCfgMap["palm_edge_mm"], 0f).coerceIn(0f, 15f),
+            minSwipeMm = parseFloat(tpCfgMap["min_swipe_mm"], 14f).coerceIn(4f, 50f),
+            naturalDeskSwipe = parseBool(tpCfgMap["natural_desk_swipe"], true),
+            g4Left = TouchpadAction.fromCli(tpCfgMap["g4_left"] ?: "next_desk"),
+            g4Right = TouchpadAction.fromCli(tpCfgMap["g4_right"] ?: "prev_desk"),
+            g4Up = TouchpadAction.fromCli(tpCfgMap["g4_up"] ?: "overview"),
+            g4Down = TouchpadAction.fromCli(tpCfgMap["g4_down"] ?: "show_desktop"),
+            pinchIn = TouchpadAction.fromCli(tpCfgMap["pinch_in"] ?: "all_apps"),
+            pinchOut = TouchpadAction.fromCli(tpCfgMap["pinch_out"] ?: "show_desktop"),
+        )
+
+        val awakeCfg = parseKv(sections["AWAKE_CFG"].orEmpty())
+        val awakeState = parseKv(sections["AWAKE_STATE"].orEmpty())
+        val awakeCapRaw = awakeState["capacity"] ?: awakeState["battery_cap"]
+        val awakeStatusRaw = awakeState["status"].orEmpty().ifEmpty { awakeState["battery_status"].orEmpty() }
+
+        val lbCfg = parseKv(sections["LIGHTBAR_CFG"].orEmpty())
+        val lbState = parseKv(sections["LIGHTBAR_STATE"].orEmpty())
+        val (rgbR, rgbG, rgbB) = parseRgbCsv(lbState["rgb"])
+
+        return HardwareSnapshot(
+            checked = true,
+            suGranted = true,
+            lastUpdatedMs = nowMs,
+            touchpad = TouchpadState(
+                installed = tpCli.isNotEmpty(),
+                running = parseBool(meta["tp_running"], false),
+                cliPath = tpCli,
+                config = tpCfg,
+            ),
+            awake = AwakeState(
+                installed = awakeCli.isNotEmpty(),
+                running = parseBool(meta["awake_running"], false),
+                cliPath = awakeCli,
+                mode = AwakeMode.fromCli(awakeCfg["mode"]),
+                disableDoze = parseBool(awakeCfg["disable_doze"], true),
+                wifiReconnect = parseBool(awakeCfg["wifi_reconnect"], true),
+                maxTempC = parseInt(awakeCfg["max_temp_c"], 45).let { if (it == 0) 0 else it.coerceIn(35, 60) },
+                thermalHysteresisC = parseInt(awakeCfg["thermal_hysteresis_c"], 4).coerceIn(1, 15),
+                unplugGraceMs = parseInt(awakeCfg["unplug_grace_ms"], 1500).coerceIn(0, 10000),
+                minPowerW = parseInt(awakeCfg["min_power_w"], 0).coerceIn(0, 100),
+                powered = parseBool(awakeState["powered"], false),
+                maxPowerW = parseFloat(awakeState["max_power_w"], 0f).coerceAtLeast(0f),
+                capacityPct = parseInt(awakeCapRaw, -1).let { if (it < 0) -1 else it.coerceIn(0, 100) },
+                batteryStatus = awakeStatusRaw,
+                tempC = parseFloat(awakeState["temp_c"], 0f),
+                wantAwake = parseBool(awakeState["want_awake"], false),
+                thermalTripped = parseBool(awakeState["thermal_tripped"], false),
+                wakelockActive = parseBool(awakeState["wakelock_active"], false),
+                dozeDisabled = parseBool(awakeState["doze_disabled"], false),
+                wlanOperState = awakeState["wlan0"].orEmpty(),
+                wifiRecovering = parseBool(awakeState["wifi_recovering"], false),
+            ),
+            lightbar = LightbarState(
+                installed = lbCli.isNotEmpty(),
+                running = parseBool(meta["lightbar_running"], false),
+                cliPath = lbCli,
+                mode = LightbarMode.fromCli(lbCfg["mode"] ?: lbState["mode"]),
+                style = LightbarStyle.fromCli(lbCfg["style"] ?: lbState["style"]),
+                minBrightness = parseInt(lbCfg["min_brightness"], 35).coerceIn(5, 100),
+                maxBrightness = parseInt(lbCfg["max_brightness"], 70).coerceIn(10, 100),
+                pollMs = parseInt(lbCfg["poll_ms"], 500).coerceIn(100, 5000),
+                thermalAlertC = parseInt(lbCfg["thermal_alert_c"], 44).let { if (it == 0) 0 else it.coerceIn(35, 60) },
+                active = parseBool(lbState["active"], false),
+                lidClosed = parseBool(lbState["lid_closed"], false),
+                loadPct = parseFloat(lbState["load_pct"], 0f).coerceIn(0f, 100f),
+                tempC = parseFloat(lbState["temp_c"], 0f),
+                rgbR = rgbR,
+                rgbG = rgbG,
+                rgbB = rgbB,
+            ),
+        )
+    }
+
+    private fun splitSections(stdout: String): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        var currentKey: String? = null
+        val buf = StringBuilder()
+        for (line in stdout.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("===") && trimmed.endsWith("===") && trimmed.length > 6) {
+                currentKey?.let { result[it] = buf.toString() }
+                currentKey = trimmed.substring(3, trimmed.length - 3)
+                buf.setLength(0)
+            } else if (currentKey != null) {
+                buf.append(line).append('\n')
+            }
+        }
+        currentKey?.let { result[it] = buf.toString() }
+        return result
+    }
+
+    fun buildTouchpadSetCmd(cliPath: String, key: String, value: String): String? {
+        if (cliPath !in ALLOWED_TP_PATHS) return null
+        val cleanKey = key.trim()
+        val cleanVal = value.trim().lowercase(Locale.US)
+        if (!SAFE_VALUE_RE.matches(cleanVal)) return null
+
+        val valid = when {
+            cleanKey in ALLOWED_TP_BOOL_KEYS -> cleanVal == "0" || cleanVal == "1"
+            cleanKey in ALLOWED_TP_INT_RANGES -> {
+                val n = cleanVal.toIntOrNull()
+                n != null && n in ALLOWED_TP_INT_RANGES.getValue(cleanKey)
+            }
+            cleanKey in ALLOWED_TP_FLOAT_RANGES -> {
+                val f = cleanVal.toFloatOrNull()
+                f != null && f.isFinite() && f in ALLOWED_TP_FLOAT_RANGES.getValue(cleanKey)
+            }
+            cleanKey in ALLOWED_TP_ACTION_KEYS -> cleanVal in ACTION_CLI_SET
+            else -> false
+        }
+        return if (valid) "$cliPath set $cleanKey $cleanVal" else null
+    }
+
+    fun buildTouchpadTestCmd(cliPath: String, action: TouchpadAction): String? {
+        if (cliPath !in ALLOWED_TP_PATHS) return null
+        return "$cliPath test ${action.cli}"
+    }
+
+    fun buildAwakeModeCmd(cliPath: String, mode: AwakeMode): String? {
+        if (cliPath !in ALLOWED_AWAKE_PATHS) return null
+        return "$cliPath ${mode.cli}"
+    }
+
+    fun buildAwakeSetCmd(cliPath: String, key: String, value: String): String? {
+        if (cliPath !in ALLOWED_AWAKE_PATHS) return null
+        val cleanKey = key.trim()
+        if (cleanKey !in ALLOWED_AWAKE_KEYS) return null
+        val n = value.trim().toIntOrNull() ?: return null
+        val valid = when (cleanKey) {
+            "disable_doze", "wifi_reconnect" -> n in 0..1
+            "max_temp_c" -> n == 0 || n in 35..60
+            "thermal_hysteresis_c" -> n in 1..15
+            "unplug_grace_ms" -> n in 0..10000
+            "min_power_w" -> n in 0..100
+            else -> false
+        }
+        return if (valid) "$cliPath set $cleanKey $n" else null
+    }
+
+    fun buildLightbarModeCmd(cliPath: String, mode: LightbarMode): String? {
+        if (cliPath !in ALLOWED_LIGHTBAR_PATHS) return null
+        return "$cliPath ${mode.cli}"
+    }
+
+    fun buildLightbarSetCmd(cliPath: String, key: String, value: String): String? {
+        if (cliPath !in ALLOWED_LIGHTBAR_PATHS) return null
+        val cleanKey = key.trim()
+        if (cleanKey !in ALLOWED_LIGHTBAR_KEYS) return null
+        val cleanVal = value.trim().lowercase(Locale.US)
+        val valid = when (cleanKey) {
+            "style" -> cleanVal == "gradient" || cleanVal == "meter"
+            "min_brightness" -> cleanVal.toIntOrNull()?.let { it in 5..100 } == true
+            "max_brightness" -> cleanVal.toIntOrNull()?.let { it in 10..100 } == true
+            "poll_ms" -> cleanVal.toIntOrNull()?.let { it in 100..5000 } == true
+            "thermal_alert_c" -> cleanVal.toIntOrNull()?.let { it == 0 || it in 35..60 } == true
+            else -> false
+        }
+        return if (valid) "$cliPath set $cleanKey $cleanVal" else null
+    }
+
+    fun buildLightbarDemoCmd(cliPath: String): String? {
+        if (cliPath !in ALLOWED_LIGHTBAR_PATHS) return null
+        return "$cliPath demo"
+    }
+
+    fun buildLightbarAutoCmd(cliPath: String): String? {
+        if (cliPath !in ALLOWED_LIGHTBAR_PATHS) return null
+        return "$cliPath auto"
+    }
+}

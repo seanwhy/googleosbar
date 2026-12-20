@@ -1,0 +1,1002 @@
+package com.meridian11.books.bentobar.hardware
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.items.MenuHost
+import com.meridian11.books.bentobar.ui.Bento
+import com.meridian11.books.bentobar.ui.BentoButton
+import com.meridian11.books.bentobar.ui.BentoSlider
+import com.meridian11.books.bentobar.ui.ButtonKind
+import com.meridian11.books.bentobar.ui.ChoiceRow
+import com.meridian11.books.bentobar.ui.ChoiceSetting
+import com.meridian11.books.bentobar.ui.MenuButton
+import com.meridian11.books.bentobar.ui.MenuCard
+import com.meridian11.books.bentobar.ui.MenuDivider
+import com.meridian11.books.bentobar.ui.MenuEntry
+import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.PageCard
+import com.meridian11.books.bentobar.ui.PageSection
+import com.meridian11.books.bentobar.ui.RowLine
+import com.meridian11.books.bentobar.ui.Segment
+import com.meridian11.books.bentobar.ui.SegmentPart
+import com.meridian11.books.bentobar.ui.SettingRow
+import com.meridian11.books.bentobar.ui.SliderValue
+import com.meridian11.books.bentobar.ui.Space
+import com.meridian11.books.bentobar.ui.SwitchRow
+import com.meridian11.books.bentobar.ui.SwitchSetting
+import com.meridian11.books.bentobar.ui.WideSettingRow
+import com.meridian11.books.bentobar.util.Sym
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Look-page control center for the three companion hardware modules:
+ * touchpad proxy, lid-closed keep-awake, and Gemini lightbar.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun HardwareSettingsSection() {
+    val snap by HardwareController.snapshot.collectAsState()
+    var tabIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        HardwareController.refreshIfStale()
+    }
+
+    val stateBadge = when {
+        snap.busy -> stringResource(R.string.hardware_state_refreshing)
+        !snap.checked -> stringResource(R.string.hardware_state_idle)
+        !snap.suGranted -> stringResource(R.string.hardware_state_no_su)
+        !snap.anyInstalled -> stringResource(R.string.hardware_state_none)
+        else -> stringResource(R.string.hardware_state_active_fmt, snap.runningCount, snap.installedCount)
+    }
+
+    PageSection(
+        title = stringResource(R.string.hardware_section_title),
+        sub = stringResource(R.string.hardware_section_sub),
+        end = {
+            Text(
+                text = stateBadge,
+                style = Bento.type.small,
+                color = if (snap.suGranted && snap.runningCount > 0) Bento.colors.accent else Bento.colors.ink2,
+            )
+        },
+    )
+
+    PageCard(Modifier.testTag("hardware_card")) {
+        val statusHelp = when {
+            !snap.checked -> stringResource(R.string.hardware_status_hint)
+            !snap.suGranted -> stringResource(R.string.hardware_su_missing)
+            snap.error.isNotEmpty() -> stringResource(R.string.hardware_status_error, snap.error)
+            !snap.anyInstalled -> stringResource(R.string.hardware_modules_missing)
+            else -> stringResource(R.string.hardware_status_ready, snap.runningCount, snap.installedCount)
+        }
+        val statusWarn = snap.checked && (!snap.suGranted || snap.error.isNotEmpty())
+
+        SettingRow(
+            name = stringResource(R.string.hardware_status_title),
+            help = statusHelp,
+            helpWarn = statusWarn,
+        ) {
+            BentoButton(
+                text = stringResource(R.string.hardware_action_refresh),
+                onClick = { HardwareController.refresh() },
+                kind = ButtonKind.TONAL,
+                enabled = !snap.busy,
+            )
+        }
+
+        RowLine()
+
+        val tabs = listOf(
+            SegmentPart(stringResource(R.string.hardware_tab_touchpad)),
+            SegmentPart(stringResource(R.string.hardware_tab_awake)),
+            SegmentPart(stringResource(R.string.hardware_tab_lightbar)),
+        )
+        Box(Modifier.fillMaxWidth().padding(vertical = Space.s)) {
+            Segment(
+                parts = tabs,
+                chosen = tabIndex,
+                onChoose = { tabIndex = it },
+                modifier = Modifier.fillMaxWidth().testTag("hardware_tabs"),
+                role = Role.Tab,
+            )
+        }
+
+        RowLine()
+
+        when (tabIndex) {
+            0 -> TouchpadTabContent(snap.touchpad, enabled = snap.suGranted && snap.touchpad.installed)
+            1 -> AwakeTabContent(snap.awake, enabled = snap.suGranted && snap.awake.installed)
+            else -> LightbarTabContent(
+                lb = snap.lightbar,
+                demoRunning = snap.demoRunning,
+                enabled = snap.suGranted && snap.lightbar.installed,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TouchpadTabContent(tp: TouchpadState, enabled: Boolean) {
+    val cfg = tp.config
+    val daemonHelp = when {
+        !tp.installed -> stringResource(R.string.hardware_module_not_installed)
+        tp.running -> stringResource(R.string.hardware_module_running)
+        else -> stringResource(R.string.hardware_module_stopped)
+    }
+
+    SettingRow(
+        name = stringResource(R.string.hardware_tp_status_title),
+        help = daemonHelp,
+        helpWarn = tp.installed && !tp.running,
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            BentoButton(
+                text = stringResource(R.string.hardware_tp_test_prev),
+                onClick = { HardwareController.testTouchpadAction(TouchpadAction.PREV_DESK) },
+                enabled = enabled && tp.running,
+            )
+            BentoButton(
+                text = stringResource(R.string.hardware_tp_test_next),
+                onClick = { HardwareController.testTouchpadAction(TouchpadAction.NEXT_DESK) },
+                enabled = enabled && tp.running,
+            )
+            BentoButton(
+                text = stringResource(R.string.hardware_tp_test_overview),
+                onClick = { HardwareController.testTouchpadAction(TouchpadAction.OVERVIEW) },
+                enabled = enabled && tp.running,
+            )
+        }
+    }
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_enabled),
+        checked = cfg.enabled,
+        help = stringResource(R.string.hardware_tp_enabled_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadEnabled(it) },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_passthrough),
+        checked = cfg.passthrough,
+        help = stringResource(R.string.hardware_tp_passthrough_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadPassthrough(it) },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_3f_drag),
+        checked = cfg.threeFingerDrag,
+        help = stringResource(R.string.hardware_tp_3f_drag_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadThreeFingerDrag(it) },
+    )
+
+    RowLine()
+
+    var releaseDraft by remember(cfg.threeFingerDragReleaseMs) {
+        mutableFloatStateOf((cfg.threeFingerDragReleaseMs / 20f).coerceIn(0f, 30f))
+    }
+    val releaseMs = releaseDraft.roundToInt().coerceIn(0, 30) * 20
+    val releaseLabel = stringResource(R.string.hardware_ms_fmt, releaseMs)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_drag_release),
+        help = stringResource(R.string.hardware_tp_drag_release_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = releaseDraft.coerceIn(0f, 30f),
+                onValue = { releaseDraft = it },
+                onDone = {
+                    val snapped = releaseDraft.roundToInt().coerceIn(0, 30) * 20
+                    if (enabled) HardwareController.setTouchpadDragReleaseMs(snapped)
+                },
+                range = 0..30,
+                label = stringResource(R.string.hardware_tp_drag_release),
+                said = releaseLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(releaseLabel, stringResource(R.string.hardware_ms_fmt, 600))
+        }
+    }
+
+    RowLine()
+
+    var speedDraft by remember(cfg.threeFingerDragSpeed) {
+        mutableFloatStateOf((cfg.threeFingerDragSpeed * 10f).roundToInt().coerceIn(5, 20).toFloat())
+    }
+    val speedVal = speedDraft.roundToInt().coerceIn(5, 20) / 10f
+    val speedLabel = String.format(Locale.US, "%.1fx", speedVal)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_drag_speed),
+        help = stringResource(R.string.hardware_tp_drag_speed_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = speedDraft.coerceIn(5f, 20f),
+                onValue = { speedDraft = it },
+                onDone = {
+                    val snapped = speedDraft.roundToInt().coerceIn(5, 20) / 10f
+                    if (enabled) HardwareController.setTouchpadDragSpeed(snapped)
+                },
+                range = 5..20,
+                label = stringResource(R.string.hardware_tp_drag_speed),
+                said = speedLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(speedLabel, "2.0x")
+        }
+    }
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_tiptap),
+        checked = cfg.tiptapEnabled,
+        help = stringResource(R.string.hardware_tp_tiptap_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadTipTapEnabled(it) },
+    )
+
+    val actionChoices = touchpadActionChoices()
+
+    RowLine()
+    ActionRow(R.string.hardware_tp_tiptap_left, actionChoices, cfg.tiptapLeft) {
+        if (enabled) HardwareController.setTouchpadAction("tiptap_left", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_tiptap_right, actionChoices, cfg.tiptapRight) {
+        if (enabled) HardwareController.setTouchpadAction("tiptap_right", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_3f_tap, actionChoices, cfg.threeFingerTap) {
+        if (enabled) HardwareController.setTouchpadAction("three_finger_tap", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_4f_tap, actionChoices, cfg.fourFingerTap) {
+        if (enabled) HardwareController.setTouchpadAction("four_finger_tap", it)
+    }
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_dwt),
+        checked = cfg.dwtEnabled,
+        help = stringResource(R.string.hardware_tp_dwt_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadDwtEnabled(it) },
+    )
+
+    RowLine()
+
+    var dwtDraft by remember(cfg.dwtTimeoutMs) {
+        mutableFloatStateOf((cfg.dwtTimeoutMs / 20f).coerceIn(0f, 30f))
+    }
+    val dwtMs = dwtDraft.roundToInt().coerceIn(0, 30) * 20
+    val dwtLabel = stringResource(R.string.hardware_ms_fmt, dwtMs)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_dwt_timeout),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = dwtDraft.coerceIn(0f, 30f),
+                onValue = { dwtDraft = it },
+                onDone = {
+                    val snapped = dwtDraft.roundToInt().coerceIn(0, 30) * 20
+                    if (enabled) HardwareController.setTouchpadDwtTimeoutMs(snapped)
+                },
+                range = 0..30,
+                label = stringResource(R.string.hardware_tp_dwt_timeout),
+                said = dwtLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(dwtLabel, stringResource(R.string.hardware_ms_fmt, 600))
+        }
+    }
+
+    RowLine()
+
+    var palmDraft by remember(cfg.palmEdgeMm) { mutableFloatStateOf(cfg.palmEdgeMm.coerceIn(0f, 15f)) }
+    val palmMm = palmDraft.roundToInt().coerceIn(0, 15)
+    val palmLabel = stringResource(R.string.hardware_mm_fmt, palmMm)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_palm_edge),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = palmDraft.coerceIn(0f, 15f),
+                onValue = { palmDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setTouchpadPalmEdgeMm(palmDraft.roundToInt().toFloat())
+                },
+                range = 0..15,
+                label = stringResource(R.string.hardware_tp_palm_edge),
+                said = palmLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(palmLabel, stringResource(R.string.hardware_mm_fmt, 15))
+        }
+    }
+
+    RowLine()
+
+    var swipeDraft by remember(cfg.minSwipeMm) { mutableFloatStateOf(cfg.minSwipeMm.coerceIn(6f, 30f)) }
+    val swipeMm = swipeDraft.roundToInt().coerceIn(6, 30)
+    val swipeLabel = stringResource(R.string.hardware_mm_fmt, swipeMm)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_min_swipe),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = swipeDraft.coerceIn(6f, 30f),
+                onValue = { swipeDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setTouchpadMinSwipeMm(swipeDraft.roundToInt().toFloat())
+                },
+                range = 6..30,
+                label = stringResource(R.string.hardware_tp_min_swipe),
+                said = swipeLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(swipeLabel, stringResource(R.string.hardware_mm_fmt, 30))
+        }
+    }
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_natural),
+        checked = cfg.naturalDeskSwipe,
+        help = stringResource(R.string.hardware_tp_natural_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadNaturalSwipe(it) },
+    )
+
+    RowLine()
+    ActionRow(R.string.hardware_tp_g4_left, actionChoices, cfg.g4Left) {
+        if (enabled) HardwareController.setTouchpadAction("g4_left", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_g4_right, actionChoices, cfg.g4Right) {
+        if (enabled) HardwareController.setTouchpadAction("g4_right", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_g4_up, actionChoices, cfg.g4Up) {
+        if (enabled) HardwareController.setTouchpadAction("g4_up", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_g4_down, actionChoices, cfg.g4Down) {
+        if (enabled) HardwareController.setTouchpadAction("g4_down", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_pinch_in, actionChoices, cfg.pinchIn) {
+        if (enabled) HardwareController.setTouchpadAction("pinch_in", it)
+    }
+    RowLine()
+    ActionRow(R.string.hardware_tp_pinch_out, actionChoices, cfg.pinchOut) {
+        if (enabled) HardwareController.setTouchpadAction("pinch_out", it)
+    }
+}
+
+@Composable
+private fun ActionRow(
+    labelRes: Int,
+    choices: List<Pair<TouchpadAction, String>>,
+    selected: TouchpadAction,
+    onSelect: (TouchpadAction) -> Unit,
+) {
+    SettingRow(name = stringResource(labelRes)) {
+        MenuButton(choices = choices, chosen = selected, onChoose = onSelect)
+    }
+}
+
+@Composable
+private fun AwakeTabContent(awake: AwakeState, enabled: Boolean) {
+    val powerText = if (awake.powered) {
+        stringResource(R.string.hardware_awake_power_ac, String.format(Locale.US, "%.0f", awake.maxPowerW))
+    } else {
+        stringResource(R.string.hardware_awake_power_bat)
+    }
+    val tempText = String.format(Locale.US, "%.1f°C", awake.tempC)
+    val capText = if (awake.capacityPct >= 0) "${awake.capacityPct}%" else "--"
+    val wifiText = awake.wlanOperState.ifEmpty { "--" }
+    val wakeText = if (awake.wakelockActive) {
+        stringResource(R.string.hardware_awake_wl_on)
+    } else {
+        stringResource(R.string.hardware_awake_wl_off)
+    }
+
+    val telemetry = when {
+        !awake.installed -> stringResource(R.string.hardware_module_not_installed)
+        awake.thermalTripped -> stringResource(R.string.hardware_awake_thermal_tripped, tempText)
+        else -> stringResource(R.string.hardware_awake_telemetry, powerText, capText, tempText, wakeText, wifiText)
+    }
+
+    SettingRow(
+        name = stringResource(R.string.hardware_awake_status_title),
+        help = telemetry,
+        helpWarn = awake.thermalTripped || (awake.installed && !awake.running),
+    ) {
+        Text(
+            text = if (awake.running) stringResource(R.string.hardware_module_running) else stringResource(R.string.hardware_module_stopped),
+            style = Bento.type.small,
+            color = if (awake.running) Bento.colors.accent else Bento.colors.ink2,
+        )
+    }
+
+    RowLine()
+
+    val modeChoices = listOf(
+        AwakeMode.AC to stringResource(R.string.hardware_awake_mode_ac),
+        AwakeMode.ON to stringResource(R.string.hardware_awake_mode_on),
+        AwakeMode.OFF to stringResource(R.string.hardware_awake_mode_off),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_awake_mode_title),
+        choices = modeChoices,
+        selected = awake.mode,
+        help = stringResource(R.string.hardware_awake_mode_help),
+        onSelect = { if (enabled) HardwareController.setAwakeMode(it) },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_awake_doze),
+        checked = awake.disableDoze,
+        help = stringResource(R.string.hardware_awake_doze_help),
+        enabled = enabled,
+        onChange = { HardwareController.setAwakeDisableDoze(it) },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_awake_wifi),
+        checked = awake.wifiReconnect,
+        help = stringResource(R.string.hardware_awake_wifi_help),
+        enabled = enabled,
+        onChange = { HardwareController.setAwakeWifiReconnect(it) },
+    )
+
+    RowLine()
+
+    val thermalOn = awake.maxTempC > 0
+    SwitchSetting(
+        name = stringResource(R.string.hardware_awake_thermal),
+        checked = thermalOn,
+        help = stringResource(R.string.hardware_awake_thermal_help),
+        enabled = enabled,
+        onChange = { on -> HardwareController.setAwakeMaxTempC(if (on) 45 else 0) },
+    )
+
+    if (thermalOn) {
+        RowLine()
+        var tempDraft by remember(awake.maxTempC) { mutableFloatStateOf(awake.maxTempC.coerceIn(35, 60).toFloat()) }
+        val tempC = tempDraft.roundToInt().coerceIn(35, 60)
+        val tempLabel = stringResource(R.string.hardware_temp_c_fmt, tempC)
+        WideSettingRow(
+            name = stringResource(R.string.hardware_awake_thermal_limit),
+            top = false,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BentoSlider(
+                    value = tempDraft.coerceIn(35f, 60f),
+                    onValue = { tempDraft = it },
+                    onDone = {
+                        if (enabled) HardwareController.setAwakeMaxTempC(tempDraft.roundToInt().coerceIn(35, 60))
+                    },
+                    range = 35..60,
+                    label = stringResource(R.string.hardware_awake_thermal_limit),
+                    said = tempLabel,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(Space.s))
+                SliderValue(tempLabel, stringResource(R.string.hardware_temp_c_fmt, 60))
+            }
+        }
+    }
+
+    RowLine()
+
+    var graceDraft by remember(awake.unplugGraceMs) {
+        mutableFloatStateOf((awake.unplugGraceMs / 250f).coerceIn(0f, 20f))
+    }
+    val graceMs = graceDraft.roundToInt().coerceIn(0, 20) * 250
+    val graceLabel = stringResource(R.string.hardware_ms_fmt, graceMs)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_awake_grace),
+        help = stringResource(R.string.hardware_awake_grace_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = graceDraft.coerceIn(0f, 20f),
+                onValue = { graceDraft = it },
+                onDone = {
+                    val snapped = graceDraft.roundToInt().coerceIn(0, 20) * 250
+                    if (enabled) HardwareController.setAwakeUnplugGraceMs(snapped)
+                },
+                range = 0..20,
+                label = stringResource(R.string.hardware_awake_grace),
+                said = graceLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(graceLabel, stringResource(R.string.hardware_ms_fmt, 5000))
+        }
+    }
+
+    RowLine()
+
+    var wattDraft by remember(awake.minPowerW) {
+        mutableFloatStateOf((awake.minPowerW / 5f).coerceIn(0f, 20f))
+    }
+    val watts = wattDraft.roundToInt().coerceIn(0, 20) * 5
+    val wattLabel = stringResource(R.string.hardware_watt_fmt, watts)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_awake_min_power),
+        help = stringResource(R.string.hardware_awake_min_power_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = wattDraft.coerceIn(0f, 20f),
+                onValue = { wattDraft = it },
+                onDone = {
+                    val snapped = wattDraft.roundToInt().coerceIn(0, 20) * 5
+                    if (enabled) HardwareController.setAwakeMinPowerW(snapped)
+                },
+                range = 0..20,
+                label = stringResource(R.string.hardware_awake_min_power),
+                said = wattLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(wattLabel, stringResource(R.string.hardware_watt_fmt, 100))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LightbarTabContent(lb: LightbarState, demoRunning: Boolean, enabled: Boolean) {
+    val lidText = if (lb.lidClosed) {
+        stringResource(R.string.hardware_lb_lid_closed)
+    } else {
+        stringResource(R.string.hardware_lb_lid_open)
+    }
+    val activeText = if (lb.active) {
+        stringResource(R.string.hardware_lb_driving)
+    } else {
+        stringResource(R.string.hardware_lb_ec_auto)
+    }
+    val loadText = String.format(Locale.US, "%.0f%%", lb.loadPct)
+    val telemetry = if (!lb.installed) {
+        stringResource(R.string.hardware_module_not_installed)
+    } else {
+        stringResource(R.string.hardware_lb_telemetry, loadText, lidText, activeText)
+    }
+
+    val swatchColor = if (lb.active) {
+        Color(lb.rgbR.coerceIn(0, 255), lb.rgbG.coerceIn(0, 255), lb.rgbB.coerceIn(0, 255))
+    } else {
+        Color(0xFFE0E0E0)
+    }
+
+    SettingRow(
+        name = stringResource(R.string.hardware_lb_status_title),
+        help = telemetry,
+        helpWarn = lb.installed && !lb.running,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .background(swatchColor, CircleShape)
+                    .border(1.dp, Bento.colors.line, CircleShape),
+            )
+            Spacer(Modifier.width(Space.s))
+            Text(
+                text = if (lb.active) "${lb.rgbR},${lb.rgbG},${lb.rgbB}" else stringResource(R.string.hardware_lb_ec_auto),
+                style = Bento.type.small.tabular,
+                color = Bento.colors.ink2,
+            )
+        }
+    }
+
+    RowLine()
+
+    val modeChoices = listOf(
+        LightbarMode.LID to stringResource(R.string.hardware_lb_mode_lid),
+        LightbarMode.ALWAYS to stringResource(R.string.hardware_lb_mode_always),
+        LightbarMode.OFF to stringResource(R.string.hardware_lb_mode_off),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_lb_mode_title),
+        choices = modeChoices,
+        selected = lb.mode,
+        help = stringResource(R.string.hardware_lb_mode_help),
+        onSelect = { if (enabled) HardwareController.setLightbarMode(it) },
+    )
+
+    RowLine()
+
+    val styleChoices = listOf(
+        LightbarStyle.GRADIENT to stringResource(R.string.hardware_lb_style_gradient),
+        LightbarStyle.METER to stringResource(R.string.hardware_lb_style_meter),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_lb_style_title),
+        choices = styleChoices,
+        selected = lb.style,
+        onSelect = { if (enabled) HardwareController.setLightbarStyle(it) },
+    )
+
+    RowLine()
+
+    var minBriDraft by remember(lb.minBrightness) { mutableFloatStateOf(lb.minBrightness.coerceIn(5, 100).toFloat()) }
+    val minBri = minBriDraft.roundToInt().coerceIn(5, 100)
+    val minBriLabel = stringResource(R.string.hardware_pct_fmt, minBri)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_lb_min_bri),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = minBriDraft.coerceIn(5f, 100f),
+                onValue = { minBriDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setLightbarMinBrightness(minBriDraft.roundToInt())
+                },
+                range = 5..100,
+                label = stringResource(R.string.hardware_lb_min_bri),
+                said = minBriLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(minBriLabel, stringResource(R.string.hardware_pct_fmt, 100))
+        }
+    }
+
+    RowLine()
+
+    var maxBriDraft by remember(lb.maxBrightness) { mutableFloatStateOf(lb.maxBrightness.coerceIn(10, 100).toFloat()) }
+    val maxBri = maxBriDraft.roundToInt().coerceIn(10, 100)
+    val maxBriLabel = stringResource(R.string.hardware_pct_fmt, maxBri)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_lb_max_bri),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = maxBriDraft.coerceIn(10f, 100f),
+                onValue = { maxBriDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setLightbarMaxBrightness(maxBriDraft.roundToInt())
+                },
+                range = 10..100,
+                label = stringResource(R.string.hardware_lb_max_bri),
+                said = maxBriLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(maxBriLabel, stringResource(R.string.hardware_pct_fmt, 100))
+        }
+    }
+
+    RowLine()
+
+    val pollChoices = listOf(
+        250 to stringResource(R.string.hardware_ms_fmt, 250),
+        500 to stringResource(R.string.hardware_ms_fmt, 500),
+        1000 to stringResource(R.string.hardware_ms_fmt, 1000),
+        2000 to stringResource(R.string.hardware_ms_fmt, 2000),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_lb_poll_title),
+        choices = pollChoices,
+        selected = if (lb.pollMs in listOf(250, 500, 1000, 2000)) lb.pollMs else 500,
+        onSelect = { if (enabled) HardwareController.setLightbarPollMs(it) },
+    )
+
+    RowLine()
+
+    val alertOn = lb.thermalAlertC > 0
+    SwitchSetting(
+        name = stringResource(R.string.hardware_lb_alert),
+        checked = alertOn,
+        help = stringResource(R.string.hardware_lb_alert_help),
+        enabled = enabled,
+        onChange = { on -> HardwareController.setLightbarThermalAlertC(if (on) 44 else 0) },
+    )
+
+    if (alertOn) {
+        RowLine()
+        var alertDraft by remember(lb.thermalAlertC) { mutableFloatStateOf(lb.thermalAlertC.coerceIn(35, 60).toFloat()) }
+        val alertC = alertDraft.roundToInt().coerceIn(35, 60)
+        val alertLabel = stringResource(R.string.hardware_temp_c_fmt, alertC)
+        WideSettingRow(
+            name = stringResource(R.string.hardware_lb_alert_temp),
+            top = false,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BentoSlider(
+                    value = alertDraft.coerceIn(35f, 60f),
+                    onValue = { alertDraft = it },
+                    onDone = {
+                        if (enabled) HardwareController.setLightbarThermalAlertC(alertDraft.roundToInt().coerceIn(35, 60))
+                    },
+                    range = 35..60,
+                    label = stringResource(R.string.hardware_lb_alert_temp),
+                    said = alertLabel,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(Space.s))
+                SliderValue(alertLabel, stringResource(R.string.hardware_temp_c_fmt, 60))
+            }
+        }
+    }
+
+    RowLine()
+
+    SettingRow(
+        name = stringResource(R.string.hardware_lb_preview_title),
+        help = stringResource(R.string.hardware_lb_preview_help),
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.s),
+        ) {
+            BentoButton(
+                text = stringResource(if (demoRunning) R.string.hardware_lb_demo_running else R.string.hardware_lb_demo),
+                onClick = { HardwareController.runLightbarDemo() },
+                kind = ButtonKind.FILLED,
+                enabled = enabled && !demoRunning,
+            )
+            BentoButton(
+                text = stringResource(R.string.hardware_lb_auto),
+                onClick = { HardwareController.restoreLightbarAuto() },
+                kind = ButtonKind.TONAL,
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun touchpadActionChoices(): List<Pair<TouchpadAction, String>> = listOf(
+    TouchpadAction.NONE to stringResource(R.string.hardware_act_none),
+    TouchpadAction.BACK to stringResource(R.string.hardware_act_back),
+    TouchpadAction.FORWARD to stringResource(R.string.hardware_act_forward),
+    TouchpadAction.PREV_DESK to stringResource(R.string.hardware_act_prev_desk),
+    TouchpadAction.NEXT_DESK to stringResource(R.string.hardware_act_next_desk),
+    TouchpadAction.OVERVIEW to stringResource(R.string.hardware_act_overview),
+    TouchpadAction.SHOW_DESKTOP to stringResource(R.string.hardware_act_show_desktop),
+    TouchpadAction.HOME to stringResource(R.string.hardware_act_home),
+    TouchpadAction.ALL_APPS to stringResource(R.string.hardware_act_all_apps),
+    TouchpadAction.NOTIFICATIONS to stringResource(R.string.hardware_act_notifications),
+    TouchpadAction.QUICK_SETTINGS to stringResource(R.string.hardware_act_quick_settings),
+    TouchpadAction.SNAP_LEFT to stringResource(R.string.hardware_act_snap_left),
+    TouchpadAction.SNAP_RIGHT to stringResource(R.string.hardware_act_snap_right),
+    TouchpadAction.MAXIMIZE to stringResource(R.string.hardware_act_maximize),
+    TouchpadAction.MINIMIZE to stringResource(R.string.hardware_act_minimize),
+    TouchpadAction.MOVE_WIN_PREV_DESK to stringResource(R.string.hardware_act_move_prev_desk),
+    TouchpadAction.MOVE_WIN_NEXT_DESK to stringResource(R.string.hardware_act_move_next_desk),
+    TouchpadAction.SCREENSHOT to stringResource(R.string.hardware_act_screenshot),
+    TouchpadAction.LOCK_SCREEN to stringResource(R.string.hardware_act_lock_screen),
+    TouchpadAction.MIDDLE_CLICK to stringResource(R.string.hardware_act_middle_click),
+)
+
+@Composable
+internal fun HardwarePopupMenu(host: MenuHost) {
+    val snap by HardwareController.snapshot.collectAsState()
+
+    val detail = when {
+        !snap.checked -> stringResource(R.string.hardware_state_idle)
+        !snap.suGranted -> stringResource(R.string.hardware_state_no_su)
+        !snap.anyInstalled -> stringResource(R.string.hardware_state_none)
+        else -> stringResource(R.string.hardware_state_active_fmt, snap.runningCount, snap.installedCount)
+    }
+
+    MenuCard(Sym.TUNE, stringResource(R.string.item_hardware_title), detail) {
+        if (snap.checked && !snap.suGranted) {
+            MenuNote(stringResource(R.string.hardware_su_missing))
+            MenuEntry(
+                icon = Sym.REFRESH,
+                label = stringResource(R.string.hardware_action_refresh),
+            ) {
+                HardwareController.refresh()
+            }
+            return@MenuCard
+        }
+
+        val awakeReady = snap.suGranted && snap.awake.installed
+        MenuEntry(
+            icon = Sym.BOLT,
+            label = stringResource(R.string.hardware_menu_awake_ac),
+            checked = snap.awake.mode == AwakeMode.AC,
+            enabled = awakeReady,
+        ) {
+            HardwareController.setAwakeMode(AwakeMode.AC)
+        }
+        MenuEntry(
+            icon = Sym.COFFEE,
+            label = stringResource(R.string.hardware_menu_awake_on),
+            checked = snap.awake.mode == AwakeMode.ON,
+            enabled = awakeReady,
+        ) {
+            HardwareController.setAwakeMode(AwakeMode.ON)
+        }
+        MenuEntry(
+            icon = Sym.BEDTIME,
+            label = stringResource(R.string.hardware_menu_awake_off),
+            checked = snap.awake.mode == AwakeMode.OFF,
+            enabled = awakeReady,
+        ) {
+            HardwareController.setAwakeMode(AwakeMode.OFF)
+        }
+
+        MenuDivider()
+
+        val lbReady = snap.suGranted && snap.lightbar.installed
+        MenuEntry(
+            icon = Sym.LIGHT_MODE,
+            label = stringResource(R.string.hardware_menu_lb_lid),
+            checked = snap.lightbar.mode == LightbarMode.LID,
+            enabled = lbReady,
+        ) {
+            HardwareController.setLightbarMode(LightbarMode.LID)
+        }
+        MenuEntry(
+            icon = Sym.BRIGHTNESS_HIGH,
+            label = stringResource(R.string.hardware_menu_lb_always),
+            checked = snap.lightbar.mode == LightbarMode.ALWAYS,
+            enabled = lbReady,
+        ) {
+            HardwareController.setLightbarMode(LightbarMode.ALWAYS)
+        }
+        MenuEntry(
+            icon = Sym.BRIGHTNESS_LOW,
+            label = stringResource(R.string.hardware_menu_lb_off),
+            checked = snap.lightbar.mode == LightbarMode.OFF,
+            enabled = lbReady,
+        ) {
+            HardwareController.setLightbarMode(LightbarMode.OFF)
+        }
+        MenuEntry(
+            icon = Sym.AUTO_AWESOME,
+            label = stringResource(if (snap.demoRunning) R.string.hardware_lb_demo_running else R.string.hardware_lb_demo),
+            enabled = lbReady && !snap.demoRunning,
+        ) {
+            HardwareController.runLightbarDemo()
+        }
+
+        MenuDivider()
+
+        val tpReady = snap.suGranted && snap.touchpad.installed
+        MenuEntry(
+            icon = Sym.TRACKPAD_INPUT,
+            label = stringResource(R.string.hardware_tp_3f_drag),
+            checked = snap.touchpad.config.threeFingerDrag,
+            enabled = tpReady,
+        ) {
+            HardwareController.setTouchpadThreeFingerDrag(!snap.touchpad.config.threeFingerDrag)
+        }
+        MenuEntry(
+            icon = Sym.TOUCH_APP,
+            label = stringResource(R.string.hardware_tp_tiptap),
+            checked = snap.touchpad.config.tiptapEnabled,
+            enabled = tpReady,
+        ) {
+            HardwareController.setTouchpadTipTapEnabled(!snap.touchpad.config.tiptapEnabled)
+        }
+        MenuEntry(
+            icon = Sym.PAUSE_CIRCLE,
+            label = stringResource(R.string.hardware_tp_passthrough),
+            checked = snap.touchpad.config.passthrough,
+            enabled = tpReady,
+        ) {
+            HardwareController.setTouchpadPassthrough(!snap.touchpad.config.passthrough)
+        }
+
+        MenuDivider()
+
+        MenuEntry(
+            icon = Sym.REFRESH,
+            label = stringResource(R.string.hardware_action_refresh),
+        ) {
+            HardwareController.refresh()
+        }
+    }
+}
+
+@Composable
+internal fun HardwareItemOptions() {
+    val snap by HardwareController.snapshot.collectAsState()
+    LaunchedEffect(Unit) {
+        HardwareController.refreshIfStale()
+    }
+
+    val awakeChoices = listOf(
+        AwakeMode.AC to stringResource(R.string.hardware_awake_mode_ac),
+        AwakeMode.ON to stringResource(R.string.hardware_awake_mode_on),
+        AwakeMode.OFF to stringResource(R.string.hardware_awake_mode_off),
+    )
+    ChoiceRow(
+        label = stringResource(R.string.hardware_awake_mode_title),
+        choices = awakeChoices,
+        selected = snap.awake.mode,
+        onSelect = { if (snap.suGranted && snap.awake.installed) HardwareController.setAwakeMode(it) },
+    )
+
+    val lbChoices = listOf(
+        LightbarMode.LID to stringResource(R.string.hardware_lb_mode_lid),
+        LightbarMode.ALWAYS to stringResource(R.string.hardware_lb_mode_always),
+        LightbarMode.OFF to stringResource(R.string.hardware_lb_mode_off),
+    )
+    ChoiceRow(
+        label = stringResource(R.string.hardware_lb_mode_title),
+        choices = lbChoices,
+        selected = snap.lightbar.mode,
+        onSelect = { if (snap.suGranted && snap.lightbar.installed) HardwareController.setLightbarMode(it) },
+    )
+
+    SwitchRow(
+        label = stringResource(R.string.hardware_tp_3f_drag),
+        checked = snap.touchpad.config.threeFingerDrag,
+        help = stringResource(R.string.hardware_item_options_help),
+        enabled = snap.suGranted && snap.touchpad.installed,
+        onChange = { HardwareController.setTouchpadThreeFingerDrag(it) },
+    )
+}

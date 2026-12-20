@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="item_hardware_title">Hardware modules</string>
+    <string name="item_hardware_desc">Control rooted touchpad proxy, lid-closed keep-awake, and lightbar modules.</string>
+
+    <string name="hardware_bar_ready">HW</string>
+    <string name="hardware_bar_no_su">No Root</string>
+    <string name="hardware_bar_none">None</string>
+    <string name="hardware_bar_hot">Hot</string>
+    <string name="hardware_bar_active_fmt">%1$d/%2$d</string>
+
+    <string name="hardware_section_title">Hardware modules</string>
+    <string name="hardware_section_sub">Configure companion root modules for touchpad proxy, lid-closed keep-awake, and lightbar status.</string>
+
+    <string name="hardware_state_refreshing">Checking…</string>
+    <string name="hardware_state_idle">Not checked</string>
+    <string name="hardware_state_no_su">Root required</string>
+    <string name="hardware_state_none">Not installed</string>
+    <string name="hardware_state_active_fmt">%1$d/%2$d running</string>
+
+    <string name="hardware_status_title">Module access</string>
+    <string name="hardware_status_hint">Tap Refresh to grant root access and load companion module status.</string>
+    <string name="hardware_su_missing">Root permission is unavailable. Allow BentoBar in your root manager and tap Refresh.</string>
+    <string name="hardware_modules_missing">No companion hardware modules were found on this device.</string>
+    <string name="hardware_status_ready">Connected. %1$d of %2$d installed modules are running.</string>
+    <string name="hardware_status_error">Command error: %1$s</string>
+    <string name="hardware_action_refresh">Refresh</string>
+
+    <string name="hardware_tab_touchpad">Touchpad</string>
+    <string name="hardware_tab_awake">Keep-Awake</string>
+    <string name="hardware_tab_lightbar">Lightbar</string>
+
+    <string name="hardware_module_running">Running</string>
+    <string name="hardware_module_stopped">Stopped</string>
+    <string name="hardware_module_not_installed">Not installed</string>
+
+    <string name="hardware_ms_fmt">%1$d ms</string>
+    <string name="hardware_mm_fmt">%1$d mm</string>
+    <string name="hardware_temp_c_fmt">%1$d°C</string>
+    <string name="hardware_watt_fmt">%1$d W</string>
+    <string name="hardware_pct_fmt">%1$d%%</string>
+
+    <string name="hardware_tp_status_title">Touchpad daemon</string>
+    <string name="hardware_tp_test_prev">Prev desktop</string>
+    <string name="hardware_tp_test_next">Next desktop</string>
+    <string name="hardware_tp_test_overview">Overview</string>
+    <string name="hardware_tp_enabled">Enable gesture proxy</string>
+    <string name="hardware_tp_enabled_help">Intercept multi-finger gestures cleanly while passing normal pointer input through.</string>
+    <string name="hardware_tp_passthrough">Passthrough mode (pause)</string>
+    <string name="hardware_tp_passthrough_help">Temporarily bypass gesture interception and forward raw touchpad events.</string>
+    <string name="hardware_tp_3f_drag">Three-finger drag</string>
+    <string name="hardware_tp_3f_drag_help">Hold and drag windows or text selections smoothly with three fingers.</string>
+    <string name="hardware_tp_drag_release">Drag-lock release delay</string>
+    <string name="hardware_tp_drag_release_help">Grace window after lifting fingers before releasing the drag button.</string>
+    <string name="hardware_tp_drag_speed">Drag speed multiplier</string>
+    <string name="hardware_tp_drag_speed_help">Adjust pointer movement speed while three-finger dragging.</string>
+    <string name="hardware_tp_tiptap">TipTap gestures</string>
+    <string name="hardware_tp_tiptap_help">Keep one finger resting and tap left or right for quick Back and Forward.</string>
+    <string name="hardware_tp_tiptap_left">TipTap left action</string>
+    <string name="hardware_tp_tiptap_right">TipTap right action</string>
+    <string name="hardware_tp_3f_tap">Three-finger tap</string>
+    <string name="hardware_tp_4f_tap">Four-finger tap</string>
+    <string name="hardware_tp_dwt">Disable while typing</string>
+    <string name="hardware_tp_dwt_help">Suppress accidental palm taps briefly after pressing physical keys.</string>
+    <string name="hardware_tp_dwt_timeout">Typing lockout duration</string>
+    <string name="hardware_tp_palm_edge">Palm edge margin</string>
+    <string name="hardware_tp_min_swipe">Min swipe distance</string>
+    <string name="hardware_tp_natural">Natural desktop swipe</string>
+    <string name="hardware_tp_natural_help">Invert left and right desktop swipe direction to match content scrolling.</string>
+    <string name="hardware_tp_g4_left">Four-finger swipe left</string>
+    <string name="hardware_tp_g4_right">Four-finger swipe right</string>
+    <string name="hardware_tp_g4_up">Four-finger swipe up</string>
+    <string name="hardware_tp_g4_down">Four-finger swipe down</string>
+    <string name="hardware_tp_pinch_in">Pinch in</string>
+    <string name="hardware_tp_pinch_out">Pinch out</string>
+
+    <string name="hardware_act_none">None</string>
+    <string name="hardware_act_back">Back</string>
+    <string name="hardware_act_forward">Forward</string>
+    <string name="hardware_act_prev_desk">Previous desktop</string>
+    <string name="hardware_act_next_desk">Next desktop</string>
+    <string name="hardware_act_overview">Overview</string>
+    <string name="hardware_act_show_desktop">Show desktop</string>
+    <string name="hardware_act_home">Home</string>
+    <string name="hardware_act_all_apps">All apps</string>
+    <string name="hardware_act_notifications">Notifications</string>
+    <string name="hardware_act_quick_settings">Quick settings</string>
+    <string name="hardware_act_snap_left">Snap left</string>
+    <string name="hardware_act_snap_right">Snap right</string>
+    <string name="hardware_act_maximize">Maximize</string>
+    <string name="hardware_act_minimize">Minimize</string>
+    <string name="hardware_act_move_prev_desk">Move window prev</string>
+    <string name="hardware_act_move_next_desk">Move window next</string>
+    <string name="hardware_act_screenshot">Screenshot</string>
+    <string name="hardware_act_lock_screen">Lock screen</string>
+    <string name="hardware_act_middle_click">Middle click</string>
+
+    <string name="hardware_awake_status_title">Keep-awake daemon</string>
+    <string name="hardware_awake_power_ac">AC (%1$sW)</string>
+    <string name="hardware_awake_power_bat">Battery</string>
+    <string name="hardware_awake_wl_on">Locked</string>
+    <string name="hardware_awake_wl_off">Unlocked</string>
+    <string name="hardware_awake_telemetry">%1$s · %2$s · %3$s · Wake lock: %4$s · Wi-Fi: %5$s</string>
+    <string name="hardware_awake_thermal_tripped">Thermal safety triggered at %1$s. Awake lock paused until cooled.</string>
+    <string name="hardware_awake_mode_title">Awake mode</string>
+    <string name="hardware_awake_mode_help">Keep the system running when the lid is closed on external power or always.</string>
+    <string name="hardware_awake_mode_ac">AC auto</string>
+    <string name="hardware_awake_mode_on">Always on</string>
+    <string name="hardware_awake_mode_off">Off</string>
+    <string name="hardware_awake_doze">Disable Doze</string>
+    <string name="hardware_awake_doze_help">Pause light and deep Doze while keep-awake is active.</string>
+    <string name="hardware_awake_wifi">Auto Wi-Fi recovery</string>
+    <string name="hardware_awake_wifi_help">Re-enable auto-join and reconnect Wi-Fi when waking with the lid closed.</string>
+    <string name="hardware_awake_thermal">Thermal protection</string>
+    <string name="hardware_awake_thermal_help">Release the wake lock automatically if battery temperature climbs too high.</string>
+    <string name="hardware_awake_thermal_limit">Thermal cutoff</string>
+    <string name="hardware_awake_grace">Unplug grace delay</string>
+    <string name="hardware_awake_grace_help">Wait briefly after power disconnects before allowing sleep.</string>
+    <string name="hardware_awake_min_power">Min charger wattage</string>
+    <string name="hardware_awake_min_power_help">Ignore low-wattage USB hosts below this threshold (0 W accepts any).</string>
+
+    <string name="hardware_lb_status_title">Lightbar status</string>
+    <string name="hardware_lb_lid_closed">Lid closed</string>
+    <string name="hardware_lb_lid_open">Lid open</string>
+    <string name="hardware_lb_driving">Driving RGB</string>
+    <string name="hardware_lb_ec_auto">Auto</string>
+    <string name="hardware_lb_telemetry">CPU %1$s · %2$s · %3$s</string>
+    <string name="hardware_lb_mode_title">Lightbar mode</string>
+    <string name="hardware_lb_mode_help">Map CPU utilization colors onto the lightbar while closed or at all times.</string>
+    <string name="hardware_lb_mode_lid">Lid closed</string>
+    <string name="hardware_lb_mode_always">Always</string>
+    <string name="hardware_lb_mode_off">Off</string>
+    <string name="hardware_lb_style_title">Color style</string>
+    <string name="hardware_lb_style_gradient">Gradient</string>
+    <string name="hardware_lb_style_meter">Meter</string>
+    <string name="hardware_lb_min_bri">Min brightness</string>
+    <string name="hardware_lb_max_bri">Max brightness</string>
+    <string name="hardware_lb_poll_title">Update interval</string>
+    <string name="hardware_lb_alert">Thermal red alert</string>
+    <string name="hardware_lb_alert_help">Pulse the lightbar red when battery temperature exceeds the threshold.</string>
+    <string name="hardware_lb_alert_temp">Alert threshold</string>
+    <string name="hardware_lb_preview_title">Preview &amp; reset</string>
+    <string name="hardware_lb_preview_help">Run a 5-second CPU color sweep or immediately hand control back to the EC.</string>
+    <string name="hardware_lb_demo">Preview sweep</string>
+    <string name="hardware_lb_demo_running">Running…</string>
+    <string name="hardware_lb_auto">Restore auto</string>
+
+    <string name="hardware_menu_awake_ac">Keep-awake: AC auto</string>
+    <string name="hardware_menu_awake_on">Keep-awake: Always on</string>
+    <string name="hardware_menu_awake_off">Keep-awake: Off</string>
+    <string name="hardware_menu_lb_lid">Lightbar: Lid closed</string>
+    <string name="hardware_menu_lb_always">Lightbar: Always</string>
+    <string name="hardware_menu_lb_off">Lightbar: Off</string>
+
+    <string name="hardware_item_options_help">Full tuning for all three modules is in Look under Hardware modules.</string>
+</resources>
