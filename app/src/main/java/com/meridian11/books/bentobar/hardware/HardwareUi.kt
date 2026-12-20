@@ -1244,6 +1244,15 @@ internal fun HardwarePopupMenu(host: MenuHost) {
             host.afterClose { triggerQuickWindowUnlock() }
         }
 
+        val bkSnap by RootBackupController.snapshot.collectAsState()
+        MenuEntry(
+            icon = Sym.CLOUD_SYNC,
+            label = stringResource(R.string.rootbackup_quick_run),
+            enabled = snap.suGranted && !bkSnap.busy && !bkSnap.runningNow,
+        ) {
+            host.afterClose { triggerQuickRootBackup() }
+        }
+
         MenuDivider()
 
         MenuEntry(

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Host-side encrypted Root backup (restic + rclone). Every name starts with rootbackup_, item_rootbackup_ or trigger_rootbackup. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="item_rootbackup_title">Root Backup</string>
+    <string name="item_rootbackup_desc">Encrypted incremental backup of Magisk modules and BentoBar settings to NAS and cloud drive.</string>
+    <string name="trigger_rootbackup">Show while backing up, needing setup, or when the last backup fails</string>
+    <string name="trigger_rootbackup_short">shows on alert</string>
+
+    <!-- Accessibility descriptions and quick action -->
+    <string name="rootbackup_desc_no_su">Root backup unavailable (no root)</string>
+    <string name="rootbackup_desc_running">Backup running</string>
+    <string name="rootbackup_desc_error">Last backup failed</string>
+    <string name="rootbackup_desc_ok">Last backup succeeded</string>
+    <string name="rootbackup_desc_ready">Root backup ready</string>
+    <string name="rootbackup_quick_run">Run backup now</string>
+
+    <!-- Subtitles and header -->
+    <string name="rootbackup_subtitle_loading">Checking backup status…</string>
+    <string name="rootbackup_subtitle_no_su">Root access required</string>
+    <string name="rootbackup_subtitle_running">Encrypted snapshot in progress…</string>
+    <string name="rootbackup_subtitle_missing_bins">restic / rclone binaries missing</string>
+    <string name="rootbackup_subtitle_ok">Last backup succeeded</string>
+    <string name="rootbackup_subtitle_error">Last backup failed</string>
+    <string name="rootbackup_subtitle_ready">Daily AC + Wi-Fi scheduler</string>
+    <string name="rootbackup_action_refresh">Refresh</string>
+    <string name="rootbackup_no_su_note">Root backup requires Magisk superuser access to read /data/adb and run restic + rclone.</string>
+
+    <!-- Info rows -->
+    <string name="rootbackup_row_engines">Engine</string>
+    <string name="rootbackup_val_missing">Missing</string>
+    <string name="rootbackup_row_scheduler">Scheduler</string>
+    <string name="rootbackup_val_running">Running</string>
+    <string name="rootbackup_val_stopped">Stopped</string>
+    <string name="rootbackup_row_last_run">Last run</string>
+    <string name="rootbackup_val_never">Never</string>
+    <string name="rootbackup_row_retention">Retention</string>
+    <string name="rootbackup_val_retention">%1$dd / %2$dw / %3$dm</string>
+
+    <!-- Targets section -->
+    <string name="rootbackup_section_targets">Targets</string>
+    <string name="rootbackup_row_nas">NAS (%1$s)</string>
+    <string name="rootbackup_row_cloud">Cloud (%1$s)</string>
+    <string name="rootbackup_target_disabled">Disabled</string>
+    <string name="rootbackup_target_unconfigured">Remote missing</string>
+    <string name="rootbackup_target_status_snaps">%1$s · %2$d snaps</string>
+    <string name="rootbackup_setup_hint">Configure [nas] and [cloud] in /data/adb/gb_backup/rclone.conf and keep a safe copy of password.txt.</string>
+
+    <!-- Action buttons -->
+    <string name="rootbackup_btn_run_now">Back up now</string>
+    <string name="rootbackup_btn_check">Verify</string>
+    <string name="rootbackup_btn_install">Install scripts</string>
+    <string name="rootbackup_btn_edit_config">Configure</string>
+    <string name="rootbackup_btn_hide_config">Hide config</string>
+    <string name="rootbackup_btn_show_logs">Logs (%1$d)</string>
+    <string name="rootbackup_btn_hide_logs">Hide logs</string>
+
+    <!-- Config editor -->
+    <string name="rootbackup_cfg_nas_enable">Enable NAS target</string>
+    <string name="rootbackup_cfg_nas_remote">NAS remote name</string>
+    <string name="rootbackup_cfg_nas_subpath">NAS repo path</string>
+    <string name="rootbackup_cfg_cloud_enable">Enable cloud target</string>
+    <string name="rootbackup_cfg_cloud_remote">Cloud remote name</string>
+    <string name="rootbackup_cfg_cloud_subpath">Cloud repo path</string>
+    <string name="rootbackup_cfg_cloud_proxy">Auto local proxy for cloud</string>
+    <string name="rootbackup_btn_save_config">Save config</string>
+    <string name="rootbackup_btn_copy_rclone_cmd">Copy rclone cmd</string>
+    <string name="rootbackup_btn_stop_sched">Stop scheduler</string>
+    <string name="rootbackup_btn_start_sched">Start scheduler</string>
+    <string name="rootbackup_toast_cmd_copied">rclone command copied</string>
+
+    <!-- Log viewer -->
+    <string name="rootbackup_section_logs">Recent logs</string>
+    <string name="rootbackup_btn_copy_logs">Copy logs</string>
+    <string name="rootbackup_toast_logs_copied">Logs copied</string>
+    <string name="rootbackup_logs_empty">No backup logs yet.</string>
+
+    <!-- Status messages -->
+    <string name="rootbackup_status_scripts_installed">Backup scripts installed</string>
+    <string name="rootbackup_status_config_saved">Configuration saved</string>
+    <string name="rootbackup_status_invalid_target">Invalid remote name or repo path</string>
+    <string name="rootbackup_status_invalid_path">Invalid extra backup path</string>
+    <string name="rootbackup_status_runner_missing">Backup scripts are not installed</string>
+    <string name="rootbackup_status_run_started">Backup started in background</string>
+    <string name="rootbackup_status_check_started">Repository check started</string>
+    <string name="rootbackup_status_scheduler_started">Scheduler started</string>
+    <string name="rootbackup_status_scheduler_stopped">Scheduler stopped</string>
+    <string name="rootbackup_status_action_failed">Action failed</string>
+
+    <!-- Item options -->
+    <string name="rootbackup_opt_schedule">Daily scheduled backup</string>
+    <string name="rootbackup_opt_schedule_help">Automatically creates an encrypted snapshot once per day via Magisk service.d.</string>
+    <string name="rootbackup_opt_require_ac">Require AC charging</string>
+    <string name="rootbackup_opt_require_ac_help">Run scheduled backups only while connected to external power.</string>
+    <string name="rootbackup_opt_require_wifi">Require Wi-Fi</string>
+    <string name="rootbackup_opt_require_wifi_help">Skip scheduled backups when Wi-Fi is disconnected.</string>
+    <string name="rootbackup_opt_nas">Back up to NAS</string>
+    <string name="rootbackup_opt_nas_help">Mirror encrypted snapshots to the configured NAS SFTP/SMB remote.</string>
+    <string name="rootbackup_opt_cloud">Back up to cloud drive</string>
+    <string name="rootbackup_opt_cloud_help">Mirror encrypted snapshots to the configured Google Drive / OneDrive remote.</string>
+</resources>
