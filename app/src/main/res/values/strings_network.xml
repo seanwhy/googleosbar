@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Network: the Addresses section of its menu. Every name here starts with network_; the item's older text is in strings.xml. -->
+<!-- Network: the Addresses section and Root-enhanced diagnostics of its menu. Every name here starts with network_; older text is in strings.xml. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
     <string name="network_link_title">Addresses</string>
     <string name="network_link_ipv4">IP address</string>
@@ -9,4 +9,88 @@
     <string name="network_link_private_dns">Private DNS</string>
     <!-- Private DNS's row while this network's lookups aren't encrypted: switched off, or in the automatic mode on a network that can't. -->
     <string name="network_link_private_dns_unused">Not in use</string>
+
+    <!-- Status bar display options -->
+    <string name="network_show_rtt">RTT (ms)</string>
+    <string name="network_show_rssi">Signal</string>
+
+    <!-- Copy & feedback -->
+    <string name="network_copied_toast">Copied %1$s</string>
+    <string name="network_copy_hint">Tap any address to copy</string>
+
+    <!-- Wi-Fi radio telemetry -->
+    <string name="network_radio_title">Wi-Fi Radio</string>
+    <string name="network_radio_ssid">SSID</string>
+    <string name="network_radio_standard">Standard</string>
+    <string name="network_radio_channel">Channel</string>
+    <string name="network_radio_channel_fmt">Ch %1$d</string>
+    <string name="network_radio_channel_width_fmt">Ch %1$d · %2$d MHz</string>
+    <string name="network_radio_signal">Signal</string>
+    <string name="network_radio_signal_fmt">%1$d dBm · %2$d/4</string>
+    <string name="network_radio_link_speed">Link speed</string>
+    <string name="network_radio_link_speed_fmt">TX %1$d / RX %2$d Mbps</string>
+    <string name="network_radio_hidden_ssid">Hidden</string>
+
+    <!-- Per-interface throughput -->
+    <string name="network_ifaces_title">Interfaces</string>
+    <string name="network_iface_up">Up</string>
+    <string name="network_iface_down">Down</string>
+    <string name="network_iface_rate_fmt">↓%1$s  ↑%2$s</string>
+
+    <!-- 3-hop latency probe -->
+    <string name="network_latency_title">Latency</string>
+    <string name="network_latency_probe">Probe</string>
+    <string name="network_latency_probing">Probing…</string>
+    <string name="network_latency_hop_gw">Gateway</string>
+    <string name="network_latency_hop_pub">Public DNS</string>
+    <string name="network_latency_hop_custom">Custom host</string>
+    <string name="network_latency_unreachable">Unreachable</string>
+    <string name="network_latency_detail_fmt">%1$s · ±%2$s · %3$d%% loss</string>
+    <string name="network_latency_edit_host">Custom host</string>
+    <string name="network_latency_host_label">Host or IP</string>
+    <string name="network_latency_host_hint">LAN or Tailscale address</string>
+    <string name="network_latency_host_invalid">Enter a valid hostname or IP</string>
+    <string name="network_latency_save">Save</string>
+    <string name="network_latency_clear">Clear</string>
+    <string name="network_latency_empty">Open menu or tap Probe to measure</string>
+
+    <!-- Real-time per-UID Top 5 -->
+    <string name="network_apps_live_title">Live App Speed</string>
+    <string name="network_apps_sampling">Sampling live traffic…</string>
+    <string name="network_apps_idle">No active traffic</string>
+    <string name="network_apps_stop">Force stop %1$s</string>
+
+    <!-- Active connections & listening ports -->
+    <string name="network_ports_title">Connections &amp; Ports</string>
+    <string name="network_ports_summary_fmt">TCP %1$d · UDP %2$d · Listen %3$d</string>
+    <string name="network_ports_empty">No listening ports</string>
+    <string name="network_ports_show">Show ports</string>
+    <string name="network_ports_hide">Hide ports</string>
+
+    <!-- Quick ops -->
+    <string name="network_ops_title">Quick Actions</string>
+    <string name="network_ops_adb">Wireless ADB</string>
+    <string name="network_ops_adb_local">Localhost :%1$d</string>
+    <string name="network_ops_proxy">Proxy</string>
+    <string name="network_ops_proxy_off">Off</string>
+    <string name="network_ops_exit_ip">Exit IP</string>
+    <string name="network_ops_exit_ip_proxy_fmt">%1$s (proxy)</string>
+    <string name="network_ops_exit_ip_direct_fmt">%1$s (direct)</string>
+    <string name="network_ops_exit_ip_failed">Lookup failed</string>
+    <string name="network_ops_query_ip">Check IP</string>
+    <string name="network_ops_querying_ip">Checking…</string>
+    <string name="network_ops_pdns_title">Private DNS preset</string>
+    <string name="network_ops_pdns_off">Off</string>
+    <string name="network_ops_pdns_auto">Auto</string>
+    <string name="network_ops_pdns_dot">DoT</string>
+    <string name="network_ops_dot_label">DoT hostname</string>
+    <string name="network_ops_dot_apply">Apply</string>
+    <string name="network_ops_reconnect">Reconnect Wi-Fi / DHCP</string>
+    <string name="network_ops_reconnecting">Reconnecting…</string>
+    <string name="network_ops_status_ok">Done</string>
+    <string name="network_ops_status_pdns_ok">Private DNS updated</string>
+    <string name="network_ops_status_wifi_ok">Wi-Fi reconnect triggered</string>
+    <string name="network_ops_status_stopped">App stopped</string>
+    <string name="network_ops_status_invalid_host">Invalid DoT hostname</string>
+    <string name="network_ops_status_err">Action failed: %1$s</string>
 </resources>
