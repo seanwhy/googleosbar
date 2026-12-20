@@ -264,7 +264,6 @@ object HardwareParser {
         "android",
         "system_server",
         "surfaceflinger",
-        "com.android.systemui",
         "com.android.phone",
         "com.android.settings",
         "com.meridian11.books.bentobar",
@@ -352,6 +351,7 @@ object HardwareParser {
         if (!SAFE_PKG_RE.matches(clean)) return false
         if ('.' !in clean || ':' in clean) return false
         if (clean in PROTECTED_PACKAGES) return false
+        if (com.meridian11.books.bentobar.bar.BarRules.isSystemUiPackage(clean)) return false
         return true
     }
 
