@@ -7,4 +7,80 @@
     <string name="network_link_dns">DNS</string>
     <string name="network_link_private_dns">私人 DNS</string>
     <string name="network_link_private_dns_unused">未使用</string>
+
+    <string name="network_show_rtt">延迟 (ms)</string>
+    <string name="network_show_rssi">信号强度</string>
+
+    <string name="network_copied_toast">已复制 %1$s</string>
+    <string name="network_copy_hint">点击任意地址即可复制</string>
+
+    <string name="network_radio_title">Wi-Fi 射频</string>
+    <string name="network_radio_ssid">SSID</string>
+    <string name="network_radio_standard">协议与频段</string>
+    <string name="network_radio_channel">信道</string>
+    <string name="network_radio_channel_fmt">信道 %1$d</string>
+    <string name="network_radio_channel_width_fmt">信道 %1$d · %2$d MHz</string>
+    <string name="network_radio_signal">信号强度</string>
+    <string name="network_radio_signal_fmt">%1$d dBm · %2$d/4</string>
+    <string name="network_radio_link_speed">协商速率</string>
+    <string name="network_radio_link_speed_fmt">TX %1$d / RX %2$d Mbps</string>
+    <string name="network_radio_hidden_ssid">隐藏网络</string>
+
+    <string name="network_ifaces_title">分网卡速率</string>
+    <string name="network_iface_up">在线</string>
+    <string name="network_iface_down">离线</string>
+    <string name="network_iface_rate_fmt">↓%1$s  ↑%2$s</string>
+
+    <string name="network_latency_title">三跳延迟</string>
+    <string name="network_latency_probe">探测</string>
+    <string name="network_latency_probing">探测中…</string>
+    <string name="network_latency_hop_gw">本地网关</string>
+    <string name="network_latency_hop_pub">公网 DNS</string>
+    <string name="network_latency_hop_custom">自定义主机</string>
+    <string name="network_latency_unreachable">不可达</string>
+    <string name="network_latency_detail_fmt">%1$s · ±%2$s · 丢包 %3$d%%</string>
+    <string name="network_latency_edit_host">自定义主机</string>
+    <string name="network_latency_host_label">主机名或 IP</string>
+    <string name="network_latency_host_hint">局域网或 Tailscale 地址</string>
+    <string name="network_latency_host_invalid">请输入有效的主机名或 IP</string>
+    <string name="network_latency_save">保存</string>
+    <string name="network_latency_clear">清除</string>
+    <string name="network_latency_empty">展开菜单或点击探测开始测速</string>
+
+    <string name="network_apps_live_title">实时应用网速</string>
+    <string name="network_apps_sampling">正在采样实时流量…</string>
+    <string name="network_apps_idle">当前无活跃流量</string>
+    <string name="network_apps_stop">强行停止 %1$s</string>
+
+    <string name="network_ports_title">活跃连接与端口</string>
+    <string name="network_ports_summary_fmt">TCP %1$d · UDP %2$d · 监听 %3$d</string>
+    <string name="network_ports_empty">暂无监听端口</string>
+    <string name="network_ports_show">展开端口</string>
+    <string name="network_ports_hide">收起端口</string>
+
+    <string name="network_ops_title">快捷运维</string>
+    <string name="network_ops_adb">无线 ADB</string>
+    <string name="network_ops_adb_local">本机 :%1$d</string>
+    <string name="network_ops_proxy">代理</string>
+    <string name="network_ops_proxy_off">未启用</string>
+    <string name="network_ops_exit_ip">出口 IP</string>
+    <string name="network_ops_exit_ip_proxy_fmt">%1$s（代理）</string>
+    <string name="network_ops_exit_ip_direct_fmt">%1$s（直连）</string>
+    <string name="network_ops_exit_ip_failed">查询失败</string>
+    <string name="network_ops_query_ip">查询 IP</string>
+    <string name="network_ops_querying_ip">查询中…</string>
+    <string name="network_ops_pdns_title">私人 DNS 预设</string>
+    <string name="network_ops_pdns_off">关</string>
+    <string name="network_ops_pdns_auto">自动</string>
+    <string name="network_ops_pdns_dot">DoT</string>
+    <string name="network_ops_dot_label">DoT 主机名</string>
+    <string name="network_ops_dot_apply">应用</string>
+    <string name="network_ops_reconnect">重连 Wi-Fi / 刷新 DHCP</string>
+    <string name="network_ops_reconnecting">重连中…</string>
+    <string name="network_ops_status_ok">已完成</string>
+    <string name="network_ops_status_pdns_ok">私人 DNS 已更新</string>
+    <string name="network_ops_status_wifi_ok">已触发 Wi-Fi 重连</string>
+    <string name="network_ops_status_stopped">已强行停止应用</string>
+    <string name="network_ops_status_invalid_host">无效的 DoT 主机名</string>
+    <string name="network_ops_status_err">操作失败：%1$s</string>
 </resources>

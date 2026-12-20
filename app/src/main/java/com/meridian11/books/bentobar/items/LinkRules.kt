@@ -129,6 +129,18 @@ object LinkRules {
         return "${groups[0]}:${groups[1]}:…:${groups.last()}"
     }
 
+    /** The full unshortened value to copy for [field], or null when [link] lacks it. */
+    fun fullValue(link: Link?, field: Field): String? {
+        if (link == null) return null
+        return when (field) {
+            Field.IPV4 -> ipv4(link.addresses)
+            Field.IPV6 -> ipv6(link.addresses)?.let(::plain)
+            Field.GATEWAY -> gateway(link.gateways)
+            Field.DNS -> link.dns.map(::plain).filter { it.isNotBlank() }.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            Field.PRIVATE_DNS -> link.privateDnsHost?.takeIf { link.privateDns && it.isNotBlank() }
+        }
+    }
+
     /** A line for the debug hook: which rows the link has, and never an address or a host. */
     fun present(link: Link?): String {
         if (link == null) return "no link"

@@ -37,70 +37,75 @@ object NetworkItem : ItemType("network", R.string.item_network_title, Sym.SWAP_V
     override val group = ItemGroup.SYSTEM
     override val holds = true
     override val canBeActive = true
+    override val menuWidthDp = 340
     private val above = Threshold("activeKBs", 500, 50..5000, step = 50) { Fmt.bytes(it * 1000.0) + "/s" }
     override val trigger = Trigger(R.string.trigger_network, R.string.trigger_network_short, above)
 
     override fun onLive() = LinkWatch.live()
     override fun onIdle() = LinkWatch.idle()
 
+    override fun sample(now: Long) {
+        val items = com.meridian11.books.bentobar.data.Store.config.value.items
+        val needsRssi = items.any { it.type == type && it.opt("show", "both") == "rssi" }
+        val needsRtt = items.any { it.type == type && it.opt("show", "both") == "rtt" }
+        if (needsRssi) NetworkDiagController.pollForBarIfNeeded("rssi")
+        if (needsRtt) NetworkDiagController.pollForBarIfNeeded("rtt")
+    }
+
     override fun state(item: ItemConfig): ItemState {
         val n = Env.net
-        val down = "↓" + Fmt.rate(n.down)
-        val up = "↑" + Fmt.rate(n.up)
-        val text = when (item.opt("show", "both")) {
-            "down" -> down
-            "up" -> up
-            "total" -> Fmt.rate(n.down + n.up) + "/s"
-            else -> "$down $up"
-        }
+        val diag = NetworkDiagController.currentForDisplay()
+        val show = item.opt("show", "both")
+        val text = NetworkRules.formatBarText(
+            mode = show,
+            downBps = n.down,
+            upBps = n.up,
+            rttMs = diag.latency.publicDns?.avgMs ?: diag.latency.gateway?.avgMs,
+            rssiDbm = diag.wifiRadio.rssiDbm,
+            connected = diag.wifiRadio.connected,
+        )
         val threshold = above.of(item) * 1000.0
-        return ItemState(icon = Sym.SWAP_VERT, text = text, active = maxOf(n.down, n.up) >= threshold, widthKey = "net",
+        return ItemState(icon = Sym.SWAP_VERT, text = text, active = maxOf(n.down, n.up) >= threshold, widthKey = "net-$show",
             desc = Env.str(R.string.network_state_desc, Fmt.bytes(n.down), Fmt.bytes(n.up)))
     }
 
-    override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { _, host ->
-        rememberTick()
-        val n = Env.net
-        MenuCard(Sym.SWAP_VERT, stringResource(R.string.network_menu_title), Env.net.describe(Env.app)) {
-            InfoRow(stringResource(R.string.network_download), "${Fmt.bytes(n.down)}/s", MaterialTheme.colorScheme.primary)
-            InfoRow(stringResource(R.string.network_upload), "${Fmt.bytes(n.up)}/s", MaterialTheme.colorScheme.tertiary)
-            Sparkline(n.downHistory.toList(), second = n.upHistory.toList())
-            InfoRow(stringResource(R.string.network_received), Fmt.bytes(n.rxTotal.toDouble()))
-            InfoRow(stringResource(R.string.network_sent), Fmt.bytes(n.txTotal.toDouble()))
-            // The link's addresses and resolvers; nothing while there is no network, or none with an address yet.
-            val rows = LinkRules.rows(LinkWatch.current(),
-                LinkRules.Words(stringResource(R.string.common_on), stringResource(R.string.network_link_private_dns_unused)))
-            if (rows.isNotEmpty()) {
-                MenuDivider()
-                SectionLabel(stringResource(R.string.network_link_title))
-                for (row in rows) InfoRow(stringResource(label(row.field)), row.value)
-            }
-            TopAppsSection(Usage.data, 10_000, stringResource(R.string.usage_top_data), stringResource(R.string.usage_optin_data),
-                stringResource(R.string.usage_none_data), host)
-            MenuDivider()
-            MenuEntry(Sym.WIFI, stringResource(R.string.network_internet_settings)) { host.close(); Env.launch(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) }
-            MenuEntry(Sym.DATA_USAGE, stringResource(R.string.network_data_usage)) { host.close(); Env.launch(Intent(Settings.ACTION_DATA_USAGE_SETTINGS)) }
-        }
+    override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { item, host ->
+        NetworkMenuContent(item, host)
     }
 
     override val options: @Composable (ItemConfig, (ItemConfig) -> Unit) -> Unit = { item, set ->
-        ChoiceRow(stringResource(R.string.option_show), listOf("both" to stringResource(R.string.network_show_both), "down" to stringResource(R.string.network_download),
-            "up" to stringResource(R.string.network_upload), "total" to stringResource(R.string.network_show_total)),
-            item.opt("show", "both")) { set(item.with("show", it)) }
+        ChoiceRow(
+            stringResource(R.string.option_show),
+            listOf(
+                "both" to stringResource(R.string.network_show_both),
+                "down" to stringResource(R.string.network_download),
+                "up" to stringResource(R.string.network_upload),
+                "total" to stringResource(R.string.network_show_total),
+                "rtt" to stringResource(R.string.network_show_rtt),
+                "rssi" to stringResource(R.string.network_show_rssi),
+            ),
+            item.opt("show", "both"),
+        ) { set(item.with("show", it)) }
     }
 
-    /** An Addresses row's label. No `else`: a new field doesn't compile until it has one. */
-    private fun label(field: LinkRules.Field): Int = when (field) {
-        LinkRules.Field.IPV4 -> R.string.network_link_ipv4
-        LinkRules.Field.IPV6 -> R.string.network_link_ipv6
-        LinkRules.Field.GATEWAY -> R.string.network_link_gateway
-        LinkRules.Field.DNS -> R.string.network_link_dns
-        LinkRules.Field.PRIVATE_DNS -> R.string.network_link_private_dns
+    override val stages = LinkSamples.names.map { "stage $it" } + "stage full"
+
+    override fun debug(args: List<String>): String? = when {
+        args.firstOrNull() == "stage" && args.getOrNull(1) == "full" -> {
+            LinkWatch.debug(listOf("stage", "wifi"))
+            NetworkDiagController.stageFullSample()
+            Ticker.refresh(type)
+            "staged full"
+        }
+        args.firstOrNull() == "off" -> {
+            NetworkDiagController.clearStage()
+            LinkWatch.debug(args)
+        }
+        else -> {
+            if (args.firstOrNull() == "stage") NetworkDiagController.clearStage()
+            LinkWatch.debug(args)
+        }
     }
-
-    override val stages = LinkSamples.names.map { "stage $it" }
-
-    override fun debug(args: List<String>): String? = LinkWatch.debug(args)
 }
 
 object MemoryItem : ItemType("memory", R.string.item_memory_title, Sym.MEMORY_ALT, R.string.item_memory_desc) {

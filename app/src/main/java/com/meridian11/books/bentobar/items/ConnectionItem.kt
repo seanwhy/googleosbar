@@ -11,6 +11,8 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
@@ -163,6 +165,22 @@ object ConnectionItem : ItemType("connection", R.string.item_connection_title, S
                 }), if (net.validated && !net.portal) quiet else MaterialTheme.colorScheme.error)
                 InfoRow(stringResource(R.string.connection_row_vpn), stringResource(if (net.vpn) R.string.common_on else R.string.common_off))
                 InfoRow(stringResource(R.string.connection_row_metered), stringResource(if (net.metered) R.string.connection_yes else R.string.connection_no))
+            }
+            val liveDiag by NetworkDiagController.snapshot.collectAsState()
+            val stagedDiag by NetworkDiagController.staged.collectAsState()
+            val diag = stagedDiag ?: liveDiag
+            if (diag.suGranted && diag.wifiRadio.connected && net?.link == Link.WIFI) {
+                val w = diag.wifiRadio
+                val radioSummary = listOf(w.generationLabel, w.bandLabel).filter { it.isNotEmpty() }.joinToString(LinkRules.SEP)
+                if (radioSummary.isNotEmpty()) {
+                    InfoRow(stringResource(R.string.network_radio_standard), radioSummary)
+                }
+                if (w.hasRssi) {
+                    InfoRow(
+                        stringResource(R.string.network_radio_signal),
+                        stringResource(R.string.network_radio_signal_fmt, w.rssiDbm, w.signalLevel),
+                    )
+                }
             }
             MenuDivider()
             MenuEntry(Sym.SETTINGS, stringResource(R.string.connection_settings)) { host.close(); Env.launch(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)) }
