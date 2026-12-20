@@ -252,6 +252,11 @@ class MainActivity : ComponentActivity() {
                 com.meridian11.books.bentobar.items.TerminalWakeReason.APP_OPEN
             )
         }
+        if (!disclosure && com.meridian11.books.bentobar.items.AiUsageTerminal.hasLinuxVmItems(Store.config.value.items)) {
+            com.meridian11.books.bentobar.items.LinuxVmController.ensureVmReady(
+                com.meridian11.books.bentobar.items.TerminalWakeReason.APP_OPEN
+            )
+        }
     }
 
     override fun onPause() {

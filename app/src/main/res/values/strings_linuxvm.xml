@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Linux VM systemd service manager. Every name here starts with linuxvm_, item_linuxvm_ or trigger_linuxvm. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
+    <string name="item_linuxvm_title">Linux VM</string>
+    <string name="item_linuxvm_desc">Manage allowlisted systemd services, logs, and auto-launch for the local Linux VM.</string>
+    <string name="trigger_linuxvm">Show when the VM is offline, outdated, or a service stops</string>
+    <string name="trigger_linuxvm_short">shows on alert</string>
+
+    <!-- Bar accessibility description -->
+    <string name="linuxvm_desc_ready">Linux VM</string>
+    <string name="linuxvm_desc_offline">Linux VM offline</string>
+    <string name="linuxvm_desc_outdated">Linux VM daemon update required</string>
+    <string name="linuxvm_desc_counts">Linux VM: %1$d/%2$d running</string>
+
+    <!-- Menu header and subtitles -->
+    <string name="linuxvm_subtitle_waking">Starting Linux VM in background…</string>
+    <string name="linuxvm_subtitle_offline">Local VM daemon unreachable (port 19876)</string>
+    <string name="linuxvm_subtitle_outdated">Daemon restart needed to enable service manager</string>
+    <string name="linuxvm_subtitle_loading">Refreshing VM services…</string>
+    <string name="linuxvm_subtitle_counts">%1$d/%2$d services running</string>
+    <string name="linuxvm_action_refresh">Refresh</string>
+    <string name="linuxvm_action_open_terminal">Open Terminal</string>
+
+    <!-- Offline and outdated states -->
+    <string name="linuxvm_offline_note">The Linux VM daemon on port 19876 is not responding. Wake it silently in the background or open Terminal.</string>
+    <string name="linuxvm_btn_wake_silent">Wake silently</string>
+    <string name="linuxvm_outdated_note">Port 19876 is online, but the running daemon does not expose /vm/services yet. Update tools/vm_services_bridge.py and run sudo systemctl restart ai-usage-daemon inside the VM.</string>
+    <string name="linuxvm_btn_retry">Retry</string>
+
+    <!-- Status feedback -->
+    <string name="linuxvm_status_acting">%1$s: %2$s…</string>
+    <string name="linuxvm_status_ok">%1$s %2$s succeeded</string>
+    <string name="linuxvm_status_failed">%1$s %2$s failed</string>
+    <string name="linuxvm_status_waking">Starting Linux VM silently…</string>
+    <string name="linuxvm_status_wake_failed">Could not start Linux Terminal</string>
+
+    <!-- Host summary rows -->
+    <string name="linuxvm_row_host">Host / uptime</string>
+    <string name="linuxvm_row_memory">Memory</string>
+    <string name="linuxvm_row_load_disk">Load / disk</string>
+    <string name="linuxvm_val_load_disk">%1$.2f · %2$d%%</string>
+
+    <!-- Services list -->
+    <string name="linuxvm_section_services">Services (%1$d/%2$d)</string>
+    <string name="linuxvm_services_empty">No services in allowlist. Tap Edit to add one.</string>
+    <string name="linuxvm_svc_not_installed">Not installed</string>
+    <string name="linuxvm_svc_active">Active</string>
+    <string name="linuxvm_svc_failed">Failed</string>
+    <string name="linuxvm_svc_stopped">Stopped</string>
+    <string name="linuxvm_svc_self">self</string>
+    <string name="linuxvm_action_start">Start %1$s</string>
+    <string name="linuxvm_action_stop">Stop %1$s</string>
+    <string name="linuxvm_action_restart">Restart %1$s</string>
+    <string name="linuxvm_action_logs">Logs for %1$s</string>
+    <string name="linuxvm_action_remove_unit">Remove %1$s from allowlist</string>
+
+    <!-- Log viewer -->
+    <string name="linuxvm_logs_title">Logs: %1$s</string>
+    <string name="linuxvm_logs_refresh">Refresh logs</string>
+    <string name="linuxvm_logs_copy">Copy logs</string>
+    <string name="linuxvm_logs_close">Close logs</string>
+    <string name="linuxvm_logs_loading">Loading journal logs…</string>
+    <string name="linuxvm_logs_empty">No recent journal entries.</string>
+    <string name="linuxvm_logs_error">Failed to load logs</string>
+    <string name="linuxvm_toast_logs_copied">Logs copied</string>
+
+    <!-- Allowlist editor -->
+    <string name="linuxvm_btn_edit_allowlist">Edit</string>
+    <string name="linuxvm_btn_done_edit">Done</string>
+    <string name="linuxvm_allowlist_section">Service allowlist</string>
+    <string name="linuxvm_allowlist_input_label">systemd unit name</string>
+    <string name="linuxvm_btn_add_unit">Add</string>
+    <string name="linuxvm_btn_reset_allowlist">Reset defaults</string>
+    <string name="linuxvm_allowlist_invalid">Invalid systemd service name</string>
+    <string name="linuxvm_allowlist_updated">Allowlist updated</string>
+    <string name="linuxvm_allowlist_failed">Allowlist update failed</string>
+
+    <!-- Item options -->
+    <string name="linuxvm_opt_keep_alive">Auto-launch &amp; keep alive</string>
+    <string name="linuxvm_opt_keep_alive_help">Silently wake the Linux VM after unlock when port 19876 is offline.</string>
+    <string name="linuxvm_opt_auto_minimize">Auto-minimize Terminal</string>
+    <string name="linuxvm_opt_auto_minimize_help">Minimize the Linux Terminal window immediately after silent startup.</string>
+</resources>

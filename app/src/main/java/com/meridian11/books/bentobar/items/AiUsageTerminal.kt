@@ -497,6 +497,9 @@ object AiUsageTerminal {
     fun hasAiUsageItems(items: List<ItemConfig>): Boolean =
         items.any { it.type in AI_USAGE_TYPES && it.section != Section.OFF }
 
+    fun hasLinuxVmItems(items: List<ItemConfig>): Boolean =
+        items.any { it.type == LinuxVmRules.TYPE && it.section != Section.OFF }
+
     fun isBootWatching(): Boolean = policy.isBootWatching(clockElapsedMs())
 
     fun pollIntervalMs(): Long = policy.pollIntervalMs(clockElapsedMs())
@@ -535,6 +538,15 @@ object AiUsageTerminal {
         if (launched && _autoMinimizeEnabled.value) {
             runCatching { minimizeImpl() }
         }
+        return launched
+    }
+
+    /** Explicit user action to open the Linux Terminal window interactively without auto-minimizing. */
+    @Synchronized
+    fun launchInteractive(): Boolean {
+        val nowMs = clockElapsedMs()
+        val launched = runCatching { launchImpl(true) }.getOrDefault(false)
+        policy.onLaunchAttempted(TerminalWakeReason.MANUAL_LAUNCH, launched, nowMs)
         return launched
     }
 

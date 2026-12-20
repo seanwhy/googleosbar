@@ -1,5 +1,6 @@
 package com.meridian11.books.bentobar.items
 
+import androidx.compose.runtime.Immutable
 import com.meridian11.books.bentobar.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -859,6 +860,245 @@ object TailnetVmBridge {
                 "Cannot connect to local Linux daemon (port $PORT)",
                 PORT,
             ),
+        )
+    }
+}
+
+@Immutable
+@Serializable
+data class VmHostStats(
+    val hostname: String = "",
+    @SerialName("uptime_sec") val uptimeSec: Long = 0L,
+    @SerialName("load_1m") val load1m: Double = 0.0,
+    @SerialName("mem_used_mb") val memUsedMb: Long = 0L,
+    @SerialName("mem_total_mb") val memTotalMb: Long = 0L,
+    @SerialName("disk_used_pct") val diskUsedPct: Int = 0,
+)
+
+@Immutable
+@Serializable
+data class VmServiceInfo(
+    val unit: String = "",
+    val installed: Boolean = false,
+    val active: Boolean = false,
+    val enabled: Boolean = false,
+    val state: String = "unknown",
+    @SerialName("sub_state") val subState: String = "",
+    @SerialName("unit_file_state") val unitFileState: String = "",
+    val pid: Int = 0,
+    @SerialName("memory_mb") val memoryMb: Double? = null,
+    val description: String = "",
+    @SerialName("self_daemon") val selfDaemon: Boolean = false,
+)
+
+@Immutable
+@Serializable
+data class VmServicesResponse(
+    val ok: Boolean = false,
+    @SerialName("api_version") val apiVersion: Int = 0,
+    @SerialName("updated_at") val updatedAt: Long = 0L,
+    val vm: VmHostStats = VmHostStats(),
+    val allowlist: List<String> = emptyList(),
+    val services: List<VmServiceInfo> = emptyList(),
+    val message: String = "",
+)
+
+@Immutable
+@Serializable
+data class VmServiceActionReply(
+    val ok: Boolean = false,
+    val message: String = "",
+    val unit: String = "",
+    val action: String = "",
+    @SerialName("restarting_self") val restartingSelf: Boolean = false,
+    val snapshot: VmServicesResponse? = null,
+)
+
+@Immutable
+@Serializable
+data class VmServiceLogsReply(
+    val ok: Boolean = false,
+    val unit: String = "",
+    val lines: List<String> = emptyList(),
+    val count: Int = 0,
+    val message: String = "",
+)
+
+@Immutable
+@Serializable
+data class VmAllowlistReply(
+    val ok: Boolean = false,
+    val message: String = "",
+    val allowlist: List<String> = emptyList(),
+    val snapshot: VmServicesResponse? = null,
+)
+
+@Immutable
+data class VmFetchResult(
+    val reachable: Boolean = false,
+    val bridgeOutdated: Boolean = false,
+    val response: VmServicesResponse? = null,
+)
+
+@Serializable
+private data class VmServiceActionRequest(
+    val unit: String,
+    val action: String,
+)
+
+@Serializable
+private data class VmAllowlistRequest(
+    val op: String,
+    val unit: String = "",
+)
+
+/**
+ * Localhost HTTP bridge to `tools/ai_usage_daemon.py` (`/vm/services`, `/vm/logs`,
+ * `/vm/services/action`, `/vm/services/allowlist`).
+ * Socket usage stays inside `AiUsageData.kt` to preserve `OneWayOutTest` guarantees.
+ */
+object VmServicesBridge {
+    private val targets = listOf("127.0.0.1", "localhost")
+    private const val PORT = 19876
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = false
+    }
+
+    internal fun parseServicesHttp(raw: String): VmFetchResult {
+        val (status, body) = TailnetVmBridge.extractHttpBody(raw)
+        if (status == 404) {
+            return VmFetchResult(reachable = true, bridgeOutdated = true, response = null)
+        }
+        if (status in 200..299 && body.startsWith("{")) {
+            val decoded = runCatching { json.decodeFromString<VmServicesResponse>(body) }.getOrNull()
+            if (decoded != null && decoded.apiVersion >= 1) {
+                return VmFetchResult(reachable = true, bridgeOutdated = false, response = decoded)
+            }
+            // Legacy daemon catch-all returns the AI usage JSON payload without `api_version`.
+            return VmFetchResult(reachable = true, bridgeOutdated = true, response = null)
+        }
+        return VmFetchResult(reachable = status > 0, bridgeOutdated = false, response = null)
+    }
+
+    internal fun parseActionHttp(raw: String): VmServiceActionReply? = runCatching {
+        val (_, body) = TailnetVmBridge.extractHttpBody(raw)
+        if (!body.startsWith("{")) return@runCatching null
+        json.decodeFromString<VmServiceActionReply>(body)
+    }.getOrNull()
+
+    internal fun parseLogsHttp(raw: String): VmServiceLogsReply? = runCatching {
+        val (_, body) = TailnetVmBridge.extractHttpBody(raw)
+        if (!body.startsWith("{")) return@runCatching null
+        json.decodeFromString<VmServiceLogsReply>(body)
+    }.getOrNull()
+
+    internal fun parseAllowlistHttp(raw: String): VmAllowlistReply? = runCatching {
+        val (_, body) = TailnetVmBridge.extractHttpBody(raw)
+        if (!body.startsWith("{")) return@runCatching null
+        json.decodeFromString<VmAllowlistReply>(body)
+    }.getOrNull()
+
+    private fun httpGet(pathAndQuery: String, connectTimeoutMs: Int = 500, readTimeoutMs: Int = 4_000): String? {
+        for (host in targets) {
+            val raw = runCatching {
+                val socket = java.net.Socket()
+                try {
+                    socket.connect(java.net.InetSocketAddress(host, PORT), connectTimeoutMs)
+                    socket.soTimeout = readTimeoutMs
+                    val out = socket.getOutputStream()
+                    out.write("GET $pathAndQuery HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    socket.getInputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } finally {
+                    runCatching { socket.close() }
+                }
+            }.getOrNull()
+            if (raw != null) return raw
+        }
+        return null
+    }
+
+    private fun httpPostJson(path: String, jsonBody: String, connectTimeoutMs: Int = 500, readTimeoutMs: Int = 25_000): String? {
+        val bodyBytes = jsonBody.toByteArray(Charsets.UTF_8)
+        for (host in targets) {
+            val raw = runCatching {
+                val socket = java.net.Socket()
+                try {
+                    socket.connect(java.net.InetSocketAddress(host, PORT), connectTimeoutMs)
+                    socket.soTimeout = readTimeoutMs
+                    val header = buildString {
+                        append("POST ").append(path).append(" HTTP/1.0\r\n")
+                        append("Host: localhost\r\n")
+                        append("Content-Type: application/json; charset=utf-8\r\n")
+                        append("Content-Length: ").append(bodyBytes.size).append("\r\n")
+                        append("Connection: close\r\n\r\n")
+                    }.toByteArray(Charsets.UTF_8)
+                    val out = socket.getOutputStream()
+                    out.write(header)
+                    out.write(bodyBytes)
+                    out.flush()
+                    socket.getInputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } finally {
+                    runCatching { socket.close() }
+                }
+            }.getOrNull()
+            if (raw != null) return raw
+        }
+        return null
+    }
+
+    fun fetchServices(readTimeoutMs: Int = 4_000): VmFetchResult {
+        val raw = httpGet("/vm/services", readTimeoutMs = readTimeoutMs) ?: return VmFetchResult(reachable = false)
+        return parseServicesHttp(raw)
+    }
+
+    fun postServiceAction(unit: String, action: String, timeoutMs: Int = 25_000): VmServiceActionReply {
+        val body = json.encodeToString(VmServiceActionRequest(unit = unit, action = action))
+        val raw = httpPostJson("/vm/services/action", body, readTimeoutMs = timeoutMs)
+            ?: return VmServiceActionReply(
+                ok = false,
+                unit = unit,
+                action = action,
+                message = Env.strOr(R.string.aiusage_vm_unreachable, "Cannot connect to local Linux daemon (port $PORT)", PORT),
+            )
+        val (status, _) = TailnetVmBridge.extractHttpBody(raw)
+        return parseActionHttp(raw) ?: VmServiceActionReply(
+            ok = false,
+            unit = unit,
+            action = action,
+            message = Env.strOr(R.string.aiusage_vm_bad_reply, "VM service returned an unexpected response (HTTP $status)", status),
+        )
+    }
+
+    fun fetchLogs(unit: String, lines: Int = 30, readTimeoutMs: Int = 6_000): VmServiceLogsReply {
+        val encodedUnit = java.net.URLEncoder.encode(unit, "UTF-8")
+        val clamped = lines.coerceIn(1, 100)
+        val raw = httpGet("/vm/logs?unit=$encodedUnit&lines=$clamped", readTimeoutMs = readTimeoutMs)
+            ?: return VmServiceLogsReply(
+                ok = false,
+                unit = unit,
+                message = Env.strOr(R.string.aiusage_vm_unreachable, "Cannot connect to local Linux daemon (port $PORT)", PORT),
+            )
+        val (status, _) = TailnetVmBridge.extractHttpBody(raw)
+        return parseLogsHttp(raw) ?: VmServiceLogsReply(
+            ok = false,
+            unit = unit,
+            message = Env.strOr(R.string.aiusage_vm_bad_reply, "VM service returned an unexpected response (HTTP $status)", status),
+        )
+    }
+
+    fun postAllowlist(op: String, unit: String = "", timeoutMs: Int = 10_000): VmAllowlistReply {
+        val body = json.encodeToString(VmAllowlistRequest(op = op, unit = unit))
+        val raw = httpPostJson("/vm/services/allowlist", body, readTimeoutMs = timeoutMs)
+            ?: return VmAllowlistReply(
+                ok = false,
+                message = Env.strOr(R.string.aiusage_vm_unreachable, "Cannot connect to local Linux daemon (port $PORT)", PORT),
+            )
+        val (status, _) = TailnetVmBridge.extractHttpBody(raw)
+        return parseAllowlistHttp(raw) ?: VmAllowlistReply(
+            ok = false,
+            message = Env.strOr(R.string.aiusage_vm_bad_reply, "VM service returned an unexpected response (HTTP $status)", status),
         )
     }
 }

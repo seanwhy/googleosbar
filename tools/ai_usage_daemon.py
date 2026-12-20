@@ -90,6 +90,7 @@ import http.server
 
 import nettransfer_bridge
 import keyboard_bridge
+import vm_services_bridge
 
 
 def start_server(port=SERVER_PORT):
@@ -113,13 +114,39 @@ def start_server(port=SERVER_PORT):
             self.end_headers()
 
         def do_GET(self):
-            path = urllib.parse.urlparse(self.path).path
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
             if path == "/tailnet/status":
                 if not nettransfer_bridge.is_local_management_client(self.client_address[0]):
                     self._send_json(403, b'{"error":"forbidden"}\n')
                     return
                 status_bytes = json.dumps(nettransfer_bridge.read_combined_status(), ensure_ascii=False).encode("utf-8")
                 self._send_json(200, status_bytes)
+                return
+
+            if path == "/vm/services":
+                if not nettransfer_bridge.is_local_management_client(self.client_address[0]):
+                    self._send_json(403, b'{"ok":false,"message":"forbidden"}\n')
+                    return
+                payload = json.dumps(vm_services_bridge.read_services_snapshot(), ensure_ascii=False).encode("utf-8")
+                self._send_json(200, payload)
+                return
+
+            if path == "/vm/logs":
+                if not nettransfer_bridge.is_local_management_client(self.client_address[0]):
+                    self._send_json(403, b'{"ok":false,"message":"forbidden"}\n')
+                    return
+                qs = urllib.parse.parse_qs(parsed.query)
+                unit = (qs.get("unit") or [""])[0]
+                raw_lines = (qs.get("lines") or ["30"])[0]
+                try:
+                    lines = int(raw_lines)
+                except ValueError:
+                    lines = 30
+                reply = vm_services_bridge.read_service_logs(unit, lines)
+                http_code = int(reply.pop("http_status", 200 if reply.get("ok") else 400))
+                out_bytes = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+                self._send_json(http_code, out_bytes)
                 return
 
             data = _latest_snapshot_bytes
@@ -133,7 +160,7 @@ def start_server(port=SERVER_PORT):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
-            if path != "/nettransfer/action":
+            if path not in ("/nettransfer/action", "/vm/services/action", "/vm/services/allowlist"):
                 self._send_json(404, b'{"ok":false,"message":"not found"}\n')
                 return
             if not nettransfer_bridge.is_local_management_client(self.client_address[0]):
@@ -152,11 +179,32 @@ def start_server(port=SERVER_PORT):
             except Exception:
                 self._send_json(400, b'{"ok":false,"message":"invalid json"}\n')
                 return
-            action = str(req.get("action") or "")
-            code = str(req.get("code") or "")
-            reply = nettransfer_bridge.perform_action(action, code)
+            if not isinstance(req, dict):
+                self._send_json(400, b'{"ok":false,"message":"invalid json object"}\n')
+                return
+            if path == "/nettransfer/action":
+                action = str(req.get("action") or "")
+                code = str(req.get("code") or "")
+                reply = nettransfer_bridge.perform_action(action, code)
+                out_bytes = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+                self._send_json(200 if reply.get("ok") else 400, out_bytes)
+                return
+            if path == "/vm/services/action":
+                reply = vm_services_bridge.perform_service_action(
+                    str(req.get("unit") or ""),
+                    str(req.get("action") or ""),
+                )
+                http_code = int(reply.pop("http_status", 200 if reply.get("ok") else 400))
+                out_bytes = json.dumps(reply, ensure_ascii=False).encode("utf-8")
+                self._send_json(http_code, out_bytes)
+                return
+            reply = vm_services_bridge.update_allowlist(
+                str(req.get("op") or ""),
+                str(req.get("unit") or ""),
+            )
+            http_code = int(reply.pop("http_status", 200 if reply.get("ok") else 400))
             out_bytes = json.dumps(reply, ensure_ascii=False).encode("utf-8")
-            self._send_json(200 if reply.get("ok") else 400, out_bytes)
+            self._send_json(http_code, out_bytes)
 
         def log_message(self, format, *args):
             pass
