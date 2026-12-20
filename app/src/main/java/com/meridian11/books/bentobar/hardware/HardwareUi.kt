@@ -53,6 +53,7 @@ import com.meridian11.books.bentobar.ui.Space
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.SwitchSetting
 import com.meridian11.books.bentobar.ui.WideSettingRow
+import com.meridian11.books.bentobar.ui.tabular
 import com.meridian11.books.bentobar.util.Sym
 import java.util.Locale
 import kotlin.math.roundToInt
