@@ -233,6 +233,12 @@ object ToolsItem : ItemType("tools", R.string.item_tools_title, Sym.HANDYMAN, R.
                             host.afterClose { ChargeOptimization.startUiToggle() }
                         }
                     }
+                    ActionTile(
+                        icon = Sym.WYSIWYG,
+                        label = stringResource(R.string.window_quick_unlock),
+                    ) {
+                        host.afterClose { com.meridian11.books.bentobar.hardware.triggerQuickWindowUnlock() }
+                    }
                 }
             }
             if (item.optBool("settings", true)) {
