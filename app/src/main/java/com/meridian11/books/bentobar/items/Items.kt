@@ -65,6 +65,7 @@ object Items {
         HolidayItem,
         com.meridian11.books.bentobar.gesture.GestureItem,
         com.meridian11.books.bentobar.hardware.HardwareItem,
+        LinuxVmItem,
         // Online
         WeatherItem,
         AirItem,

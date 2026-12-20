@@ -453,6 +453,15 @@ class BarController(private val service: AccessibilityService) {
                         }
                     }, 800L)
                 }
+                if (com.meridian11.books.bentobar.items.AiUsageTerminal.hasLinuxVmItems(Store.config.value.items)) {
+                    main.postDelayed({
+                        if (started) {
+                            com.meridian11.books.bentobar.items.LinuxVmController.ensureVmReady(
+                                com.meridian11.books.bentobar.items.TerminalWakeReason.BACKGROUND_POLL
+                            )
+                        }
+                    }, 800L)
+                }
             }
             RemoteKeyboardReceiver.onScreenOrLockChanged()
         }
@@ -480,6 +489,15 @@ class BarController(private val service: AccessibilityService) {
             main.postDelayed({
                 if (started) {
                     com.meridian11.books.bentobar.items.AiUsageReader.ensureDaemonReady(
+                        com.meridian11.books.bentobar.items.TerminalWakeReason.BACKGROUND_POLL
+                    )
+                }
+            }, 800L)
+        }
+        if (com.meridian11.books.bentobar.items.AiUsageTerminal.hasLinuxVmItems(Store.config.value.items)) {
+            main.postDelayed({
+                if (started) {
+                    com.meridian11.books.bentobar.items.LinuxVmController.ensureVmReady(
                         com.meridian11.books.bentobar.items.TerminalWakeReason.BACKGROUND_POLL
                     )
                 }

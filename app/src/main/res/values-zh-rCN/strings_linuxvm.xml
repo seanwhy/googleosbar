@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_linuxvm_title">Linux VM</string>
+    <string name="item_linuxvm_desc">托管本地 Linux VM 白名单 systemd 服务、查看日志与开机静默保活。</string>
+    <string name="trigger_linuxvm">当 VM 离线、守护进程待更新或有服务停止时显示</string>
+    <string name="trigger_linuxvm_short">异常时显示</string>
+
+    <!-- Bar accessibility description -->
+    <string name="linuxvm_desc_ready">Linux VM</string>
+    <string name="linuxvm_desc_offline">Linux VM 离线</string>
+    <string name="linuxvm_desc_outdated">Linux VM 守护进程需更新</string>
+    <string name="linuxvm_desc_counts">Linux VM：%1$d/%2$d 运行中</string>
+
+    <!-- Menu header and subtitles -->
+    <string name="linuxvm_subtitle_waking">正在后台静默启动 Linux VM…</string>
+    <string name="linuxvm_subtitle_offline">未连接本地 VM 守护进程（端口 19876）</string>
+    <string name="linuxvm_subtitle_outdated">需重启守护进程以启用服务托管</string>
+    <string name="linuxvm_subtitle_loading">正在刷新 VM 服务…</string>
+    <string name="linuxvm_subtitle_counts">%1$d/%2$d 个服务运行中</string>
+    <string name="linuxvm_action_refresh">刷新</string>
+    <string name="linuxvm_action_open_terminal">打开终端</string>
+
+    <!-- Offline and outdated states -->
+    <string name="linuxvm_offline_note">端口 19876 上的 Linux VM 守护进程未响应。可在后台静默唤醒，或直接打开终端。</string>
+    <string name="linuxvm_btn_wake_silent">静默唤醒</string>
+    <string name="linuxvm_outdated_note">端口 19876 已在线，但当前守护进程尚未提供 /vm/services 接口。请更新 tools/vm_services_bridge.py 并在 VM 内执行 sudo systemctl restart ai-usage-daemon。</string>
+    <string name="linuxvm_btn_retry">重试</string>
+
+    <!-- Status feedback -->
+    <string name="linuxvm_status_acting">%1$s：%2$s…</string>
+    <string name="linuxvm_status_ok">%1$s %2$s 成功</string>
+    <string name="linuxvm_status_failed">%1$s %2$s 失败</string>
+    <string name="linuxvm_status_waking">正在后台静默启动 Linux VM…</string>
+    <string name="linuxvm_status_wake_failed">无法启动 Linux 终端</string>
+
+    <!-- Host summary rows -->
+    <string name="linuxvm_row_host">主机 / 运行时长</string>
+    <string name="linuxvm_row_memory">内存占用</string>
+    <string name="linuxvm_row_load_disk">负载 / 磁盘</string>
+    <string name="linuxvm_val_load_disk">%1$.2f · %2$d%%</string>
+
+    <!-- Services list -->
+    <string name="linuxvm_section_services">服务列表 (%1$d/%2$d)</string>
+    <string name="linuxvm_services_empty">白名单暂无服务，点击「编辑」添加。</string>
+    <string name="linuxvm_svc_not_installed">未安装</string>
+    <string name="linuxvm_svc_active">运行中</string>
+    <string name="linuxvm_svc_failed">异常</string>
+    <string name="linuxvm_svc_stopped">已停止</string>
+    <string name="linuxvm_svc_self">自身</string>
+    <string name="linuxvm_action_start">启动 %1$s</string>
+    <string name="linuxvm_action_stop">停止 %1$s</string>
+    <string name="linuxvm_action_restart">重启 %1$s</string>
+    <string name="linuxvm_action_logs">查看 %1$s 日志</string>
+    <string name="linuxvm_action_remove_unit">从白名单移除 %1$s</string>
+
+    <!-- Log viewer -->
+    <string name="linuxvm_logs_title">日志：%1$s</string>
+    <string name="linuxvm_logs_refresh">刷新日志</string>
+    <string name="linuxvm_logs_copy">复制日志</string>
+    <string name="linuxvm_logs_close">关闭日志</string>
+    <string name="linuxvm_logs_loading">正在读取日志…</string>
+    <string name="linuxvm_logs_empty">暂无最近日志记录。</string>
+    <string name="linuxvm_logs_error">读取日志失败</string>
+    <string name="linuxvm_toast_logs_copied">已复制日志</string>
+
+    <!-- Allowlist editor -->
+    <string name="linuxvm_btn_edit_allowlist">编辑</string>
+    <string name="linuxvm_btn_done_edit">完成</string>
+    <string name="linuxvm_allowlist_section">服务白名单</string>
+    <string name="linuxvm_allowlist_input_label">systemd 服务名</string>
+    <string name="linuxvm_btn_add_unit">添加</string>
+    <string name="linuxvm_btn_reset_allowlist">恢复默认</string>
+    <string name="linuxvm_allowlist_invalid">无效的 systemd 服务名</string>
+    <string name="linuxvm_allowlist_updated">白名单已更新</string>
+    <string name="linuxvm_allowlist_failed">更新白名单失败</string>
+
+    <!-- Item options -->
+    <string name="linuxvm_opt_keep_alive">解锁自动拉起与保活</string>
+    <string name="linuxvm_opt_keep_alive_help">当端口 19876 离线时，解锁后在后台静默启动 Linux VM。</string>
+    <string name="linuxvm_opt_auto_minimize">启动后自动最小化终端</string>
+    <string name="linuxvm_opt_auto_minimize_help">静默拉起 Linux 终端后立即自动最小化窗口。</string>
+</resources>
