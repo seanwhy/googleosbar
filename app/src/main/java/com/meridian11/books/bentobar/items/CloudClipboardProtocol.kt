@@ -2770,7 +2770,43 @@ object RemoteKeyboardKeyMapper {
         val keyName: String,
     )
 
-    fun mapAndroidKey(keyCode: Int, hardwareScanCode: Int = 0): MappedKey? {
+    private val TOP_ROW_SCAN_TO_F_INDEX = mapOf(
+        158 to 0, // Back -> F1
+        172 to 1, // Home/Refresh -> F2
+        120 to 2, // Overview/Scale -> F3
+        372 to 3, // Fullscreen -> F4
+        99 to 4,  // SysRq/Screenshot -> F5
+        224 to 5, // BrightnessDown -> F6
+        225 to 6, // BrightnessUp -> F7
+        228 to 7, // KbdBacklightToggle -> F8
+        248 to 8, // MicMute -> F9
+        113 to 9, // VolumeMute -> F10
+        114 to 10, // VolumeDown -> F11
+        115 to 11, // VolumeUp -> F12
+    )
+
+    private val TOP_ROW_KEYCODE_TO_F_INDEX = mapOf(
+        KeyEvent.KEYCODE_BACK to 0,
+        KeyEvent.KEYCODE_HOME to 1,
+        KeyEvent.KEYCODE_APP_SWITCH to 2,
+        KeyEvent.KEYCODE_SYSRQ to 4,
+        KeyEvent.KEYCODE_BRIGHTNESS_DOWN to 5,
+        KeyEvent.KEYCODE_BRIGHTNESS_UP to 6,
+        KeyEvent.KEYCODE_MUTE to 8,
+        KeyEvent.KEYCODE_VOLUME_MUTE to 9,
+        KeyEvent.KEYCODE_VOLUME_DOWN to 10,
+        KeyEvent.KEYCODE_VOLUME_UP to 11,
+    )
+
+    fun mapAndroidKey(keyCode: Int, hardwareScanCode: Int = 0, topRowAsFn: Boolean = false): MappedKey? {
+        if (topRowAsFn) {
+            val fIndex = TOP_ROW_SCAN_TO_F_INDEX[hardwareScanCode] ?: TOP_ROW_KEYCODE_TO_F_INDEX[keyCode]
+            if (fIndex != null) {
+                val vk = 0x70 + fIndex
+                // Pass 0 so winScanCodeForVk always emits standard Windows F1-F12 scan codes (0x3B..0x58).
+                return MappedKey(vk, winScanCodeForVk(vk, 0), false, "F${fIndex + 1}")
+            }
+        }
         val mapped = when (keyCode) {
             // Letters A..Z -> 0x41..0x5A
             in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
@@ -2884,13 +2920,18 @@ object RemoteKeyboardKeyMapper {
         }
     }
 
-    fun toProtocolEvent(event: KeyEvent, seq: Long, nowMs: Long = System.currentTimeMillis()): RemoteKeyboardEvent? {
+    fun toProtocolEvent(
+        event: KeyEvent,
+        seq: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        topRowAsFn: Boolean = false,
+    ): RemoteKeyboardEvent? {
         val actionStr = when (event.action) {
             KeyEvent.ACTION_DOWN -> "down"
             KeyEvent.ACTION_UP -> "up"
             else -> return null
         }
-        val mapped = mapAndroidKey(event.keyCode, event.scanCode) ?: return null
+        val mapped = mapAndroidKey(event.keyCode, event.scanCode, topRowAsFn = topRowAsFn) ?: return null
         return RemoteKeyboardEvent(
             seq = seq,
             action = actionStr,

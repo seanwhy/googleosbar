@@ -297,4 +297,6 @@
     <string name="keyboard_btn_copy_mac_telemetry">Copy Mac launch command</string>
     <string name="keyboard_toast_win_telemetry_copied">Copied Win telemetry launch command</string>
     <string name="keyboard_btn_copy_win_telemetry">Copy Win launch command</string>
+    <string name="keyboard_opt_top_row_fn">Top row sends F1–F12 directly</string>
+    <string name="keyboard_opt_top_row_fn_help">While mapping to another computer, pressing the 12 top-row keys sends F1–F12 without holding Fn</string>
 </resources>

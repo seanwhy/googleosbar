@@ -2,6 +2,7 @@ package com.meridian11.books.bentobar.hardware
 
 import android.view.KeyEvent
 import org.junit.After
+import com.meridian11.books.bentobar.items.RemoteKeyboardKeyMapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -198,6 +199,44 @@ class HardwareRulesTest {
         assertTrue((mask and KeyEvent.META_ALT_ON) != 0)
         assertTrue((mask and KeyEvent.META_META_ON) != 0)
         assertEquals(0, mask and KeyEvent.META_SHIFT_ON)
+    }
+
+    @Test
+    fun topRowKeysTranslateToF1ThroughF12WhenEnabled() {
+        val topRowPairs = listOf(
+            158 to KeyEvent.KEYCODE_F1,
+            172 to KeyEvent.KEYCODE_F2,
+            120 to KeyEvent.KEYCODE_F3,
+            372 to KeyEvent.KEYCODE_F4,
+            99 to KeyEvent.KEYCODE_F5,
+            224 to KeyEvent.KEYCODE_F6,
+            225 to KeyEvent.KEYCODE_F7,
+            228 to KeyEvent.KEYCODE_F8,
+            248 to KeyEvent.KEYCODE_F9,
+            113 to KeyEvent.KEYCODE_F10,
+            114 to KeyEvent.KEYCODE_F11,
+            115 to KeyEvent.KEYCODE_F12,
+        )
+        val expectedWinScans = listOf(
+            0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44, 0x57, 0x58,
+        )
+        topRowPairs.forEachIndexed { idx, (linuxCode, expectedFn) ->
+            assertEquals(expectedFn, LinuxKeyMap.toAndroidKeyCode(linuxCode, topRowAsFn = true))
+            val mapped = RemoteKeyboardKeyMapper.mapAndroidKey(
+                keyCode = KeyEvent.KEYCODE_UNKNOWN,
+                hardwareScanCode = linuxCode,
+                topRowAsFn = true,
+            )
+            assertEquals(0x70 + idx, mapped?.vkCode)
+            assertEquals(expectedWinScans[idx], mapped?.scanCode)
+            assertEquals("F${idx + 1}", mapped?.keyName)
+        }
+        assertEquals(KeyEvent.KEYCODE_BACK, LinuxKeyMap.toAndroidKeyCode(158, topRowAsFn = false))
+        assertEquals(KeyEvent.KEYCODE_HOME, LinuxKeyMap.toAndroidKeyCode(172, topRowAsFn = false))
+        assertEquals(KeyEvent.KEYCODE_SYSRQ, LinuxKeyMap.toAndroidKeyCode(99, topRowAsFn = false))
+        assertEquals(KeyEvent.KEYCODE_BRIGHTNESS_DOWN, LinuxKeyMap.toAndroidKeyCode(224, topRowAsFn = false))
+        assertEquals(KeyEvent.KEYCODE_BRIGHTNESS_UP, LinuxKeyMap.toAndroidKeyCode(225, topRowAsFn = false))
+        assertEquals(KeyEvent.KEYCODE_VOLUME_MUTE, LinuxKeyMap.toAndroidKeyCode(113, topRowAsFn = false))
     }
 
     @Test

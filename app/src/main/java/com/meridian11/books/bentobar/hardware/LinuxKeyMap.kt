@@ -17,6 +17,21 @@ object LinuxKeyMap {
     private const val LINUX_KEY_LEFTMETA = 125
     private const val LINUX_KEY_RIGHTMETA = 126
 
+    private val TOP_ROW_TO_FN = mapOf(
+        158 to KeyEvent.KEYCODE_F1,  // KEY_BACK
+        172 to KeyEvent.KEYCODE_F2,  // KEY_HOMEPAGE
+        120 to KeyEvent.KEYCODE_F3,  // KEY_SCALE (Overview)
+        372 to KeyEvent.KEYCODE_F4,  // KEY_FULL_SCREEN
+        99 to KeyEvent.KEYCODE_F5,   // KEY_SYSRQ (Screenshot)
+        224 to KeyEvent.KEYCODE_F6,  // KEY_BRIGHTNESSDOWN
+        225 to KeyEvent.KEYCODE_F7,  // KEY_BRIGHTNESSUP
+        228 to KeyEvent.KEYCODE_F8,  // KEY_KBDILLUMTOGGLE
+        248 to KeyEvent.KEYCODE_F9,  // KEY_MICMUTE
+        113 to KeyEvent.KEYCODE_F10, // KEY_MUTE
+        114 to KeyEvent.KEYCODE_F11, // KEY_VOLUMEDOWN
+        115 to KeyEvent.KEYCODE_F12, // KEY_VOLUMEUP
+    )
+
     private val MAP = mapOf(
         LINUX_KEY_ESC to KeyEvent.KEYCODE_ESCAPE,
         2 to KeyEvent.KEYCODE_1,
@@ -90,6 +105,7 @@ object LinuxKeyMap {
         LINUX_KEY_RIGHTCTRL to KeyEvent.KEYCODE_CTRL_RIGHT,
         LINUX_KEY_RIGHTALT to KeyEvent.KEYCODE_ALT_RIGHT,
         102 to KeyEvent.KEYCODE_MOVE_HOME,
+        99 to KeyEvent.KEYCODE_SYSRQ,
         103 to KeyEvent.KEYCODE_DPAD_UP,
         104 to KeyEvent.KEYCODE_PAGE_UP,
         105 to KeyEvent.KEYCODE_DPAD_LEFT,
@@ -106,9 +122,15 @@ object LinuxKeyMap {
         LINUX_KEY_RIGHTMETA to KeyEvent.KEYCODE_META_RIGHT,
         158 to KeyEvent.KEYCODE_BACK,
         159 to KeyEvent.KEYCODE_FORWARD,
+        172 to KeyEvent.KEYCODE_HOME,
+        224 to KeyEvent.KEYCODE_BRIGHTNESS_DOWN,
+        225 to KeyEvent.KEYCODE_BRIGHTNESS_UP,
     )
 
-    fun toAndroidKeyCode(linuxCode: Int): Int = MAP[linuxCode] ?: KeyEvent.KEYCODE_UNKNOWN
+    fun toAndroidKeyCode(linuxCode: Int, topRowAsFn: Boolean = false): Int =
+        (if (topRowAsFn) TOP_ROW_TO_FN[linuxCode] else null)
+            ?: MAP[linuxCode]
+            ?: KeyEvent.KEYCODE_UNKNOWN
 
     fun modifierMaskForHeld(heldLinuxCodes: Set<Int>): Int {
         var meta = 0

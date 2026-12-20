@@ -31,6 +31,7 @@ object HardwareKbdGrab {
         cliPath: String,
         onKeyEvent: (KeyEvent) -> Unit,
         onEmergencyExit: () -> Unit,
+        topRowAsFn: () -> Boolean = { true },
     ): Boolean {
         stop()
         if (cliPath !in allowedPaths) return false
@@ -68,7 +69,7 @@ object HardwareKbdGrab {
                                 if (parts.size < 3) continue
                                 val linuxCode = parts[1].toIntOrNull() ?: continue
                                 val value = parts[2].toIntOrNull() ?: continue
-                                val androidCode = LinuxKeyMap.toAndroidKeyCode(linuxCode)
+                                val androidCode = LinuxKeyMap.toAndroidKeyCode(linuxCode, topRowAsFn = topRowAsFn())
                                 if (androidCode == KeyEvent.KEYCODE_UNKNOWN) continue
 
                                 val action: Int

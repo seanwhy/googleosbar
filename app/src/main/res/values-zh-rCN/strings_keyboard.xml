@@ -294,4 +294,6 @@
     <string name="keyboard_btn_copy_mac_telemetry">复制 Mac 启动命令</string>
     <string name="keyboard_toast_win_telemetry_copied">已复制 Win 遥测启动命令</string>
     <string name="keyboard_btn_copy_win_telemetry">复制 Win 启动命令</string>
+    <string name="keyboard_opt_top_row_fn">顶排键直接发送 F1–F12</string>
+    <string name="keyboard_opt_top_row_fn_help">映射到其他电脑时，直接按顶部 12 个功能键即可发送 F1–F12，无需按住 Fn</string>
 </resources>

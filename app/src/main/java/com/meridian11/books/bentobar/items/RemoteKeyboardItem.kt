@@ -161,7 +161,12 @@ object RemoteKeyboardItem : ItemType(
         ensureInitialized()
         refreshIdentityFromStore()
         refreshDevices(quiet = true)
+        HardwareController.refreshIfStale()
         SmartKeyboardRouter.onBarLive()
+    }
+
+    override fun menuOpening(item: ItemConfig) {
+        HardwareController.refreshIfStale()
     }
 
     override fun onIdle() {
@@ -227,6 +232,9 @@ object RemoteKeyboardItem : ItemType(
 
     internal fun isRootGrabEnabled(item: ItemConfig?): Boolean =
         item?.optBool("rootGrab", true) ?: true
+
+    internal fun isTopRowAsFnEnabled(item: ItemConfig?): Boolean =
+        item?.optBool("topRowAsFn", true) ?: true
 
     internal fun transportModeOf(item: ItemConfig?): String {
         val raw = item?.opt("transportMode", RemoteKeyboardProtocol.MODE_AUTO)?.lowercase() ?: RemoteKeyboardProtocol.MODE_AUTO
@@ -415,7 +423,11 @@ object RemoteKeyboardItem : ItemType(
 
         // Convert and queue for remote transmission
         val seq = eventSeq.getAndIncrement()
-        val protoEvent = RemoteKeyboardKeyMapper.toProtocolEvent(event, seq)
+        val protoEvent = RemoteKeyboardKeyMapper.toProtocolEvent(
+            event,
+            seq,
+            topRowAsFn = isTopRowAsFnEnabled(cfg),
+        )
         if (protoEvent != null) {
             enqueueEvent(protoEvent, session)
         }
@@ -538,17 +550,43 @@ object RemoteKeyboardItem : ItemType(
         }
 
         if (isRootGrabEnabled(item)) {
-            val hw = HardwareController.snapshot.value
-            if (hw.suGranted && hw.kbdGrabCli.isNotEmpty()) {
+            val startGrab = { cliPath: String ->
                 HardwareKbdGrab.start(
-                    cliPath = hw.kbdGrabCli,
+                    cliPath = cliPath,
                     onKeyEvent = { ev -> onKeyEvent(ev) },
                     onEmergencyExit = {
                         stopMapping(
                             reason = Env.strOr(R.string.keyboard_stop_exit_shortcut, "Exit shortcut pressed; restored local keyboard input"),
                         )
                     },
+                    topRowAsFn = { isTopRowAsFnEnabled(activeConfig()) },
                 )
+            }
+            val hw = HardwareController.snapshot.value
+            if (hw.suGranted && hw.kbdGrabCli.isNotEmpty()) {
+                startGrab(hw.kbdGrabCli)
+            } else if (!hw.checked) {
+                HardwareController.refresh()
+                val sessionId = session.startedAtMs
+                probeExecutor.execute {
+                    repeat(10) {
+                        if (activeSessionState.value?.startedAtMs != sessionId) return@execute
+                        if (HardwareKbdGrab.activeState.value) return@execute
+                        val snap = HardwareController.snapshot.value
+                        if (snap.checked) {
+                            if (snap.suGranted && snap.kbdGrabCli.isNotEmpty()) {
+                                startGrab(snap.kbdGrabCli)
+                            }
+                            return@execute
+                        }
+                        try {
+                            Thread.sleep(250L)
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            return@execute
+                        }
+                    }
+                }
             }
         }
 
@@ -2157,6 +2195,14 @@ object RemoteKeyboardItem : ItemType(
                 ) { enabled ->
                     set(item.with("rootGrab", if (enabled) null else "false"))
                 }
+            }
+
+            SwitchRow(
+                label = stringResource(R.string.keyboard_opt_top_row_fn),
+                checked = isTopRowAsFnEnabled(item),
+                help = stringResource(R.string.keyboard_opt_top_row_fn_help),
+            ) { enabled ->
+                set(item.with("topRowAsFn", if (enabled) null else "false"))
             }
 
             SwitchRow(
