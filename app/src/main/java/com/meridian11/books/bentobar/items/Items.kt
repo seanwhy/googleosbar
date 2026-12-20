@@ -66,6 +66,7 @@ object Items {
         com.meridian11.books.bentobar.gesture.GestureItem,
         com.meridian11.books.bentobar.hardware.HardwareItem,
         LinuxVmItem,
+        com.meridian11.books.bentobar.hardware.RootBackupItem,
         // Online
         WeatherItem,
         AirItem,

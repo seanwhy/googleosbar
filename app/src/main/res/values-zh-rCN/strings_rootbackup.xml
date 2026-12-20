@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="item_rootbackup_title">Root 增量备份</string>
+    <string name="item_rootbackup_desc">端到端加密增量备份 Magisk 模块与 BentoBar 配置到 NAS 及云端硬盘。</string>
+    <string name="trigger_rootbackup">当正在备份、待配置或上次备份失败时显示</string>
+    <string name="trigger_rootbackup_short">异常时显示</string>
+
+    <!-- Accessibility descriptions and quick action -->
+    <string name="rootbackup_desc_no_su">Root 备份不可用（未获取 Root）</string>
+    <string name="rootbackup_desc_running">正在备份</string>
+    <string name="rootbackup_desc_error">上次备份失败</string>
+    <string name="rootbackup_desc_ok">上次备份成功</string>
+    <string name="rootbackup_desc_ready">Root 备份就绪</string>
+    <string name="rootbackup_quick_run">立即执行备份</string>
+
+    <!-- Subtitles and header -->
+    <string name="rootbackup_subtitle_loading">正在检测备份状态…</string>
+    <string name="rootbackup_subtitle_no_su">需要 Root 权限</string>
+    <string name="rootbackup_subtitle_running">正在执行加密增量快照…</string>
+    <string name="rootbackup_subtitle_missing_bins">缺少 restic / rclone 程序</string>
+    <string name="rootbackup_subtitle_ok">上次备份成功</string>
+    <string name="rootbackup_subtitle_error">上次备份失败</string>
+    <string name="rootbackup_subtitle_ready">每日插电 + Wi-Fi 调度</string>
+    <string name="rootbackup_action_refresh">刷新</string>
+    <string name="rootbackup_no_su_note">Root 备份需要 Magisk 超级用户权限以读取 /data/adb 并运行 restic + rclone。</string>
+
+    <!-- Info rows -->
+    <string name="rootbackup_row_engines">引擎版本</string>
+    <string name="rootbackup_val_missing">未安装</string>
+    <string name="rootbackup_row_scheduler">调度器</string>
+    <string name="rootbackup_val_running">运行中</string>
+    <string name="rootbackup_val_stopped">已停止</string>
+    <string name="rootbackup_row_last_run">上次运行</string>
+    <string name="rootbackup_val_never">从未</string>
+    <string name="rootbackup_row_retention">保留策略</string>
+    <string name="rootbackup_val_retention">%1$dd / %2$dw / %3$dm</string>
+
+    <!-- Targets section -->
+    <string name="rootbackup_section_targets">备份目标</string>
+    <string name="rootbackup_row_nas">NAS (%1$s)</string>
+    <string name="rootbackup_row_cloud">云盘 (%1$s)</string>
+    <string name="rootbackup_target_disabled">未启用</string>
+    <string name="rootbackup_target_unconfigured">缺少 remote</string>
+    <string name="rootbackup_target_status_snaps">%1$s · %2$d 快照</string>
+    <string name="rootbackup_setup_hint">请在 /data/adb/gb_backup/rclone.conf 中配置 [nas] 与 [cloud]，并妥善离线备份 password.txt。</string>
+
+    <!-- Action buttons -->
+    <string name="rootbackup_btn_run_now">立即备份</string>
+    <string name="rootbackup_btn_check">校验仓库</string>
+    <string name="rootbackup_btn_install">安装脚本</string>
+    <string name="rootbackup_btn_edit_config">配置目标</string>
+    <string name="rootbackup_btn_hide_config">收起配置</string>
+    <string name="rootbackup_btn_show_logs">日志 (%1$d)</string>
+    <string name="rootbackup_btn_hide_logs">隐藏日志</string>
+
+    <!-- Config editor -->
+    <string name="rootbackup_cfg_nas_enable">启用 NAS 备份</string>
+    <string name="rootbackup_cfg_nas_remote">NAS remote 名称</string>
+    <string name="rootbackup_cfg_nas_subpath">NAS 仓库路径</string>
+    <string name="rootbackup_cfg_cloud_enable">启用云盘备份</string>
+    <string name="rootbackup_cfg_cloud_remote">云盘 remote 名称</string>
+    <string name="rootbackup_cfg_cloud_subpath">云盘仓库路径</string>
+    <string name="rootbackup_cfg_cloud_proxy">云盘自动使用本地代理</string>
+    <string name="rootbackup_btn_save_config">保存配置</string>
+    <string name="rootbackup_btn_copy_rclone_cmd">复制 rclone 命令</string>
+    <string name="rootbackup_btn_stop_sched">停止调度器</string>
+    <string name="rootbackup_btn_start_sched">启动调度器</string>
+    <string name="rootbackup_toast_cmd_copied">已复制 rclone 配置命令</string>
+
+    <!-- Log viewer -->
+    <string name="rootbackup_section_logs">最近日志</string>
+    <string name="rootbackup_btn_copy_logs">复制日志</string>
+    <string name="rootbackup_toast_logs_copied">已复制日志</string>
+    <string name="rootbackup_logs_empty">暂无备份日志。</string>
+
+    <!-- Status messages -->
+    <string name="rootbackup_status_scripts_installed">备份脚本已安装</string>
+    <string name="rootbackup_status_config_saved">配置已保存</string>
+    <string name="rootbackup_status_invalid_target">remote 名称或仓库路径无效</string>
+    <string name="rootbackup_status_invalid_path">附加备份路径无效</string>
+    <string name="rootbackup_status_runner_missing">尚未安装备份脚本</string>
+    <string name="rootbackup_status_run_started">已在后台启动备份</string>
+    <string name="rootbackup_status_check_started">已在后台启动仓库校验</string>
+    <string name="rootbackup_status_scheduler_started">调度器已启动</string>
+    <string name="rootbackup_status_scheduler_stopped">调度器已停止</string>
+    <string name="rootbackup_status_action_failed">操作失败</string>
+
+    <!-- Item options -->
+    <string name="rootbackup_opt_schedule">每日定时增量备份</string>
+    <string name="rootbackup_opt_schedule_help">通过 Magisk service.d 每天自动生成一次端到端加密快照。</string>
+    <string name="rootbackup_opt_require_ac">仅插电时自动备份</string>
+    <string name="rootbackup_opt_require_ac_help">仅在连接外部电源时执行定时备份。</string>
+    <string name="rootbackup_opt_require_wifi">仅 Wi-Fi 下自动备份</string>
+    <string name="rootbackup_opt_require_wifi_help">Wi-Fi 未连接时跳过定时备份。</string>
+    <string name="rootbackup_opt_nas">备份到 NAS</string>
+    <string name="rootbackup_opt_nas_help">将加密快照同步至已配置的 NAS SFTP/SMB remote。</string>
+    <string name="rootbackup_opt_cloud">备份到云端硬盘</string>
+    <string name="rootbackup_opt_cloud_help">将加密快照同步至已配置的 Google Drive / OneDrive remote。</string>
+</resources>
