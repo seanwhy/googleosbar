@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -138,7 +139,7 @@ object KeyLightItem : ItemType("keylight", R.string.item_keylight_title, Sym.BAC
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = title })
             }
             if (rootKbdAvailable()) {
-                val snap = HardwareController.snapshot.value
+                val snap by HardwareController.snapshot.collectAsState()
                 val pct = ((level ?: 0f) * 100f).roundToInt()
                 MenuNote(stringResource(R.string.hardware_kbd_sysfs_note, pct))
                 val autoOff = snap.touchpad.config.kbdAutoOffSec

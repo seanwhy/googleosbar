@@ -1771,6 +1771,8 @@ object RemoteKeyboardItem : ItemType(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val grabActive by HardwareKbdGrab.activeState.collectAsState()
+                            val grabLabel = stringResource(R.string.hardware_kbd_grab_active)
                             val statsText = stringResource(
                                 R.string.keyboard_banner_stats,
                                 active.sentKeyCount,
@@ -1781,9 +1783,9 @@ object RemoteKeyboardItem : ItemType(
                                     append(shortChannelBadge(active))
                                     append(" · ")
                                     append(active.activeChannelLabel)
-                                    if (HardwareKbdGrab.activeState.value) {
+                                    if (grabActive) {
                                         append(" · ")
-                                        append(stringResource(R.string.hardware_kbd_grab_active))
+                                        append(grabLabel)
                                     }
                                     append(" · ")
                                     append(statsText)
