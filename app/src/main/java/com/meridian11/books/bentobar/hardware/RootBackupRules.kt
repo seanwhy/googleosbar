@@ -527,30 +527,30 @@ object RootBackupRules {
                 ns_tmp="${'$'}TMP_DIR/ns_${'$'}${'$'}"
                 mkdir -p "${'$'}ns_tmp"
                 "${'$'}BUSYBOX" unshare -m sh -c '
-                    NS_TMP="$1"; shift
-                    SSL_DIR="$1"; shift
-                    RESOLV_SRC="$1"; shift
-                    export SSL_CERT_DIR="$SSL_DIR"
+                    NS_TMP="${'$'}1"; shift
+                    SSL_DIR="${'$'}1"; shift
+                    RESOLV_SRC="${'$'}1"; shift
+                    export SSL_CERT_DIR="${'$'}SSL_DIR"
                     mount --make-rprivate / 2>/dev/null || true
-                    if mount -t tmpfs tmpfs "$NS_TMP" 2>/dev/null; then
-                        mkdir -p "$NS_TMP/u" "$NS_TMP/w"
-                        if [ -r "$RESOLV_SRC" ]; then
-                            cp "$RESOLV_SRC" "$NS_TMP/u/resolv.conf" 2>/dev/null || true
+                    if mount -t tmpfs tmpfs "${'$'}NS_TMP" 2>/dev/null; then
+                        mkdir -p "${'$'}NS_TMP/u" "${'$'}NS_TMP/w"
+                        if [ -r "${'$'}RESOLV_SRC" ]; then
+                            cp "${'$'}RESOLV_SRC" "${'$'}NS_TMP/u/resolv.conf" 2>/dev/null || true
                         else
-                            printf "nameserver 223.5.5.5\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n" > "$NS_TMP/u/resolv.conf"
+                            printf "nameserver 223.5.5.5\nnameserver 1.1.1.1\nnameserver 8.8.8.8\n" > "${'$'}NS_TMP/u/resolv.conf"
                         fi
-                        if mount -t overlay overlay -o "lowerdir=/system/etc,upperdir=$NS_TMP/u,workdir=$NS_TMP/w" /system/etc 2>/dev/null; then
-                            "$@"
-                            rc=$?
+                        if mount -t overlay overlay -o "lowerdir=/system/etc,upperdir=${'$'}NS_TMP/u,workdir=${'$'}NS_TMP/w" /system/etc 2>/dev/null; then
+                            "${'$'}@"
+                            rc=${'$'}?
                             umount /system/etc 2>/dev/null || true
-                            umount "$NS_TMP" 2>/dev/null || true
-                            rmdir "$NS_TMP" 2>/dev/null || true
-                            exit $rc
+                            umount "${'$'}NS_TMP" 2>/dev/null || true
+                            rmdir "${'$'}NS_TMP" 2>/dev/null || true
+                            exit ${'$'}rc
                         fi
-                        umount "$NS_TMP" 2>/dev/null || true
+                        umount "${'$'}NS_TMP" 2>/dev/null || true
                     fi
-                    rmdir "$NS_TMP" 2>/dev/null || true
-                    "$@"
+                    rmdir "${'$'}NS_TMP" 2>/dev/null || true
+                    "${'$'}@"
                 ' _ "${'$'}ns_tmp" "${'$'}cert_dir" "${'$'}resolv_src" "${'$'}@"
                 rc=${'$'}?
                 rm -rf "${'$'}ns_tmp" 2>/dev/null || true
