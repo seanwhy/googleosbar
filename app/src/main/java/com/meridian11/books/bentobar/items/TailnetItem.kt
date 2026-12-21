@@ -3,47 +3,66 @@ package com.meridian11.books.bentobar.items
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.ui.BentoGroup
 import com.meridian11.books.bentobar.ui.BentoSplitPane
+import com.meridian11.books.bentobar.ui.CompactIconActionButton
+import com.meridian11.books.bentobar.ui.CompactIconButton
 import com.meridian11.books.bentobar.ui.InlineBanner
 import com.meridian11.books.bentobar.ui.KeyValueRow
-import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
 import com.meridian11.books.bentobar.ui.MenuScaffold
+import com.meridian11.books.bentobar.ui.ModePillRow
 import com.meridian11.books.bentobar.ui.PopupTone
 import com.meridian11.books.bentobar.ui.ScrollListPane
 import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.util.Sym
+import com.meridian11.books.bentobar.util.SymIcon
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -309,6 +328,7 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
         val snap by TailnetController.state.collectAsState()
         var showLogs by remember { mutableStateOf(false) }
         var enrollCode by remember { mutableStateOf("") }
+        var nodeTab by rememberSaveable { mutableIntStateOf(0) }
 
         val vps = snap.vpsSummary
         val vmTailnet = snap.vmStatus?.tailnet
@@ -364,21 +384,35 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
             } else null,
         ) {
             val displayNodes = buildDisplayNodes(vps, vmTailnet)
+            val onlineNodes = displayNodes.filter { it.online }
+            val offlineNodes = displayNodes.filter { !it.online }
+            val visibleNodes = if (nodeTab == 0) onlineNodes else offlineNodes
+            val emptyNodesText = when {
+                displayNodes.isEmpty() && !snap.identityRegistered && !snap.vmReachable ->
+                    stringResource(R.string.tailnet_nodes_unconfigured)
+                displayNodes.isEmpty() -> stringResource(R.string.tailnet_nodes_empty)
+                nodeTab == 0 -> stringResource(R.string.tailnet_nodes_online_empty)
+                else -> stringResource(R.string.tailnet_nodes_offline_empty)
+            }
             BentoSplitPane(
-                leftWeight = 1.15f,
-                rightWeight = 0.9f,
+                leftWeight = 1.1f,
+                rightWeight = 0.95f,
                 left = {
                     BentoGroup(title = stringResource(R.string.tailnet_section_nodes, displayNodes.size)) {
+                        ModePillRow(
+                            labels = listOf(
+                                stringResource(R.string.tailnet_tab_online, onlineNodes.size),
+                                stringResource(R.string.tailnet_tab_offline, offlineNodes.size),
+                            ),
+                            selected = nodeTab,
+                            onSelect = { nodeTab = it },
+                        )
                         ScrollListPane(
-                            isEmpty = displayNodes.isEmpty(),
-                            emptyText = if (!snap.identityRegistered && !snap.vmReachable) {
-                                stringResource(R.string.tailnet_nodes_unconfigured)
-                            } else {
-                                stringResource(R.string.tailnet_nodes_empty)
-                            },
+                            isEmpty = visibleNodes.isEmpty(),
+                            emptyText = emptyNodesText,
                         ) {
                             itemsIndexed(
-                                items = displayNodes,
+                                items = visibleNodes,
                                 key = { idx, it -> "$idx:${it.ip}:${it.name}" },
                             ) { _, node ->
                                 val nameLabel = node.displayName.ifBlank { node.name }.ifBlank { node.ip }
@@ -406,32 +440,72 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                                         append(serviceAlertText)
                                     }
                                 }.ifBlank { null }
-                                MenuEntry(
-                                    icon = if (node.online) Sym.CHECK_CIRCLE else Sym.CLOUD_OFF,
-                                    label = nameLabel,
-                                    sub = subLine,
-                                    detail = modeText,
-                                    trailing = if (node.ip.isNotBlank()) {
-                                        {
-                                            val copiedMsg = stringResource(R.string.tailnet_toast_copied_ip, node.ip)
-                                            SmallIconButton(
-                                                sym = Sym.CONTENT_COPY,
-                                                label = stringResource(R.string.tailnet_action_copy_ip),
-                                                onClick = {
-                                                    Env.copy(node.ip)
-                                                    Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
-                                                },
+                                val rowSource = remember { MutableInteractionSource() }
+                                val rowHovered by rowSource.collectIsHoveredAsState()
+                                val copiedMsg = stringResource(R.string.tailnet_toast_copied_ip, node.ip)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (rowHovered) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.Transparent)
+                                        .hoverable(rowSource)
+                                        .clickable(interactionSource = rowSource, indication = null) {
+                                            val targetUrl = node.sshUrl.takeIf { it.isNotBlank() }?.let { path ->
+                                                if (path.startsWith("http")) path else "${snap.dashboardUrl.trimEnd('/')}$path"
+                                            } ?: "${snap.dashboardUrl.trimEnd('/')}/tailnet"
+                                            openExternalUrl(targetUrl)
+                                            host.close()
+                                        }
+                                        .pointerHoverIcon(PointerIcon.Hand)
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    SymIcon(
+                                        if (node.online) Sym.CHECK_CIRCLE else Sym.CLOUD_OFF,
+                                        size = 15.sp,
+                                        filled = node.online,
+                                        color = if (node.online) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = nameLabel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (!subLine.isNullOrBlank()) {
+                                            Text(
+                                                text = subLine,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                color = if (node.serviceAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                    } else null,
-                                    onClick = {
-                                        val targetUrl = node.sshUrl.takeIf { it.isNotBlank() }?.let { path ->
-                                            if (path.startsWith("http")) path else "${snap.dashboardUrl.trimEnd('/')}$path"
-                                        } ?: "${snap.dashboardUrl.trimEnd('/')}/tailnet"
-                                        openExternalUrl(targetUrl)
-                                        host.close()
-                                    },
-                                )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = modeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                    if (node.ip.isNotBlank()) {
+                                        Spacer(Modifier.width(2.dp))
+                                        CompactIconButton(
+                                            sym = Sym.CONTENT_COPY,
+                                            label = stringResource(R.string.tailnet_action_copy_ip),
+                                            onClick = {
+                                                Env.copy(node.ip)
+                                                Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -509,49 +583,45 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                FilledTonalButton(
+                                CompactIconActionButton(
+                                    sym = if (agent.active) Sym.STOP else Sym.PLAY_ARROW,
+                                    label = stringResource(if (agent.active) R.string.tailnet_btn_stop else R.string.tailnet_btn_start),
+                                    enabled = !snap.acting && agent.binaryExists,
+                                    danger = agent.active,
+                                    emphasized = !agent.active,
+                                    modifier = Modifier.weight(1f),
                                     onClick = { TailnetController.runAction(if (agent.active) "stop" else "start") },
+                                )
+                                CompactIconActionButton(
+                                    sym = Sym.RESTART_ALT,
+                                    label = stringResource(R.string.tailnet_btn_restart),
                                     enabled = !snap.acting && agent.binaryExists,
                                     modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        stringResource(if (agent.active) R.string.tailnet_btn_stop else R.string.tailnet_btn_start),
-                                        maxLines = 1,
-                                    )
-                                }
-                                FilledTonalButton(
                                     onClick = { TailnetController.runAction("restart") },
-                                    enabled = !snap.acting && agent.binaryExists,
+                                )
+                                CompactIconActionButton(
+                                    sym = Sym.UPDATE,
+                                    label = stringResource(R.string.tailnet_btn_check_update),
+                                    enabled = !snap.acting,
                                     modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(stringResource(R.string.tailnet_btn_restart), maxLines = 1)
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                OutlinedButton(
                                     onClick = { TailnetController.runAction("check_update") },
+                                )
+                                CompactIconActionButton(
+                                    sym = Sym.DOWNLOADING,
+                                    label = stringResource(R.string.tailnet_btn_upgrade),
                                     enabled = !snap.acting,
+                                    emphasized = snap.updateReply?.hasUpdate == true,
                                     modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(stringResource(R.string.tailnet_btn_check_update), maxLines = 1)
-                                }
-                                FilledTonalButton(
                                     onClick = { TailnetController.runAction("upgrade") },
-                                    enabled = !snap.acting,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(stringResource(R.string.tailnet_btn_upgrade), maxLines = 1)
-                                }
+                                )
                                 if (agent.hasBackup) {
-                                    OutlinedButton(
-                                        onClick = { TailnetController.runAction("rollback") },
+                                    CompactIconActionButton(
+                                        sym = Sym.HISTORY,
+                                        label = stringResource(R.string.tailnet_btn_rollback),
                                         enabled = !snap.acting,
-                                    ) {
-                                        Text(stringResource(R.string.tailnet_btn_rollback), maxLines = 1)
-                                    }
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { TailnetController.runAction("rollback") },
+                                    )
                                 }
                             }
 

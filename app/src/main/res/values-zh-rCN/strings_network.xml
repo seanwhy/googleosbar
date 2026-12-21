@@ -51,6 +51,7 @@
     <string name="network_apps_sampling">正在采样实时流量…</string>
     <string name="network_apps_idle">当前无活跃流量</string>
     <string name="network_apps_stop">强行停止 %1$s</string>
+    <string name="network_apps_system">系统受保护进程</string>
 
     <string name="network_ports_title">活跃连接与端口</string>
     <string name="network_ports_summary_fmt">TCP %1$d · UDP %2$d · 监听 %3$d</string>

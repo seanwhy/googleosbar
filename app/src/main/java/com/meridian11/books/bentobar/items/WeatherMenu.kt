@@ -367,7 +367,6 @@ private fun ForecastBody(f: Forecast) {
                 HourStrip(f.hours)
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
     BentoSplitPane(
         leftWeight = 1.2f,

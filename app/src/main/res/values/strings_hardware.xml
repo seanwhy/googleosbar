@@ -62,6 +62,7 @@
     <string name="hardware_pw_top_title">Top processes</string>
     <string name="hardware_pw_top_help">Live CPU and memory leaders with safe force-stop for user apps.</string>
     <string name="hardware_pw_kill_btn">Stop</string>
+    <string name="hardware_pw_protected_proc">System process</string>
     <string name="hardware_pw_top_cpu">Top CPU</string>
     <string name="hardware_pw_top_mem">Top Memory</string>
     <string name="hardware_pw_ec_title">EC &amp; Charge Control</string>

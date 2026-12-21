@@ -59,6 +59,7 @@
     <string name="network_apps_sampling">Sampling live traffic…</string>
     <string name="network_apps_idle">No active traffic</string>
     <string name="network_apps_stop">Force stop %1$s</string>
+    <string name="network_apps_system">System process</string>
 
     <!-- Active connections & listening ports -->
     <string name="network_ports_title">Connections &amp; Ports</string>

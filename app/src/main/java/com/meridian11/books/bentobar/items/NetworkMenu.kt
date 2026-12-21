@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -270,7 +272,7 @@ private fun NetworkInterfacesGroup(ifaces: List<NetworkRules.IfaceStats>) {
         ifaces.take(5).forEach { iface ->
             val stateColor = if (iface.up) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(stateColor))
@@ -310,17 +312,23 @@ private fun NetworkTopAppsGroup(diag: NetworkRules.NetworkDiagSnapshot, host: Me
             when {
                 !diag.topAppsReady -> MenuNote(stringResource(R.string.network_apps_sampling))
                 diag.topApps.isEmpty() -> MenuNote(stringResource(R.string.network_apps_idle))
-                else -> diag.topApps.forEach { app ->
-                    CompactProcessRow(
-                        name = app.label,
-                        metric = stringResource(
-                            R.string.network_iface_rate_fmt,
-                            Fmt.rate(app.rxBps),
-                            Fmt.rate(app.txBps),
-                        ),
-                        stopLabel = if (app.stoppable) stringResource(R.string.network_apps_stop, app.label) else null,
-                        onStop = if (app.stoppable) { { NetworkDiagController.forceStopPackage(app.pkg) } } else null,
-                    )
+                else -> {
+                    val protectedLabel = stringResource(R.string.network_apps_system)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        diag.topApps.forEach { app ->
+                            CompactProcessRow(
+                                name = app.label,
+                                metric = stringResource(
+                                    R.string.network_iface_rate_fmt,
+                                    Fmt.rate(app.rxBps),
+                                    Fmt.rate(app.txBps),
+                                ),
+                                stopLabel = if (app.stoppable) stringResource(R.string.network_apps_stop, app.label) else null,
+                                onStop = if (app.stoppable) { { NetworkDiagController.forceStopPackage(app.pkg) } } else null,
+                                protectedLabel = protectedLabel,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -378,7 +386,7 @@ private fun NetworkQuickOpsGroup(diag: NetworkRules.NetworkDiagSnapshot) {
         }
         val copiedExit = stringResource(R.string.network_copied_toast, exit.ip)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
@@ -408,6 +416,8 @@ private fun NetworkQuickOpsGroup(diag: NetworkRules.NetworkDiagSnapshot) {
             OutlinedButton(
                 onClick = { NetworkDiagController.queryExitIp() },
                 enabled = !exit.loading,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 30.dp),
             ) {
                 Text(
                     stringResource(
@@ -684,7 +694,7 @@ private fun HopRow(label: String, hop: NetworkRules.HopResult) {
         else -> MaterialTheme.colorScheme.onSurface
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

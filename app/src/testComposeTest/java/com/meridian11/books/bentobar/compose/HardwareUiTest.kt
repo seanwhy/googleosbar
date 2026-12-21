@@ -285,7 +285,7 @@ class HardwareUiTest {
     @Test
     fun popupMenuShowsRootPromptAndQuickControls() {
         val layout = PopupLayoutRules.resolve(
-            PopupSpec.grid(540),
+            PopupSpec.grid(600),
             screenWidthDp = 1180,
             screenHeightDp = 900,
             barBottomDp = 36,

@@ -43,10 +43,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.meridian11.books.bentobar.util.Sym
@@ -80,7 +83,7 @@ fun MenuScaffold(
     onSelectTab: ((Int) -> Unit)? = null,
     banner: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
-    body: @Composable (PopupLayout) -> Unit,
+    body: @Composable ColumnScope.(PopupLayout) -> Unit,
 ) {
     val layout = LocalPopupLayout.current
     DropColumn(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -154,7 +157,10 @@ fun MenuScaffold(
         }
 
         // Block 2: Adaptive Bento body
-        Box(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             body(layout)
         }
 
@@ -491,18 +497,18 @@ fun ToggleTile(
                 onValueChange = { onClick() },
             )
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        SymIcon(icon, size = 18.sp, filled = checked, color = fg)
+        SymIcon(icon, size = 16.sp, filled = checked, color = fg)
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium.copy(lineHeight = 15.sp),
                 fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
                 color = fg,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -558,18 +564,18 @@ fun QuickActionTile(
                 onClick = onClick,
             )
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        SymIcon(icon, size = 18.sp, color = fg)
+        SymIcon(icon, size = 16.sp, color = fg)
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium.copy(lineHeight = 15.sp),
                 fontWeight = FontWeight.Medium,
                 color = fg,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!subtitle.isNullOrBlank()) {
@@ -684,7 +690,7 @@ fun KeyValueRow(
     } else {
         modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
     }
     Row(rowMod, verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -743,7 +749,126 @@ fun ScrollListPane(
     )
 }
 
-/** Single-row process/app usage entry with optional inline stop button. */
+/** Compact fixed-size icon button without 48dp minimum interactive bloat, for dense rows. */
+@Composable
+fun CompactIconButton(
+    sym: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: Dp = 26.dp,
+    iconSize: TextUnit = 15.sp,
+    tint: Color? = null,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(7.dp)
+    val bg = when {
+        !enabled -> Color.Transparent
+        hovered || focused -> scheme.onSurface.copy(alpha = 0.12f)
+        else -> Color.Transparent
+    }
+    val fg = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.34f)
+        tint != null -> tint
+        else -> scheme.onSurfaceVariant
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .popupFocusRing(focused, shape)
+            .clip(shape)
+            .background(bg)
+            .hoverable(source, enabled = enabled)
+            .clickable(
+                enabled = enabled,
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        SymIcon(sym, size = iconSize, color = fg)
+    }
+}
+
+/** Compact vertical icon+caption button intended for equal-width single-row action bars. */
+@Composable
+fun CompactIconActionButton(
+    sym: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    emphasized: Boolean = false,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    val baseBg = when {
+        !enabled -> scheme.surfaceContainerHigh.copy(alpha = 0.45f)
+        danger -> scheme.errorContainer.copy(alpha = 0.85f)
+        emphasized -> scheme.primaryContainer
+        else -> scheme.surfaceContainerHigh
+    }
+    val bg = when {
+        !enabled -> baseBg
+        hovered || focused -> when {
+            danger -> scheme.errorContainer
+            emphasized -> scheme.primaryContainer.copy(alpha = 0.88f)
+            else -> scheme.surfaceContainerHighest
+        }
+        else -> baseBg
+    }
+    val fg = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.38f)
+        danger -> scheme.onErrorContainer
+        emphasized -> scheme.onPrimaryContainer
+        else -> scheme.onSurface
+    }
+    Column(
+        modifier = modifier
+            .heightIn(min = 42.dp)
+            .popupFocusRing(focused, shape)
+            .clip(shape)
+            .background(bg)
+            .hoverable(source, enabled = enabled)
+            .clickable(
+                enabled = enabled,
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 4.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        SymIcon(sym, size = 18.sp, color = fg)
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Single-row process/app usage entry with aligned trailing stop slot. */
 @Composable
 fun CompactProcessRow(
     name: String,
@@ -753,9 +878,14 @@ fun CompactProcessRow(
     metricColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     stopLabel: String? = null,
     onStop: (() -> Unit)? = null,
+    reserveStopSlot: Boolean = true,
+    protectedLabel: String? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 26.dp)
+            .padding(horizontal = 4.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -785,9 +915,35 @@ fun CompactProcessRow(
             color = metricColor,
             maxLines = 1,
         )
-        if (onStop != null && stopLabel != null) {
-            Spacer(Modifier.width(2.dp))
-            SmallIconButton(sym = Sym.STOP, label = stopLabel, onClick = onStop)
+        if (reserveStopSlot || (onStop != null && stopLabel != null)) {
+            Spacer(Modifier.width(4.dp))
+            if (onStop != null && stopLabel != null) {
+                CompactIconButton(
+                    sym = Sym.STOP,
+                    label = stopLabel,
+                    size = 24.dp,
+                    iconSize = 14.sp,
+                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                    onClick = onStop,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .semantics {
+                            if (!protectedLabel.isNullOrBlank()) {
+                                contentDescription = protectedLabel
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SymIcon(
+                        Sym.LOCK,
+                        size = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.34f),
+                    )
+                }
+            }
         }
     }
 }

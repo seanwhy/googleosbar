@@ -62,6 +62,7 @@
     <string name="hardware_pw_top_title">高占用进程</string>
     <string name="hardware_pw_top_help">实时显示 CPU 与内存前 5 进程，支持一键强停用户应用。</string>
     <string name="hardware_pw_kill_btn">强停</string>
+    <string name="hardware_pw_protected_proc">系统受保护进程</string>
     <string name="hardware_pw_top_cpu">CPU 占用前 5</string>
     <string name="hardware_pw_top_mem">内存占用前 5</string>
     <string name="hardware_pw_ec_title">EC 与充电控制</string>

@@ -24,8 +24,8 @@ object HardwareItem : ItemType(
 ) {
     override val group: ItemGroup = ItemGroup.TOOLS
     override val refreshMs: Long = 10_000L
-    override val menuWidthDp: Int = 540
-    override val popupSpec: PopupSpec = PopupSpec.grid(540)
+    override val menuWidthDp: Int = 600
+    override val popupSpec: PopupSpec = PopupSpec.grid(600)
 
     override fun state(item: ItemConfig): ItemState {
         val snap = HardwareController.snapshot.value

@@ -1233,6 +1233,7 @@ internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
                 // Card 3: Touchpad gestures
                 BentoGroup(title = stringResource(R.string.hardware_group_touchpad)) {
                     BentoGridRow(
+                        gap = 6.dp,
                         first = {
                             ToggleTile(
                                 icon = Sym.TRACKPAD_INPUT,
@@ -1280,6 +1281,7 @@ internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
                         onSelect = { HardwareController.setLightbarMode(lbModes[it]) },
                     )
                     BentoGridRow(
+                        gap = 6.dp,
                         first = {
                             ToggleTile(
                                 icon = Sym.BOLT,
@@ -1315,6 +1317,7 @@ private fun HardwareQuickOpsCard(suGranted: Boolean, host: MenuHost) {
     val bkSnap by RootBackupController.snapshot.collectAsState()
     BentoGroup(title = stringResource(R.string.hardware_group_tools)) {
         BentoGridRow(
+            gap = 6.dp,
             first = {
                 QuickActionTile(
                     icon = Sym.WYSIWYG,

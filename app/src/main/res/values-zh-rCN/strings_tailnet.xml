@@ -43,8 +43,12 @@
 
     <!-- Tailscale nodes section -->
     <string name="tailnet_section_nodes">Tailscale 节点 (%1$d)</string>
+    <string name="tailnet_tab_online">在线 (%1$d)</string>
+    <string name="tailnet_tab_offline">离线 (%1$d)</string>
     <string name="tailnet_nodes_unconfigured">尚未配置 NetTransfer 身份且未连接本地 Linux 守护进程。</string>
     <string name="tailnet_nodes_empty">暂无可显示的节点信息。</string>
+    <string name="tailnet_nodes_online_empty">暂无在线节点。</string>
+    <string name="tailnet_nodes_offline_empty">暂无离线节点。</string>
     <string name="tailnet_node_offline">离线</string>
     <string name="tailnet_node_direct_rtt">%1$dms · 直连</string>
     <string name="tailnet_node_direct">直连</string>

@@ -2,6 +2,8 @@ package com.meridian11.books.bentobar.items
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -212,14 +214,18 @@ object CpuItem : ItemType("cpu", R.string.item_cpu_title, Sym.MEMORY, R.string.i
             }
             if (hw.topCpu.isNotEmpty()) {
                 BentoGroup(title = stringResource(R.string.hardware_pw_top_cpu)) {
-                    hw.topCpu.take(5).forEach { proc ->
-                        val shortName = proc.name.substringAfterLast('.')
-                        CompactProcessRow(
-                            name = shortName,
-                            metric = String.format(Locale.ROOT, "%.1f%%", proc.cpuPct),
-                            stopLabel = if (proc.isStoppablePackage) "${stringResource(R.string.hardware_pw_kill_btn)} $shortName" else null,
-                            onStop = if (proc.isStoppablePackage) { { HardwareController.forceStopPackage(proc.name) } } else null,
-                        )
+                    val protectedLabel = stringResource(R.string.hardware_pw_protected_proc)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        hw.topCpu.take(5).forEach { proc ->
+                            val shortName = proc.name.substringAfterLast('.')
+                            CompactProcessRow(
+                                name = shortName,
+                                metric = String.format(Locale.ROOT, "%.1f%%", proc.cpuPct),
+                                stopLabel = if (proc.isStoppablePackage) "${stringResource(R.string.hardware_pw_kill_btn)} $shortName" else null,
+                                onStop = if (proc.isStoppablePackage) { { HardwareController.forceStopPackage(proc.name) } } else null,
+                                protectedLabel = protectedLabel,
+                            )
+                        }
                     }
                 }
             }

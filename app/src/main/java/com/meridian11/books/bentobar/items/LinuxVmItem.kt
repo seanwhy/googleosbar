@@ -1,6 +1,11 @@
 package com.meridian11.books.bentobar.items
 
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,9 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,17 +34,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.ui.BentoGroup
 import com.meridian11.books.bentobar.ui.BentoSplitPane
+import com.meridian11.books.bentobar.ui.CompactIconButton
 import com.meridian11.books.bentobar.ui.InlineBanner
-import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
 import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.ModePillRow
@@ -46,6 +60,7 @@ import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.ui.StatTile
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.util.Sym
+import com.meridian11.books.bentobar.util.SymIcon
 
 /**
  * Status bar item for managing allowlisted systemd services inside the local
@@ -220,8 +235,8 @@ internal fun LinuxVmPopupMenu(host: MenuHost) {
                 val vm = snap.vm
                 val editingAllowlist = rightTab == 1
                 BentoSplitPane(
-                    leftWeight = 1.0f,
-                    rightWeight = 1.05f,
+                    leftWeight = 1.15f,
+                    rightWeight = 0.90f,
                     left = {
                         // Compact 3-up VM KPI strip
                         if (vm.hostname.isNotBlank() || vm.uptimeSec > 0L || vm.memTotalMb > 0L || vm.load1m > 0.0 || vm.diskUsedPct > 0) {
@@ -294,60 +309,14 @@ internal fun LinuxVmPopupMenu(host: MenuHost) {
                                         else -> Sym.PAUSE_CIRCLE
                                     }
 
-                                    MenuEntry(
-                                        icon = statusIcon,
-                                        label = svc.unit,
+                                    LinuxVmServiceRow(
+                                        svc = svc,
                                         sub = sub,
-                                        trailing = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                if (svc.installed && !svc.active) {
-                                                    SmallIconButton(
-                                                        sym = Sym.PLAY_ARROW,
-                                                        label = stringResource(R.string.linuxvm_action_start, svc.unit),
-                                                        enabled = !busy,
-                                                        onClick = { LinuxVmController.performServiceAction(svc.unit, "start") },
-                                                    )
-                                                }
-                                                if (svc.installed && svc.active && !svc.selfDaemon) {
-                                                    SmallIconButton(
-                                                        sym = Sym.STOP,
-                                                        label = stringResource(R.string.linuxvm_action_stop, svc.unit),
-                                                        enabled = !busy,
-                                                        onClick = { LinuxVmController.performServiceAction(svc.unit, "stop") },
-                                                    )
-                                                }
-                                                if (svc.installed) {
-                                                    SmallIconButton(
-                                                        sym = Sym.RESTART_ALT,
-                                                        label = stringResource(R.string.linuxvm_action_restart, svc.unit),
-                                                        enabled = !busy,
-                                                        onClick = { LinuxVmController.performServiceAction(svc.unit, "restart") },
-                                                    )
-                                                    SmallIconButton(
-                                                        sym = Sym.DESCRIPTION,
-                                                        label = stringResource(R.string.linuxvm_action_logs, svc.unit),
-                                                        enabled = true,
-                                                        onClick = {
-                                                            rightTab = 0
-                                                            if (snap.selectedLogUnit == svc.unit) {
-                                                                LinuxVmController.closeLogs()
-                                                            } else {
-                                                                LinuxVmController.openLogs(svc.unit)
-                                                            }
-                                                        },
-                                                    )
-                                                }
-                                                if (editingAllowlist) {
-                                                    SmallIconButton(
-                                                        sym = Sym.CLOSE,
-                                                        label = stringResource(R.string.linuxvm_action_remove_unit, svc.unit),
-                                                        enabled = !busy,
-                                                        onClick = { LinuxVmController.removeAllowlist(svc.unit) },
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
+                                        statusIcon = statusIcon,
+                                        selected = snap.selectedLogUnit == svc.unit,
+                                        busy = busy,
+                                        editingAllowlist = editingAllowlist,
+                                        onToggleLogs = {
                                             if (svc.installed) {
                                                 rightTab = 0
                                                 if (snap.selectedLogUnit == svc.unit) {
@@ -390,27 +359,29 @@ internal fun LinuxVmPopupMenu(host: MenuHost) {
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        SmallIconButton(
-                                            sym = Sym.REFRESH,
-                                            label = stringResource(R.string.linuxvm_logs_refresh),
-                                            enabled = !snap.logsLoading,
-                                            onClick = { LinuxVmController.openLogs(logUnit) },
-                                        )
-                                        val copiedMsg = stringResource(R.string.linuxvm_toast_logs_copied)
-                                        SmallIconButton(
-                                            sym = Sym.CONTENT_COPY,
-                                            label = stringResource(R.string.linuxvm_logs_copy),
-                                            enabled = snap.logs.isNotEmpty(),
-                                            onClick = {
-                                                Env.copy(snap.logs.joinToString("\n"))
-                                                Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
-                                            },
-                                        )
-                                        SmallIconButton(
-                                            sym = Sym.CLOSE,
-                                            label = stringResource(R.string.linuxvm_logs_close),
-                                            onClick = { LinuxVmController.closeLogs() },
-                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            CompactIconButton(
+                                                sym = Sym.REFRESH,
+                                                label = stringResource(R.string.linuxvm_logs_refresh),
+                                                enabled = !snap.logsLoading,
+                                                onClick = { LinuxVmController.openLogs(logUnit) },
+                                            )
+                                            val copiedMsg = stringResource(R.string.linuxvm_toast_logs_copied)
+                                            CompactIconButton(
+                                                sym = Sym.CONTENT_COPY,
+                                                label = stringResource(R.string.linuxvm_logs_copy),
+                                                enabled = snap.logs.isNotEmpty(),
+                                                onClick = {
+                                                    Env.copy(snap.logs.joinToString("\n"))
+                                                    Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
+                                                },
+                                            )
+                                            CompactIconButton(
+                                                sym = Sym.CLOSE,
+                                                label = stringResource(R.string.linuxvm_logs_close),
+                                                onClick = { LinuxVmController.closeLogs() },
+                                            )
+                                        }
                                     }
                                     when {
                                         snap.logsLoading -> MenuNote(stringResource(R.string.linuxvm_logs_loading))
@@ -497,6 +468,109 @@ internal fun LinuxVmPopupMenu(host: MenuHost) {
                             }
                         }
                     },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinuxVmServiceRow(
+    svc: VmServiceInfo,
+    sub: String,
+    statusIcon: String,
+    selected: Boolean,
+    busy: Boolean,
+    editingAllowlist: Boolean,
+    onToggleLogs: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val scheme = MaterialTheme.colorScheme
+    val statusColor = when {
+        !svc.installed -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
+        svc.active -> scheme.primary
+        svc.state.equals("failed", ignoreCase = true) -> scheme.error
+        else -> scheme.onSurfaceVariant
+    }
+    val rowBg = when {
+        selected -> scheme.primaryContainer.copy(alpha = 0.55f)
+        hovered -> scheme.onSurface.copy(alpha = 0.08f)
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 38.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(rowBg)
+            .hoverable(source, enabled = svc.installed)
+            .clickable(enabled = svc.installed, interactionSource = source, indication = null, onClick = onToggleLogs)
+            .then(if (svc.installed) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SymIcon(statusIcon, size = 15.sp, filled = svc.active, color = statusColor)
+        Spacer(Modifier.width(6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = svc.unit,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = sub,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (svc.installed && !svc.active) {
+                CompactIconButton(
+                    sym = Sym.PLAY_ARROW,
+                    label = stringResource(R.string.linuxvm_action_start, svc.unit),
+                    enabled = !busy,
+                    onClick = { LinuxVmController.performServiceAction(svc.unit, "start") },
+                )
+            }
+            if (svc.installed && svc.active && !svc.selfDaemon) {
+                CompactIconButton(
+                    sym = Sym.STOP,
+                    label = stringResource(R.string.linuxvm_action_stop, svc.unit),
+                    enabled = !busy,
+                    tint = scheme.error.copy(alpha = 0.85f),
+                    onClick = { LinuxVmController.performServiceAction(svc.unit, "stop") },
+                )
+            }
+            if (svc.installed) {
+                CompactIconButton(
+                    sym = Sym.RESTART_ALT,
+                    label = stringResource(R.string.linuxvm_action_restart, svc.unit),
+                    enabled = !busy,
+                    onClick = { LinuxVmController.performServiceAction(svc.unit, "restart") },
+                )
+                CompactIconButton(
+                    sym = Sym.DESCRIPTION,
+                    label = stringResource(R.string.linuxvm_action_logs, svc.unit),
+                    enabled = true,
+                    onClick = onToggleLogs,
+                )
+            }
+            if (editingAllowlist) {
+                CompactIconButton(
+                    sym = Sym.CLOSE,
+                    label = stringResource(R.string.linuxvm_action_remove_unit, svc.unit),
+                    enabled = !busy,
+                    onClick = { LinuxVmController.removeAllowlist(svc.unit) },
                 )
             }
         }

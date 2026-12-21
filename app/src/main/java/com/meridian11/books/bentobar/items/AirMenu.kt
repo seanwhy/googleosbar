@@ -224,28 +224,35 @@ private fun AirLive(
             }
         },
     ) {
-        if (aqi != null || uv != null) {
+        if (aqi != null && uv != null) {
             BentoGridRow(
                 first = {
-                    if (aqi != null) {
-                        StatTile(
-                            label = stringResource(if (aqi.eu) R.string.air_scale_eu else R.string.air_scale_us),
-                            value = "${aqi.value}",
-                            sub = band,
-                        )
-                    }
+                    StatTile(
+                        label = stringResource(if (aqi.eu) R.string.air_scale_eu else R.string.air_scale_us),
+                        value = "${aqi.value}",
+                        sub = band,
+                    )
                 },
                 second = {
-                    if (uv != null) {
-                        StatTile(
-                            label = stringResource(R.string.air_uv_index),
-                            value = uv,
-                            sub = listOfNotNull(uvBand, r.uvMax?.let { "${stringResource(R.string.air_uv_peak)} ${AirRules.formatUv(it)}" }).joinToString(" · "),
-                        )
-                    }
+                    StatTile(
+                        label = stringResource(R.string.air_uv_index),
+                        value = uv,
+                        sub = listOfNotNull(uvBand, r.uvMax?.let { "${stringResource(R.string.air_uv_peak)} ${AirRules.formatUv(it)}" }).joinToString(" · "),
+                    )
                 },
             )
-            Spacer(Modifier.height(6.dp))
+        } else if (aqi != null) {
+            StatTile(
+                label = stringResource(if (aqi.eu) R.string.air_scale_eu else R.string.air_scale_us),
+                value = "${aqi.value}",
+                sub = band,
+            )
+        } else if (uv != null) {
+            StatTile(
+                label = stringResource(R.string.air_uv_index),
+                value = uv,
+                sub = listOfNotNull(uvBand, r.uvMax?.let { "${stringResource(R.string.air_uv_peak)} ${AirRules.formatUv(it)}" }).joinToString(" · "),
+            )
         }
         BentoGroup {
             r.pm25?.let { InfoRow(stringResource(R.string.air_pm25), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }

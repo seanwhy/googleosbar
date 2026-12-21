@@ -3,17 +3,13 @@ package com.meridian11.books.bentobar.items
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
@@ -233,7 +229,6 @@ private fun <T> QuotaProblemSection(
     if (lastOk != null) {
         val h24 = DateFormat.is24HourFormat(LocalContext.current)
         val timeDesc = resolved.lastOkAtSec?.let { formatRecordAge(it, nowMs, h24) }
-        Spacer(Modifier.height(6.dp))
         BentoGroup(
             title = if (timeDesc != null) stringResource(R.string.aiusage_last_ok_with_time, timeDesc)
             else stringResource(R.string.aiusage_last_ok),
@@ -241,7 +236,6 @@ private fun <T> QuotaProblemSection(
             renderCached(lastOk)
         }
     } else if (!starting && problem != QuotaProblem.UNCONFIGURED) {
-        Spacer(Modifier.height(4.dp))
         MenuNote(stringResource(R.string.aiusage_no_history))
     }
 }
@@ -291,7 +285,6 @@ private fun AiUsageTerminalOption() {
 private fun LiveUpdatedNote(epochSec: Long?, nowMs: Long) {
     if (epochSec == null || epochSec <= 0L) return
     val h24 = DateFormat.is24HourFormat(LocalContext.current)
-    Spacer(Modifier.height(6.dp))
     MenuNote(stringResource(R.string.aiusage_last_updated, formatRecordAge(epochSec, nowMs, h24)))
 }
 
@@ -335,7 +328,6 @@ private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historica
         )
     }
     if (ag.claude5h != null || ag.claudeWeekly != null) {
-        Spacer(Modifier.height(6.dp))
         BentoGroup(title = stringResource(R.string.aiusage_claude_gpt_models)) {
             BentoGridRow(
                 first = {

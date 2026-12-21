@@ -45,8 +45,12 @@
 
     <!-- Tailscale nodes section -->
     <string name="tailnet_section_nodes">Tailscale nodes (%1$d)</string>
+    <string name="tailnet_tab_online">Online (%1$d)</string>
+    <string name="tailnet_tab_offline">Offline (%1$d)</string>
     <string name="tailnet_nodes_unconfigured">NetTransfer identity is not configured and the local Linux daemon is not connected.</string>
     <string name="tailnet_nodes_empty">No node information available.</string>
+    <string name="tailnet_nodes_online_empty">No online nodes.</string>
+    <string name="tailnet_nodes_offline_empty">No offline nodes.</string>
     <string name="tailnet_node_offline">Offline</string>
     <string name="tailnet_node_direct_rtt">%1$dms · Direct</string>
     <string name="tailnet_node_direct">Direct</string>

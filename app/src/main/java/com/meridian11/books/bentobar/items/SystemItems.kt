@@ -10,6 +10,8 @@ import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
@@ -198,14 +200,18 @@ object MemoryItem : ItemType("memory", R.string.item_memory_title, Sym.MEMORY_AL
                 if (hw.topMem.isEmpty()) {
                     MenuNote(stringResource(R.string.usage_loading))
                 } else {
-                    hw.topMem.take(5).forEach { proc ->
-                        val shortName = proc.name.substringAfterLast('.')
-                        CompactProcessRow(
-                            name = shortName,
-                            metric = "${proc.rssKb / 1024L} MB",
-                            stopLabel = if (proc.isStoppablePackage) "${stringResource(R.string.hardware_pw_kill_btn)} $shortName" else null,
-                            onStop = if (proc.isStoppablePackage) { { HardwareController.forceStopPackage(proc.name) } } else null,
-                        )
+                    val protectedLabel = stringResource(R.string.hardware_pw_protected_proc)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        hw.topMem.take(5).forEach { proc ->
+                            val shortName = proc.name.substringAfterLast('.')
+                            CompactProcessRow(
+                                name = shortName,
+                                metric = "${proc.rssKb / 1024L} MB",
+                                stopLabel = if (proc.isStoppablePackage) "${stringResource(R.string.hardware_pw_kill_btn)} $shortName" else null,
+                                onStop = if (proc.isStoppablePackage) { { HardwareController.forceStopPackage(proc.name) } } else null,
+                                protectedLabel = protectedLabel,
+                            )
+                        }
                     }
                 }
             }
