@@ -211,4 +211,11 @@
     <string name="hardware_menu_lb_off">Lightbar: Off</string>
 
     <string name="hardware_item_options_help">Full tuning for all three modules is in Look under Hardware modules.</string>
+
+    <string name="hardware_group_power">Power &amp; performance</string>
+    <string name="hardware_group_lid_light">Lid awake &amp; lightbar</string>
+    <string name="hardware_group_touchpad">Touchpad gestures</string>
+    <string name="hardware_group_tools">Quick actions</string>
+    <string name="hardware_menu_ac_only">AC only when closed</string>
+    <string name="hardware_menu_demo_short">Preview sweep</string>
 </resources>

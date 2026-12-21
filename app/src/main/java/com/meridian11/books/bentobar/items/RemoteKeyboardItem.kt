@@ -46,23 +46,32 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.items
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.hardware.HardwareKbdGrab
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.BentoSplitPane
 import com.meridian11.books.bentobar.ui.ChipRow
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.FooterAction
 import com.meridian11.books.bentobar.ui.InfoRow
-import com.meridian11.books.bentobar.ui.MenuCard
+import com.meridian11.books.bentobar.ui.InlineBanner
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuScaffold
+import com.meridian11.books.bentobar.ui.ModePillRow
+import com.meridian11.books.bentobar.ui.PopupTone
+import com.meridian11.books.bentobar.ui.ScrollListPane
 import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.TextRow
-import com.meridian11.books.bentobar.ui.rememberTick
 import com.meridian11.books.bentobar.util.Sym
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -80,7 +89,8 @@ object RemoteKeyboardItem : ItemType(
     R.string.item_remote_keyboard_desc,
 ) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 370
+    override val menuWidthDp = 680
+    override val popupSpec = PopupSpec.workspace(680)
     override val canBeActive = true
     override val discreet = true
     override val trigger = Trigger(R.string.trigger_remote_keyboard, R.string.trigger_remote_keyboard_short)
@@ -1724,7 +1734,6 @@ object RemoteKeyboardItem : ItemType(
         runCatching { Env.plural(resId, count, count) }.getOrDefault(if (count == 1) oneFallback else otherFallback)
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { item, host ->
-        rememberTick()
         ensureInitialized()
         val id by identityState.collectAsState()
         val bridgeInfo by bridgeIdentityState.collectAsState()
@@ -1766,7 +1775,7 @@ object RemoteKeyboardItem : ItemType(
             else -> stringResource(R.string.keyboard_menu_sub_unregistered)
         }
 
-        MenuCard(
+        MenuScaffold(
             icon = iconNameForSession(session),
             title = stringResource(R.string.item_remote_keyboard_title),
             subtitle = subtitle,
@@ -1784,293 +1793,276 @@ object RemoteKeyboardItem : ItemType(
                     refreshDevices(quiet = false)
                 }
             },
-        ) {
-            // 1. Active mapping banner & one-click stop
-            if (session != null) {
-                val active = session!!
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.keyboard_banner_active, active.target.displayTitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val grabActive by HardwareKbdGrab.activeState.collectAsState()
-                            val grabLabel = stringResource(R.string.hardware_kbd_grab_active)
-                            val statsText = stringResource(
-                                R.string.keyboard_banner_stats,
-                                active.sentKeyCount,
-                                active.ackedKeyCount,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(shortChannelBadge(active))
-                                    append(" · ")
-                                    append(active.activeChannelLabel)
-                                    if (grabActive) {
-                                        append(" · ")
-                                        append(grabLabel)
-                                    }
-                                    append(" · ")
-                                    append(statsText)
-                                    if (active.lastKeyLabel.isNotBlank()) {
-                                        append(" (")
-                                        append(active.lastKeyLabel)
-                                        append(")")
-                                    }
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stringResource(R.string.keyboard_banner_exit_ways, exitShortcut.format()),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        FilledTonalButton(
-                            onClick = {
-                                stopMapping(
-                                    reason = Env.strOr(
-                                        R.string.keyboard_stop_manual,
-                                        "Remote keyboard mapping stopped manually",
-                                    ),
-                                )
-                            },
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            ),
-                        ) {
-                            Text(stringResource(R.string.keyboard_btn_stop_mapping), fontWeight = FontWeight.SemiBold)
-                        }
+            banner = when {
+                session != null -> {
+                    {
+                        ActiveMappingBannerLeaf(active = session!!, exitShortcut = exitShortcut)
                     }
-
-                    if (!active.targetReceiverReady && !active.target.keyboardActive) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(
-                                if (active.target.isMac) R.string.keyboard_hint_mac_receiver
-                                else R.string.keyboard_hint_win_receiver,
+                }
+                selectedTarget != null -> {
+                    {
+                        InlineBanner(
+                            title = stringResource(R.string.keyboard_entry_start_mapping, selectedTarget.displayTitle),
+                            subtitle = stringResource(
+                                R.string.keyboard_entry_start_mapping_sub,
+                                selectedTarget.platformLabel,
+                                exitShortcut.format(),
                             ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tone = PopupTone.NEUTRAL,
+                            icon = Sym.BOLT,
+                            action = {
+                                FilledTonalButton(
+                                    onClick = {
+                                        host.close()
+                                        startMapping(selectedTarget, item)
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.keyboard_device_detail_start), maxLines = 1)
+                                }
+                            },
                         )
                     }
                 }
-
-                // Quick text injection row while active (useful for pasting passwords / long strings)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = quickTypeText,
-                        onValueChange = { quickTypeText = it },
-                        label = { Text(stringResource(R.string.keyboard_quick_type_label)) },
-                        placeholder = { Text(stringResource(R.string.keyboard_quick_type_placeholder)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    FilledTonalButton(
-                        enabled = quickTypeText.isNotEmpty(),
-                        onClick = {
-                            val toSend = quickTypeText
-                            quickTypeText = ""
-                            sendTextAsKeystrokes(toSend)
-                        },
-                    ) {
-                        Text(stringResource(R.string.keyboard_btn_type_send))
-                    }
-                }
-                MenuEntry(
-                    icon = Sym.CONTENT_PASTE,
-                    label = stringResource(R.string.keyboard_entry_type_clipboard),
-                    sub = stringResource(R.string.keyboard_entry_type_clipboard_sub),
-                ) {
-                    val clip = CloudClipboardItem.readLocalClipboard()
-                    if (!clip.isNullOrEmpty()) {
-                        sendTextAsKeystrokes(clip)
-                    } else {
-                        toastOnMain(Env.strOr(R.string.keyboard_toast_clipboard_empty, "No text in local clipboard to type"))
-                    }
-                }
-                MenuDivider()
-            } else if (selectedTarget != null) {
-                // Quick start button for the currently selected target PC
-                MenuEntry(
-                    icon = Sym.BOLT,
-                    label = stringResource(R.string.keyboard_entry_start_mapping, selectedTarget.displayTitle),
-                    sub = stringResource(
-                        R.string.keyboard_entry_start_mapping_sub,
-                        selectedTarget.platformLabel,
-                        exitShortcut.format(),
-                    ),
-                ) {
-                    host.close()
-                    startMapping(selectedTarget, item)
-                }
-                MenuDivider()
-            }
-
-            SmartKeyboardMenuCard(item = item, devices = devices, host = host)
-
-            // 2. Transport mode selector
-            SectionLabel(stringResource(R.string.keyboard_section_transport_mode))
-            val modeLabels = listOf(
-                stringResource(R.string.keyboard_mode_auto),
-                stringResource(R.string.keyboard_mode_tailscale),
-                stringResource(R.string.keyboard_mode_direct),
-                stringResource(R.string.keyboard_mode_relay),
-            )
-            val modeValues = listOf(
-                RemoteKeyboardProtocol.MODE_AUTO,
-                RemoteKeyboardProtocol.MODE_TAILSCALE,
-                RemoteKeyboardProtocol.MODE_DIRECT,
-                RemoteKeyboardProtocol.MODE_RELAY,
-            )
-            val currentModeIdx = modeValues.indexOf(transportMode).coerceAtLeast(0)
-            ChipRow(
-                labels = modeLabels,
-                selected = currentModeIdx,
-            ) { idx ->
-                val chosen = modeValues[idx]
-                Store.updateItem(item.id) {
-                    it.with("transportMode", chosen.takeIf { m -> m != RemoteKeyboardProtocol.MODE_AUTO })
-                }
-            }
-
-            if (errorMsg != null) {
-                MenuNote(errorMsg!!)
-            } else if (statusMsg != null) {
-                MenuNote(statusMsg!!)
-            }
-
-            // 3. Target device list from vps.why.band
-            MenuDivider()
-            val desktopDevices = menuTargetsFor(devices, session?.target?.id)
-            SectionLabel(stringResource(R.string.keyboard_section_targets, desktopDevices.size))
-
-            if (desktopDevices.isNotEmpty()) {
-                desktopDevices.forEach { dev ->
-                    val assignedShortcut = deviceShortcutOf(item, dev.id)
-                    val isSelected = selectedTarget?.id == dev.id
-                    val isCurrentlyMapped = session?.target?.id == dev.id
-                    val tsIp = dev.tailscaleIpCandidates().firstOrNull()
-                    val lanIp = dev.lanIpv4Addresses.firstOrNull { !RemoteKeyboardProtocol.isTailscaleIpv4(it) }
-                    val onlineTag = stringResource(
-                        if (dev.online) R.string.keyboard_device_online else R.string.keyboard_device_offline,
-                    )
-                    val shortcutTag = assignedShortcut?.let {
-                        stringResource(R.string.keyboard_device_shortcut_tag, it.format())
-                    }
-                    val readyTag = if (dev.keyboardActive) stringResource(R.string.keyboard_device_ready) else null
-                    val tsTag = tsIp?.takeIf { it.isNotBlank() }?.let { "TS $it" }
-                    val lanTag = when {
-                        !lanIp.isNullOrBlank() -> "LAN $lanIp"
-                        dev.sourceIp.isNotBlank() && tsIp.isNullOrBlank() -> dev.sourceIp
-                        else -> null
-                    }
-                    val statusTag = listOfNotNull(
-                        dev.platformLabel,
-                        shortcutTag,
-                        onlineTag,
-                        readyTag,
-                        tsTag,
-                        lanTag,
-                    ).joinToString(" · ")
-                    MenuEntry(
-                        icon = if (isCurrentlyMapped) Sym.BOLT else if (isSelected) Sym.CHECK else Sym.DESKTOP_WINDOWS,
-                        label = dev.displayTitle,
-                        sub = statusTag,
-                        detail = stringResource(
-                            when {
-                                isCurrentlyMapped -> R.string.keyboard_device_detail_mapping
-                                isSelected -> R.string.keyboard_device_detail_selected
-                                else -> R.string.keyboard_device_detail_start
-                            },
-                        ),
-                    ) {
-                        Store.updateItem(item.id) { it.with("targetDeviceId", dev.id) }
-                        if (isCurrentlyMapped) {
-                            stopMapping(
-                                reason = Env.strOr(
-                                    R.string.keyboard_stop_device,
-                                    "Stopped keyboard mapping to ${dev.displayTitle}",
-                                    dev.displayTitle,
-                                ),
-                            )
-                        } else {
-                            host.close()
-                            startMapping(dev, item.with("targetDeviceId", dev.id))
+                else -> null
+            },
+            footer = {
+                CompactFooterBar {
+                    if (session != null) {
+                        FooterAction(Sym.BOLT, stringResource(R.string.keyboard_entry_send_test, session!!.target.displayTitle)) {
+                            sendTextAsKeystrokes("ok")
                         }
                     }
+                    FooterAction(Sym.CONTENT_PASTE, stringResource(R.string.keyboard_entry_copy_mac_update)) {
+                        copyToClipboard("curl -fsSL https://vps.why.band/download/update-keyboard-macos.sh | bash")
+                        toastOnMain(
+                            Env.strOr(
+                                R.string.keyboard_toast_mac_update_copied,
+                                "Copied macOS update command; paste and run it in Mac Terminal",
+                            ),
+                        )
+                    }
+                    FooterAction(Sym.OPEN_IN_NEW, stringResource(R.string.keyboard_entry_open_vps)) {
+                        host.close()
+                        val targetUrl = id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }
+                        Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    }
+                    FooterAction(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
+                        host.openItemSettings(item.id)
+                    }
                 }
-            } else {
-                MenuNote(
-                    stringResource(
-                        if (id.isRegistered || bridgeReady) R.string.keyboard_note_no_online_devices
-                        else R.string.keyboard_note_not_connected,
-                    ),
-                )
+            },
+        ) {
+            val desktopDevices = remember(devices, session?.target?.id) {
+                menuTargetsFor(devices, session?.target?.id)
             }
+            BentoSplitPane(
+                leftWeight = 1.0f,
+                rightWeight = 1.05f,
+                left = {
+                    if (session != null) {
+                        BentoGroup(title = stringResource(R.string.keyboard_quick_type_label)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = quickTypeText,
+                                    onValueChange = { quickTypeText = it },
+                                    label = { Text(stringResource(R.string.keyboard_quick_type_label)) },
+                                    placeholder = { Text(stringResource(R.string.keyboard_quick_type_placeholder)) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FilledTonalButton(
+                                    enabled = quickTypeText.isNotEmpty(),
+                                    onClick = {
+                                        val toSend = quickTypeText
+                                        quickTypeText = ""
+                                        sendTextAsKeystrokes(toSend)
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.keyboard_btn_type_send))
+                                }
+                            }
+                            MenuEntry(
+                                icon = Sym.CONTENT_PASTE,
+                                label = stringResource(R.string.keyboard_entry_type_clipboard),
+                                sub = stringResource(R.string.keyboard_entry_type_clipboard_sub),
+                            ) {
+                                val clip = CloudClipboardItem.readLocalClipboard()
+                                if (!clip.isNullOrEmpty()) {
+                                    sendTextAsKeystrokes(clip)
+                                } else {
+                                    toastOnMain(Env.strOr(R.string.keyboard_toast_clipboard_empty, "No text in local clipboard to type"))
+                                }
+                            }
+                        }
+                    }
 
-            MenuDivider()
-            if (session != null) {
-                MenuEntry(
-                    icon = Sym.BOLT,
-                    label = stringResource(R.string.keyboard_entry_send_test, session!!.target.displayTitle),
-                    sub = stringResource(R.string.keyboard_entry_send_test_sub),
-                ) {
-                    sendTextAsKeystrokes("ok")
-                }
+                    // Transport mode selector
+                    BentoGroup(title = stringResource(R.string.keyboard_section_transport_mode)) {
+                        val modeLabels = listOf(
+                            stringResource(R.string.keyboard_mode_auto),
+                            stringResource(R.string.keyboard_mode_tailscale),
+                            stringResource(R.string.keyboard_mode_direct),
+                            stringResource(R.string.keyboard_mode_relay),
+                        )
+                        val modeValues = listOf(
+                            RemoteKeyboardProtocol.MODE_AUTO,
+                            RemoteKeyboardProtocol.MODE_TAILSCALE,
+                            RemoteKeyboardProtocol.MODE_DIRECT,
+                            RemoteKeyboardProtocol.MODE_RELAY,
+                        )
+                        val currentModeIdx = modeValues.indexOf(transportMode).coerceAtLeast(0)
+                        ModePillRow(
+                            labels = modeLabels,
+                            selected = currentModeIdx,
+                        ) { idx ->
+                            val chosen = modeValues[idx]
+                            Store.updateItem(item.id) {
+                                it.with("transportMode", chosen.takeIf { m -> m != RemoteKeyboardProtocol.MODE_AUTO })
+                            }
+                        }
+                        if (errorMsg != null) {
+                            MenuNote(errorMsg!!)
+                        } else if (statusMsg != null) {
+                            MenuNote(statusMsg!!)
+                        }
+                    }
+
+                    SmartKeyboardMenuCard(item = item, devices = devices, host = host)
+                },
+                right = {
+                    BentoGroup(title = stringResource(R.string.keyboard_section_targets, desktopDevices.size)) {
+                        ScrollListPane(
+                            isEmpty = desktopDevices.isEmpty(),
+                            emptyText = stringResource(
+                                if (id.isRegistered || bridgeReady) R.string.keyboard_note_no_online_devices
+                                else R.string.keyboard_note_not_connected,
+                            ),
+                        ) {
+                            items(items = desktopDevices, key = { it.id }) { dev ->
+                                val assignedShortcut = deviceShortcutOf(item, dev.id)
+                                val isSelected = selectedTarget?.id == dev.id
+                                val isCurrentlyMapped = session?.target?.id == dev.id
+                                val tsIp = dev.tailscaleIpCandidates().firstOrNull()
+                                val lanIp = dev.lanIpv4Addresses.firstOrNull { !RemoteKeyboardProtocol.isTailscaleIpv4(it) }
+                                val onlineTag = stringResource(
+                                    if (dev.online) R.string.keyboard_device_online else R.string.keyboard_device_offline,
+                                )
+                                val shortcutTag = assignedShortcut?.let {
+                                    stringResource(R.string.keyboard_device_shortcut_tag, it.format())
+                                }
+                                val readyTag = if (dev.keyboardActive) stringResource(R.string.keyboard_device_ready) else null
+                                val tsTag = tsIp?.takeIf { it.isNotBlank() }?.let { "TS $it" }
+                                val lanTag = when {
+                                    !lanIp.isNullOrBlank() -> "LAN $lanIp"
+                                    dev.sourceIp.isNotBlank() && tsIp.isNullOrBlank() -> dev.sourceIp
+                                    else -> null
+                                }
+                                val statusTag = listOfNotNull(
+                                    dev.platformLabel,
+                                    shortcutTag,
+                                    onlineTag,
+                                    readyTag,
+                                    tsTag,
+                                    lanTag,
+                                ).joinToString(" · ")
+                                MenuEntry(
+                                    icon = if (isCurrentlyMapped) Sym.BOLT else if (isSelected) Sym.CHECK else Sym.DESKTOP_WINDOWS,
+                                    label = dev.displayTitle,
+                                    sub = statusTag,
+                                    detail = stringResource(
+                                        when {
+                                            isCurrentlyMapped -> R.string.keyboard_device_detail_mapping
+                                            isSelected -> R.string.keyboard_device_detail_selected
+                                            else -> R.string.keyboard_device_detail_start
+                                        },
+                                    ),
+                                ) {
+                                    Store.updateItem(item.id) { it.with("targetDeviceId", dev.id) }
+                                    if (isCurrentlyMapped) {
+                                        stopMapping(
+                                            reason = Env.strOr(
+                                                R.string.keyboard_stop_device,
+                                                "Stopped keyboard mapping to ${dev.displayTitle}",
+                                                dev.displayTitle,
+                                            ),
+                                        )
+                                    } else {
+                                        host.close()
+                                        startMapping(dev, item.with("targetDeviceId", dev.id))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    @Composable
+    private fun ActiveMappingBannerLeaf(active: ActiveSession, exitShortcut: CloudClipboardShortcut) {
+        val grabActive by HardwareKbdGrab.activeState.collectAsState()
+        val grabLabel = stringResource(R.string.hardware_kbd_grab_active)
+        val statsText = stringResource(
+            R.string.keyboard_banner_stats,
+            active.sentKeyCount,
+            active.ackedKeyCount,
+        )
+        val detail = buildString {
+            append(shortChannelBadge(active))
+            append(" · ")
+            append(active.activeChannelLabel)
+            if (grabActive) {
+                append(" · ")
+                append(grabLabel)
             }
-            MenuEntry(
-                icon = Sym.CONTENT_PASTE,
-                label = stringResource(R.string.keyboard_entry_copy_mac_update),
-                sub = "curl -fsSL https://vps.why.band/download/update-keyboard-macos.sh | bash",
-            ) {
-                copyToClipboard("curl -fsSL https://vps.why.band/download/update-keyboard-macos.sh | bash")
-                toastOnMain(
-                    Env.strOr(
-                        R.string.keyboard_toast_mac_update_copied,
-                        "Copied macOS update command; paste and run it in Mac Terminal",
+            append(" · ")
+            append(statsText)
+            if (active.lastKeyLabel.isNotBlank()) {
+                append(" (")
+                append(active.lastKeyLabel)
+                append(")")
+            }
+            append("\n")
+            append(stringResource(R.string.keyboard_banner_exit_ways, exitShortcut.format()))
+            if (!active.targetReceiverReady && !active.target.keyboardActive) {
+                append(" · ")
+                append(
+                    stringResource(
+                        if (active.target.isMac) R.string.keyboard_hint_mac_receiver
+                        else R.string.keyboard_hint_win_receiver,
                     ),
                 )
-            }
-            MenuEntry(
-                icon = Sym.OPEN_IN_NEW,
-                label = stringResource(R.string.keyboard_entry_open_vps),
-            ) {
-                host.close()
-                val targetUrl = id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }
-                Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-            }
-            MenuEntry(
-                icon = Sym.SETTINGS,
-                label = stringResource(R.string.context_item_settings),
-            ) {
-                host.openItemSettings(item.id)
             }
         }
+        InlineBanner(
+            title = stringResource(R.string.keyboard_banner_active, active.target.displayTitle),
+            subtitle = detail,
+            tone = PopupTone.ACTIVE,
+            icon = Sym.BOLT,
+            action = {
+                FilledTonalButton(
+                    onClick = {
+                        stopMapping(
+                            reason = Env.strOr(
+                                R.string.keyboard_stop_manual,
+                                "Remote keyboard mapping stopped manually",
+                            ),
+                        )
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
+                    Text(stringResource(R.string.keyboard_btn_stop_mapping), fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
     }
 
     override val options: @Composable (ItemConfig, (ItemConfig) -> Unit) -> Unit = { item, set ->

@@ -34,25 +34,36 @@ import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.items.MenuHost
 import com.meridian11.books.bentobar.ui.Bento
 import com.meridian11.books.bentobar.ui.BentoButton
+import com.meridian11.books.bentobar.ui.BentoGridRow
+import com.meridian11.books.bentobar.ui.BentoGroup
 import com.meridian11.books.bentobar.ui.BentoSlider
+import com.meridian11.books.bentobar.ui.BentoSplitPane
 import com.meridian11.books.bentobar.ui.ButtonKind
 import com.meridian11.books.bentobar.ui.ChoiceRow
 import com.meridian11.books.bentobar.ui.ChoiceSetting
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.FooterAction
+import com.meridian11.books.bentobar.ui.KeyValueRow
 import com.meridian11.books.bentobar.ui.MenuButton
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuScaffold
+import com.meridian11.books.bentobar.ui.ModePillRow
 import com.meridian11.books.bentobar.ui.PageCard
 import com.meridian11.books.bentobar.ui.PageSection
+import com.meridian11.books.bentobar.ui.QuickActionTile
 import com.meridian11.books.bentobar.ui.RowLine
 import com.meridian11.books.bentobar.ui.Segment
 import com.meridian11.books.bentobar.ui.SegmentPart
 import com.meridian11.books.bentobar.ui.SettingRow
 import com.meridian11.books.bentobar.ui.SliderValue
+import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.ui.Space
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.SwitchSetting
+import com.meridian11.books.bentobar.ui.ToggleTile
 import com.meridian11.books.bentobar.ui.WideSettingRow
 import com.meridian11.books.bentobar.ui.tabular
 import com.meridian11.books.bentobar.util.Sym
@@ -1114,7 +1125,7 @@ private fun touchpadActionChoices(): List<Pair<TouchpadAction, String>> = listOf
 )
 
 @Composable
-internal fun HardwarePopupMenu(host: MenuHost) {
+internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
     val snap by HardwareController.snapshot.collectAsState()
 
     val detail = when {
@@ -1124,153 +1135,204 @@ internal fun HardwarePopupMenu(host: MenuHost) {
         else -> stringResource(R.string.hardware_state_active_fmt, snap.runningCount, snap.installedCount)
     }
 
-    MenuCard(Sym.TUNE, stringResource(R.string.item_hardware_title), detail) {
-        if (snap.checked && !snap.suGranted) {
-            MenuNote(stringResource(R.string.hardware_su_missing))
-            MenuEntry(
-                icon = Sym.REFRESH,
+    MenuScaffold(
+        icon = Sym.TUNE,
+        title = stringResource(R.string.item_hardware_title),
+        subtitle = detail,
+        trailing = {
+            SmallIconButton(
+                sym = Sym.REFRESH,
                 label = stringResource(R.string.hardware_action_refresh),
-            ) {
-                HardwareController.refresh()
+                onClick = { HardwareController.refresh() },
+            )
+        },
+        footer = {
+            CompactFooterBar {
+                if (itemId.isNotEmpty()) {
+                    FooterAction(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
+                        host.openItemSettings(itemId)
+                    }
+                }
+                FooterAction(Sym.REFRESH, stringResource(R.string.hardware_action_refresh)) {
+                    HardwareController.refresh()
+                }
             }
-            return@MenuCard
+        },
+    ) {
+        if (snap.checked && !snap.suGranted) {
+            BentoGroup {
+                MenuNote(stringResource(R.string.hardware_su_missing))
+                QuickActionTile(
+                    icon = Sym.REFRESH,
+                    title = stringResource(R.string.hardware_action_refresh),
+                    onClick = { HardwareController.refresh() },
+                )
+            }
+            return@MenuScaffold
         }
 
         val pwReady = snap.suGranted && snap.power.installed
-        MenuEntry(
-            icon = Sym.BOLT,
-            label = stringResource(R.string.hardware_pw_charge_idle),
-            checked = snap.power.chargeMode == ChargeMode.IDLE,
-            enabled = pwReady,
-        ) {
-            val next = if (snap.power.chargeMode == ChargeMode.IDLE) ChargeMode.NORMAL else ChargeMode.IDLE
-            HardwareController.setChargeMode(next)
-        }
-        MenuEntry(
-            icon = Sym.MODE_FAN,
-            label = stringResource(R.string.hardware_menu_fan_cool),
-            checked = snap.power.fanMode == FanMode.COOL || snap.power.fanMode == FanMode.MAX,
-            enabled = pwReady,
-        ) {
-            val next = if (snap.power.fanMode == FanMode.AUTO) FanMode.COOL else FanMode.AUTO
-            HardwareController.setFanMode(next)
-        }
-        MenuEntry(
-            icon = Sym.SPEED,
-            label = stringResource(R.string.hardware_menu_perf_max),
-            checked = snap.power.perfProfile == PerfProfile.PERFORMANCE,
-            enabled = pwReady,
-        ) {
-            val next = if (snap.power.perfProfile == PerfProfile.PERFORMANCE) PerfProfile.BALANCED else PerfProfile.PERFORMANCE
-            HardwareController.setPerfProfile(next)
-        }
-
-        MenuDivider()
-
         val awakeReady = snap.suGranted && snap.awake.installed
-        MenuEntry(
-            icon = Sym.BOLT,
-            label = stringResource(R.string.hardware_menu_awake_ac),
-            checked = snap.awake.mode == AwakeMode.AC,
-            enabled = awakeReady,
-        ) {
-            HardwareController.setAwakeMode(AwakeMode.AC)
-        }
-        MenuEntry(
-            icon = Sym.COFFEE,
-            label = stringResource(R.string.hardware_menu_awake_on),
-            checked = snap.awake.mode == AwakeMode.ON,
-            enabled = awakeReady,
-        ) {
-            HardwareController.setAwakeMode(AwakeMode.ON)
-        }
-        MenuEntry(
-            icon = Sym.BEDTIME,
-            label = stringResource(R.string.hardware_menu_awake_off),
-            checked = snap.awake.mode == AwakeMode.OFF,
-            enabled = awakeReady,
-        ) {
-            HardwareController.setAwakeMode(AwakeMode.OFF)
-        }
-
-        MenuDivider()
-
         val lbReady = snap.suGranted && snap.lightbar.installed
-        MenuEntry(
-            icon = Sym.LIGHT_MODE,
-            label = stringResource(R.string.hardware_menu_lb_lid),
-            checked = snap.lightbar.mode == LightbarMode.LID,
-            enabled = lbReady,
-        ) {
-            HardwareController.setLightbarMode(LightbarMode.LID)
-        }
-        MenuEntry(
-            icon = Sym.BRIGHTNESS_HIGH,
-            label = stringResource(R.string.hardware_menu_lb_always),
-            checked = snap.lightbar.mode == LightbarMode.ALWAYS,
-            enabled = lbReady,
-        ) {
-            HardwareController.setLightbarMode(LightbarMode.ALWAYS)
-        }
-        MenuEntry(
-            icon = Sym.AUTO_AWESOME,
-            label = stringResource(if (snap.demoRunning) R.string.hardware_lb_demo_running else R.string.hardware_lb_demo),
-            enabled = lbReady && !snap.demoRunning,
-        ) {
-            HardwareController.runLightbarDemo()
-        }
-
-        MenuDivider()
-
         val tpReady = snap.suGranted && snap.touchpad.installed
-        MenuEntry(
-            icon = Sym.TRACKPAD_INPUT,
-            label = stringResource(R.string.hardware_tp_3f_drag),
-            checked = snap.touchpad.config.threeFingerDrag,
-            enabled = tpReady,
-        ) {
-            HardwareController.setTouchpadThreeFingerDrag(!snap.touchpad.config.threeFingerDrag)
-        }
-        MenuEntry(
-            icon = Sym.TOUCH_APP,
-            label = stringResource(R.string.hardware_tp_tiptap),
-            checked = snap.touchpad.config.tiptapEnabled,
-            enabled = tpReady,
-        ) {
-            HardwareController.setTouchpadTipTapEnabled(!snap.touchpad.config.tiptapEnabled)
-        }
 
-        MenuDivider()
+        BentoSplitPane(
+            leftWeight = 1.0f,
+            rightWeight = 1.0f,
+            left = {
+                // Card 1: Power, Fan & Performance
+                BentoGroup(title = stringResource(R.string.hardware_group_power)) {
+                    val chargeModes = listOf(ChargeMode.NORMAL, ChargeMode.IDLE, ChargeMode.TOPUP)
+                    ModePillRow(
+                        labels = listOf(
+                            "${snap.power.chargeLimit}%",
+                            stringResource(R.string.hardware_pw_charge_idle),
+                            stringResource(R.string.hardware_pw_charge_topup),
+                        ),
+                        selected = chargeModes.indexOf(snap.power.chargeMode).coerceAtLeast(0),
+                        enabled = pwReady,
+                        onSelect = { HardwareController.setChargeMode(chargeModes[it]) },
+                    )
+                    val fanModes = listOf(FanMode.AUTO, FanMode.QUIET, FanMode.COOL, FanMode.MAX)
+                    val fanIdx = when (snap.power.fanMode) {
+                        FanMode.AUTO -> 0
+                        FanMode.QUIET, FanMode.BALANCED -> 1
+                        FanMode.COOL -> 2
+                        FanMode.MAX -> 3
+                    }
+                    ModePillRow(
+                        labels = listOf(
+                            stringResource(R.string.hardware_pw_fan_auto),
+                            stringResource(R.string.hardware_pw_fan_quiet),
+                            stringResource(R.string.hardware_pw_fan_cool),
+                            stringResource(R.string.hardware_pw_fan_max),
+                        ),
+                        selected = fanIdx,
+                        enabled = pwReady,
+                        onSelect = { HardwareController.setFanMode(fanModes[it]) },
+                    )
+                    val perfProfiles = listOf(PerfProfile.POWERSAVE, PerfProfile.BALANCED, PerfProfile.PERFORMANCE)
+                    ModePillRow(
+                        labels = listOf(
+                            stringResource(R.string.hardware_pw_perf_save),
+                            stringResource(R.string.hardware_pw_perf_bal),
+                            stringResource(R.string.hardware_pw_perf_max),
+                        ),
+                        selected = perfProfiles.indexOf(snap.power.perfProfile).coerceAtLeast(0),
+                        enabled = pwReady,
+                        onSelect = { HardwareController.setPerfProfile(perfProfiles[it]) },
+                    )
+                    if (pwReady && (snap.power.batteryHealthPct > 0f || snap.power.usb0Watts > 0f || snap.power.usb1Watts > 0f)) {
+                        KeyValueRow(
+                            stringResource(R.string.hardware_pw_usb_label),
+                            String.format(Locale.ROOT, "%.1fW / %.1fW", snap.power.usb0Watts, snap.power.usb1Watts),
+                        )
+                    }
+                }
 
-        val winSnap by WindowFreedomController.snapshot.collectAsState()
-        val unlockLabel = stringResource(R.string.window_quick_unlock)
-        val unlockDetail = winSnap.foreground?.pkg?.substringAfterLast('.')
-        MenuEntry(
-            icon = Sym.WYSIWYG,
-            label = unlockLabel,
-            detail = unlockDetail,
-            enabled = snap.suGranted && !winSnap.busy,
-        ) {
-            host.afterClose { triggerQuickWindowUnlock() }
-        }
+                // Card 3: Touchpad gestures
+                BentoGroup(title = stringResource(R.string.hardware_group_touchpad)) {
+                    BentoGridRow(
+                        first = {
+                            ToggleTile(
+                                icon = Sym.TRACKPAD_INPUT,
+                                title = stringResource(R.string.hardware_tp_3f_drag),
+                                checked = snap.touchpad.config.threeFingerDrag,
+                                enabled = tpReady,
+                                onClick = { HardwareController.setTouchpadThreeFingerDrag(!snap.touchpad.config.threeFingerDrag) },
+                            )
+                        },
+                        second = {
+                            ToggleTile(
+                                icon = Sym.TOUCH_APP,
+                                title = stringResource(R.string.hardware_tp_tiptap),
+                                checked = snap.touchpad.config.tiptapEnabled,
+                                enabled = tpReady,
+                                onClick = { HardwareController.setTouchpadTipTapEnabled(!snap.touchpad.config.tiptapEnabled) },
+                            )
+                        },
+                    )
+                }
+            },
+            right = {
+                // Card 2: Lid Awake & Lightbar
+                BentoGroup(title = stringResource(R.string.hardware_group_lid_light)) {
+                    val awakeModes = listOf(AwakeMode.AC, AwakeMode.ON, AwakeMode.OFF)
+                    ModePillRow(
+                        labels = listOf(
+                            stringResource(R.string.hardware_awake_mode_ac),
+                            stringResource(R.string.hardware_awake_mode_on),
+                            stringResource(R.string.hardware_awake_mode_off),
+                        ),
+                        selected = awakeModes.indexOf(snap.awake.mode).coerceAtLeast(0),
+                        enabled = awakeReady,
+                        onSelect = { HardwareController.setAwakeMode(awakeModes[it]) },
+                    )
+                    val lbModes = listOf(LightbarMode.LID, LightbarMode.ALWAYS, LightbarMode.OFF)
+                    ModePillRow(
+                        labels = listOf(
+                            stringResource(R.string.hardware_lb_mode_lid),
+                            stringResource(R.string.hardware_lb_mode_always),
+                            stringResource(R.string.hardware_lb_mode_off),
+                        ),
+                        selected = lbModes.indexOf(snap.lightbar.mode).coerceAtLeast(0),
+                        enabled = lbReady,
+                        onSelect = { HardwareController.setLightbarMode(lbModes[it]) },
+                    )
+                    BentoGridRow(
+                        first = {
+                            ToggleTile(
+                                icon = Sym.BOLT,
+                                title = stringResource(R.string.hardware_menu_ac_only),
+                                checked = snap.lightbar.acOnly,
+                                enabled = lbReady,
+                                onClick = { HardwareController.setLightbarAcOnly(!snap.lightbar.acOnly) },
+                            )
+                        },
+                        second = {
+                            QuickActionTile(
+                                icon = Sym.AUTO_AWESOME,
+                                title = stringResource(
+                                    if (snap.demoRunning) R.string.hardware_lb_demo_running else R.string.hardware_menu_demo_short,
+                                ),
+                                enabled = lbReady && !snap.demoRunning,
+                                onClick = { HardwareController.runLightbarDemo() },
+                            )
+                        },
+                    )
+                }
 
-        val bkSnap by RootBackupController.snapshot.collectAsState()
-        MenuEntry(
-            icon = Sym.CLOUD_SYNC,
-            label = stringResource(R.string.rootbackup_quick_run),
-            enabled = snap.suGranted && !bkSnap.busy && !bkSnap.runningNow,
-        ) {
-            host.afterClose { triggerQuickRootBackup() }
-        }
+                // Card 4: Quick Ops (isolated leaf subscriptions)
+                HardwareQuickOpsCard(suGranted = snap.suGranted, host = host)
+            },
+        )
+    }
+}
 
-        MenuDivider()
-
-        MenuEntry(
-            icon = Sym.REFRESH,
-            label = stringResource(R.string.hardware_action_refresh),
-        ) {
-            HardwareController.refresh()
-        }
+@Composable
+private fun HardwareQuickOpsCard(suGranted: Boolean, host: MenuHost) {
+    val winSnap by WindowFreedomController.snapshot.collectAsState()
+    val bkSnap by RootBackupController.snapshot.collectAsState()
+    BentoGroup(title = stringResource(R.string.hardware_group_tools)) {
+        BentoGridRow(
+            first = {
+                QuickActionTile(
+                    icon = Sym.WYSIWYG,
+                    title = stringResource(R.string.window_quick_unlock),
+                    subtitle = winSnap.foreground?.pkg?.substringAfterLast('.'),
+                    enabled = suGranted && !winSnap.busy,
+                    onClick = { host.afterClose { triggerQuickWindowUnlock() } },
+                )
+            },
+            second = {
+                QuickActionTile(
+                    icon = Sym.CLOUD_SYNC,
+                    title = stringResource(R.string.rootbackup_quick_run),
+                    enabled = suGranted && !bkSnap.busy && !bkSnap.runningNow,
+                    onClick = { host.afterClose { triggerQuickRootBackup() } },
+                )
+            },
+        )
     }
 }
 

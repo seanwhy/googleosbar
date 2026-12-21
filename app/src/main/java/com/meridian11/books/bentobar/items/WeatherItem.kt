@@ -3,6 +3,7 @@ package com.meridian11.books.bentobar.items
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Online
 import com.meridian11.books.bentobar.data.Store
@@ -29,7 +30,8 @@ object WeatherItem : ItemType("weather", R.string.item_weather_title, Sym.PARTLY
     override val onlineNote = R.string.about_privacy_weather
     override val usesMyLocation = true
     override val refreshMs = 10_000L
-    override val menuWidthDp = 340
+    override val menuWidthDp = 480
+    override val popupSpec = PopupSpec.grid(480)
     override val online = Online.Service.OPEN_METEO
     override val canBeActive = true
 

@@ -8,21 +8,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.meridian11.books.bentobar.ui.BentoGridRow
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.BentoSplitPane
 import com.meridian11.books.bentobar.ui.ChoiceRow
-import com.meridian11.books.bentobar.ui.InfoRow
-import com.meridian11.books.bentobar.ui.MenuCard
-import com.meridian11.books.bentobar.ui.MenuDivider
-import com.meridian11.books.bentobar.ui.MenuEntry
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.CompactProcessRow
+import com.meridian11.books.bentobar.ui.FooterAction
+import com.meridian11.books.bentobar.ui.KeyValueRow
 import com.meridian11.books.bentobar.ui.MenuNote
-import com.meridian11.books.bentobar.ui.MenuSegment
+import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.Meter
-import com.meridian11.books.bentobar.ui.SectionLabel
+import com.meridian11.books.bentobar.ui.ModePillRow
 import com.meridian11.books.bentobar.ui.Sparkline
+import com.meridian11.books.bentobar.ui.StatTile
 import com.meridian11.books.bentobar.ui.rememberTick
 import com.meridian11.books.bentobar.hardware.ChargeMode
 import com.meridian11.books.bentobar.hardware.HardwareController
@@ -37,7 +42,8 @@ object NetworkItem : ItemType("network", R.string.item_network_title, Sym.SWAP_V
     override val group = ItemGroup.SYSTEM
     override val holds = true
     override val canBeActive = true
-    override val menuWidthDp = 340
+    override val menuWidthDp = 700
+    override val popupSpec = PopupSpec.workspace(700)
     private val above = Threshold("activeKBs", 500, 50..5000, step = 50) { Fmt.bytes(it * 1000.0) + "/s" }
     override val trigger = Trigger(R.string.trigger_network, R.string.trigger_network_short, above)
 
@@ -114,6 +120,8 @@ object MemoryItem : ItemType("memory", R.string.item_memory_title, Sym.MEMORY_AL
     override val canBeActive = true
     private val above = Threshold("activePct", 85, 50..99) { com.meridian11.books.bentobar.util.Fmt.percent(it) }
     override val trigger = Trigger(R.string.trigger_memory, R.string.trigger_memory_short, above)
+    override val menuWidthDp = 500
+    override val popupSpec = PopupSpec.grid(500)
 
     override fun state(item: ItemConfig): ItemState {
         val m = Env.mem
@@ -123,43 +131,88 @@ object MemoryItem : ItemType("memory", R.string.item_memory_title, Sym.MEMORY_AL
     }
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { _, host ->
-        rememberTick()
-        val m = Env.mem
-        MenuCard(Sym.MEMORY_ALT, stringResource(R.string.item_memory_title), stringResource(R.string.memory_in_use, Fmt.percent(m.used))) {
-            Meter(m.used.toFloat(), if (m.low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            InfoRow(stringResource(R.string.common_used), Fmt.bytes((m.total - m.avail).toDouble()))
-            InfoRow(stringResource(R.string.memory_available), Fmt.bytes(m.avail.toDouble()))
-            InfoRow(stringResource(R.string.memory_total), Fmt.bytes(m.total.toDouble()))
-            // The sold-with size, when it differs from what Android can use.
-            if (m.advertised > m.total) InfoRow(stringResource(R.string.memory_installed), Fmt.bytes(m.advertised.toDouble()))
-            InfoRow(stringResource(R.string.memory_state), stringResource(if (m.low) R.string.memory_low else R.string.memory_normal),
-                if (m.low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            if (m.threshold > 0) InfoRow(stringResource(R.string.memory_low_below), Fmt.bytes(m.threshold.toDouble()))
-            Sparkline(m.usedHistory.toList(), max = 1.0)
-            val hw by HardwareController.snapshot.collectAsState()
-            if (hw.suGranted && hw.power.installed) {
-                LaunchedEffect(Unit) { HardwareController.refreshTopProcesses() }
-                if (hw.topMem.isNotEmpty()) {
-                    MenuDivider()
-                    SectionLabel(stringResource(R.string.hardware_pw_top_mem))
-                    hw.topMem.take(5).forEach { proc ->
-                        InfoRow(
-                            proc.name.substringAfterLast('.'),
-                            "${proc.rssKb / 1024L} MB",
-                        )
-                        if (proc.isStoppablePackage) {
-                            MenuEntry(Sym.STOP, "${stringResource(R.string.hardware_pw_kill_btn)} ${proc.name.substringAfterLast('.')}") {
-                                HardwareController.forceStopPackage(proc.name)
-                            }
-                        }
+        MenuScaffold(
+            icon = Sym.MEMORY_ALT,
+            title = stringResource(R.string.item_memory_title),
+            subtitle = MemoryHeaderSubtitle(),
+            footer = {
+                CompactFooterBar {
+                    FooterAction(Sym.APPS, stringResource(R.string.common_apps)) {
+                        host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_SETTINGS))
                     }
                 }
-            } else {
-                Spacer(Modifier.height(6.dp))
+            },
+        ) {
+            BentoSplitPane(
+                leftWeight = 1.0f,
+                rightWeight = 1.0f,
+                left = { MemoryLiveLeftPane() },
+                right = { MemoryTopProcessesPane() },
+            )
+        }
+    }
+
+    @Composable
+    private fun MemoryHeaderSubtitle(): String {
+        rememberTick()
+        return stringResource(R.string.memory_in_use, Fmt.percent(Env.mem.used))
+    }
+
+    @Composable
+    private fun MemoryLiveLeftPane() {
+        rememberTick()
+        val m = Env.mem
+        BentoGroup {
+            StatTile(
+                label = stringResource(R.string.item_memory_title),
+                value = Fmt.percent(m.used),
+                sub = "${Fmt.bytes((m.total - m.avail).toDouble())} / ${Fmt.bytes(m.total.toDouble())}",
+                valueColor = if (m.low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                meterFraction = m.used.toFloat(),
+                meterColor = if (m.low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+            Sparkline(m.usedHistory.toList(), max = 1.0)
+            KeyValueRow(stringResource(R.string.common_used), Fmt.bytes((m.total - m.avail).toDouble()))
+            KeyValueRow(stringResource(R.string.memory_available), Fmt.bytes(m.avail.toDouble()))
+            KeyValueRow(stringResource(R.string.memory_total), Fmt.bytes(m.total.toDouble()))
+            if (m.advertised > m.total) {
+                KeyValueRow(stringResource(R.string.memory_installed), Fmt.bytes(m.advertised.toDouble()))
+            }
+            KeyValueRow(
+                stringResource(R.string.memory_state),
+                stringResource(if (m.low) R.string.memory_low else R.string.memory_normal),
+                valueColor = if (m.low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            if (m.threshold > 0) {
+                KeyValueRow(stringResource(R.string.memory_low_below), Fmt.bytes(m.threshold.toDouble()))
+            }
+        }
+    }
+
+    @Composable
+    private fun MemoryTopProcessesPane() {
+        val hw by HardwareController.snapshot.collectAsState()
+        if (hw.suGranted && hw.power.installed) {
+            LaunchedEffect(Unit) { HardwareController.refreshTopProcesses() }
+            BentoGroup(title = stringResource(R.string.hardware_pw_top_mem)) {
+                if (hw.topMem.isEmpty()) {
+                    MenuNote(stringResource(R.string.usage_loading))
+                } else {
+                    hw.topMem.take(5).forEach { proc ->
+                        val shortName = proc.name.substringAfterLast('.')
+                        CompactProcessRow(
+                            name = shortName,
+                            metric = "${proc.rssKb / 1024L} MB",
+                            stopLabel = if (proc.isStoppablePackage) "${stringResource(R.string.hardware_pw_kill_btn)} $shortName" else null,
+                            onStop = if (proc.isStoppablePackage) { { HardwareController.forceStopPackage(proc.name) } } else null,
+                        )
+                    }
+                }
+            }
+        } else {
+            BentoGroup {
                 MenuNote(stringResource(R.string.memory_per_app_note))
             }
-            MenuDivider()
-            MenuEntry(Sym.APPS, stringResource(R.string.common_apps)) { host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_SETTINGS)) }
         }
     }
 }
@@ -170,6 +223,8 @@ object BatteryItem : ItemType("battery", R.string.item_battery_title, Sym.BOLT, 
     /** A newer key: 20 was the fixed cutoff before it, so configs without it behave as they did. */
     private val below = Threshold("lowPct", 20, 5..50, step = 5) { com.meridian11.books.bentobar.util.Fmt.percent(it) }
     override val trigger = Trigger(R.string.trigger_battery, R.string.trigger_battery_short, below)
+    override val menuWidthDp = 520
+    override val popupSpec = PopupSpec.grid(520)
 
     override fun state(item: ItemConfig): ItemState {
         val b = Env.battery
@@ -192,54 +247,117 @@ object BatteryItem : ItemType("battery", R.string.item_battery_title, Sym.BOLT, 
     }
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { _, host ->
+        MenuScaffold(
+            icon = BatteryHeaderIcon(),
+            title = stringResource(R.string.battery_menu_title),
+            subtitle = BatteryHeaderSubtitle(),
+            footer = {
+                CompactFooterBar {
+                    FooterAction(Sym.BOLT, stringResource(R.string.battery_usage)) {
+                        host.close(); Env.launch(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+                    }
+                    FooterAction(Sym.SETTINGS, stringResource(R.string.battery_saver)) {
+                        host.close(); Env.launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+                    }
+                }
+            },
+        ) {
+            BentoSplitPane(
+                leftWeight = 1.0f,
+                rightWeight = 1.0f,
+                left = { BatteryLiveLeftPane() },
+                right = { BatteryEcAndHealthPane() },
+            )
+        }
+    }
+
+    @Composable
+    private fun BatteryHeaderIcon(): String {
+        rememberTick()
+        return if (Env.battery.charging) Sym.BOLT else Sym.BATTERY_FULL
+    }
+
+    @Composable
+    private fun BatteryHeaderSubtitle(): String {
         rememberTick()
         val b = Env.battery
-        MenuCard(if (b.charging) Sym.BOLT else Sym.BATTERY_FULL, stringResource(R.string.battery_menu_title), "${Fmt.percent(b.level)} · ${b.statusText()}") {
-            Meter(b.level.toFloat(), if (!b.charging && b.level < 0.2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            InfoRow(stringResource(if (b.watts >= 0) R.string.battery_charging_at else R.string.battery_using), String.format(Locale.ROOT, "%.1f W", kotlin.math.abs(b.watts)))
+        return "${Fmt.percent(b.level)} · ${b.statusText()}"
+    }
+
+    @Composable
+    private fun BatteryLiveLeftPane() {
+        rememberTick()
+        val b = Env.battery
+        val levelColor = if (!b.charging && b.level < 0.2) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        BentoGroup {
+            BentoGridRow(
+                first = {
+                    StatTile(
+                        label = stringResource(R.string.battery_menu_title),
+                        value = Fmt.percent(b.level),
+                        valueColor = levelColor,
+                        meterFraction = b.level.toFloat(),
+                        meterColor = levelColor,
+                    )
+                },
+                second = {
+                    StatTile(
+                        label = stringResource(if (b.watts >= 0) R.string.battery_charging_at else R.string.battery_using),
+                        value = String.format(Locale.ROOT, "%.1f W", kotlin.math.abs(b.watts)),
+                        sub = if (b.chargeTimeMs > 0) Fmt.duration(b.chargeTimeMs) else null,
+                    )
+                },
+            )
             Sparkline(b.wattHistory.toList())
-            InfoRow(stringResource(R.string.battery_power_source), b.sourceText())
-            InfoRow(stringResource(R.string.battery_voltage), String.format(Locale.ROOT, "%.2f V", b.voltageMv / 1000.0))
-            InfoRow(stringResource(R.string.battery_current), String.format(Locale.ROOT, "%d mA", kotlin.math.abs(b.currentUa) / 1000))
-            InfoRow(stringResource(R.string.battery_temperature), String.format(Locale.ROOT, "%.1f °C", b.tempC),
-                if (b.tempC >= 42) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            InfoRow(stringResource(R.string.battery_health), b.healthText())
-            if (b.cycles >= 0) InfoRow(stringResource(R.string.battery_cycles), b.cycles.toString())
-            if (b.chargeTimeMs > 0) InfoRow(stringResource(R.string.battery_full_in), Fmt.duration(b.chargeTimeMs))
-            InfoRow(stringResource(R.string.battery_thermal_state), b.thermalText())
-            val hw by HardwareController.snapshot.collectAsState()
-            if (hw.suGranted && hw.power.installed) {
-                val pw = hw.power
-                MenuDivider()
-                SectionLabel(stringResource(R.string.hardware_pw_ec_title))
+            KeyValueRow(stringResource(R.string.battery_power_source), b.sourceText())
+            KeyValueRow(stringResource(R.string.battery_voltage), String.format(Locale.ROOT, "%.2f V", b.voltageMv / 1000.0))
+            KeyValueRow(stringResource(R.string.battery_current), String.format(Locale.ROOT, "%d mA", kotlin.math.abs(b.currentUa) / 1000))
+        }
+    }
+
+    @Composable
+    private fun BatteryEcAndHealthPane() {
+        rememberTick()
+        val b = Env.battery
+        BentoGroup {
+            KeyValueRow(
+                stringResource(R.string.battery_temperature),
+                String.format(Locale.ROOT, "%.1f °C", b.tempC),
+                valueColor = if (b.tempC >= 42) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            KeyValueRow(stringResource(R.string.battery_health), b.healthText())
+            if (b.cycles >= 0) KeyValueRow(stringResource(R.string.battery_cycles), b.cycles.toString())
+            if (b.chargeTimeMs > 0) KeyValueRow(stringResource(R.string.battery_full_in), Fmt.duration(b.chargeTimeMs))
+            KeyValueRow(stringResource(R.string.battery_thermal_state), b.thermalText())
+        }
+        val hw by HardwareController.snapshot.collectAsState()
+        if (hw.suGranted && hw.power.installed) {
+            val pw = hw.power
+            BentoGroup(title = stringResource(R.string.hardware_pw_ec_title)) {
                 if (pw.batteryHealthPct > 0f) {
-                    InfoRow(
+                    KeyValueRow(
                         stringResource(R.string.hardware_pw_health_label),
                         "${String.format(Locale.ROOT, "%.1f%%", pw.batteryHealthPct)} (${pw.chargeFullMah}/${pw.chargeDesignMah} mAh)",
                     )
                 }
                 if (pw.cycleCount > 0) {
-                    InfoRow(stringResource(R.string.hardware_pw_cycles_label), pw.cycleCount.toString())
+                    KeyValueRow(stringResource(R.string.hardware_pw_cycles_label), pw.cycleCount.toString())
                 }
-                InfoRow(
+                KeyValueRow(
                     stringResource(R.string.hardware_pw_usb_label),
                     "${String.format(Locale.ROOT, "%.1fW", pw.usb0Watts)} / ${String.format(Locale.ROOT, "%.1fW", pw.usb1Watts)}",
                 )
-                Spacer(Modifier.height(6.dp))
                 val modes = listOf(ChargeMode.NORMAL, ChargeMode.IDLE, ChargeMode.TOPUP)
-                MenuSegment(
+                ModePillRow(
                     labels = listOf(
                         "${pw.chargeLimit}%",
                         stringResource(R.string.hardware_pw_charge_idle),
                         stringResource(R.string.hardware_pw_charge_topup),
                     ),
                     selected = modes.indexOf(pw.chargeMode).coerceAtLeast(0),
-                    onChoose = { HardwareController.setChargeMode(modes[it]) },
+                    onSelect = { HardwareController.setChargeMode(modes[it]) },
                 )
             }
-            MenuDivider()
-            MenuEntry(Sym.BOLT, stringResource(R.string.battery_usage)) { host.close(); Env.launch(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
-            MenuEntry(Sym.SETTINGS, stringResource(R.string.battery_saver)) { host.close(); Env.launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }
         }
     }
 
@@ -258,6 +376,8 @@ object StorageItem : ItemType("storage", R.string.item_storage_title, Sym.HARD_D
     /** A newer key: 10 was the fixed cutoff before it. */
     private val below = Threshold("freePct", 10, 1..50) { com.meridian11.books.bentobar.util.Fmt.percent(it) }
     override val trigger = Trigger(R.string.trigger_storage, R.string.trigger_storage_short, below)
+    override val menuWidthDp = 460
+    override val popupSpec = PopupSpec.grid(460)
 
     override fun state(item: ItemConfig): ItemState {
         val s = Env.storage
@@ -271,15 +391,47 @@ object StorageItem : ItemType("storage", R.string.item_storage_title, Sym.HARD_D
         rememberTick() // the sampler's fields aren't observable: redraw with the tick, like the other menus
         val s = Env.storage
         val used = if (s.total == 0L) 0.0 else (s.total - s.free).toDouble() / s.total
-        MenuCard(Sym.HARD_DRIVE, stringResource(R.string.item_storage_title), stringResource(R.string.storage_free_of, Fmt.bytes(s.free.toDouble()), Fmt.bytes(s.total.toDouble()))) {
-            Meter(used.toFloat())
-            InfoRow(stringResource(R.string.common_used), Fmt.bytes((s.total - s.free).toDouble()))
-            InfoRow(stringResource(R.string.storage_free), Fmt.bytes(s.free.toDouble()))
-            TopAppsSection(Usage.storage, 60_000, stringResource(R.string.usage_top_storage), stringResource(R.string.usage_optin_storage),
-                stringResource(R.string.usage_none_storage), host)
-            MenuDivider()
-            MenuEntry(Sym.HARD_DRIVE, stringResource(R.string.storage_settings)) { host.close(); Env.launch(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
-            MenuEntry(Sym.DELETE, stringResource(R.string.storage_free_up)) { host.close(); Env.launch(Intent(StorageManager.ACTION_MANAGE_STORAGE)) }
+        MenuScaffold(
+            icon = Sym.HARD_DRIVE,
+            title = stringResource(R.string.item_storage_title),
+            subtitle = stringResource(R.string.storage_free_of, Fmt.bytes(s.free.toDouble()), Fmt.bytes(s.total.toDouble())),
+            footer = {
+                CompactFooterBar {
+                    FooterAction(Sym.HARD_DRIVE, stringResource(R.string.storage_settings)) {
+                        host.close(); Env.launch(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                    }
+                    FooterAction(Sym.DELETE, stringResource(R.string.storage_free_up)) {
+                        host.close(); Env.launch(Intent(StorageManager.ACTION_MANAGE_STORAGE))
+                    }
+                }
+            },
+        ) {
+            BentoSplitPane(
+                leftWeight = 0.9f,
+                rightWeight = 1.1f,
+                left = {
+                    BentoGroup {
+                        StatTile(
+                            label = stringResource(R.string.common_used),
+                            value = Fmt.bytes((s.total - s.free).toDouble()),
+                            sub = "${stringResource(R.string.storage_free)} ${Fmt.bytes(s.free.toDouble())}",
+                            meterFraction = used.toFloat(),
+                        )
+                    }
+                },
+                right = {
+                    BentoGroup {
+                        TopAppsSection(
+                            Usage.storage,
+                            60_000,
+                            stringResource(R.string.usage_top_storage),
+                            stringResource(R.string.usage_optin_storage),
+                            stringResource(R.string.usage_none_storage),
+                            host,
+                        )
+                    }
+                },
+            )
         }
     }
 }

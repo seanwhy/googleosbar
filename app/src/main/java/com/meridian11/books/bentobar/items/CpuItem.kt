@@ -9,24 +9,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.hardware.PerfProfile
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.BentoSplitPane
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.CompactProcessRow
 import com.meridian11.books.bentobar.ui.CoreBars
+import com.meridian11.books.bentobar.ui.FooterAction
 import com.meridian11.books.bentobar.ui.InfoRow
-import com.meridian11.books.bentobar.ui.MenuCard
-import com.meridian11.books.bentobar.ui.MenuDivider
-import com.meridian11.books.bentobar.ui.MenuEntry
+import com.meridian11.books.bentobar.ui.KeyValueRow
 import com.meridian11.books.bentobar.ui.MenuNote
-import com.meridian11.books.bentobar.ui.MenuSegment
-import com.meridian11.books.bentobar.ui.SectionLabel
+import com.meridian11.books.bentobar.ui.MenuScaffold
+import com.meridian11.books.bentobar.ui.ModePillRow
+import com.meridian11.books.bentobar.ui.PopupTone
 import com.meridian11.books.bentobar.ui.Sparkline
+import com.meridian11.books.bentobar.ui.StatTile
+import com.meridian11.books.bentobar.ui.StatusBadge
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.rememberTick
 import com.meridian11.books.bentobar.util.Fmt
@@ -45,6 +53,8 @@ object CpuItem : ItemType("cpu", R.string.item_cpu_title, Sym.MEMORY, R.string.i
     override val group = ItemGroup.SYSTEM
     override val holds = true
     override val canBeActive = true
+    override val menuWidthDp = 520
+    override val popupSpec = PopupSpec.grid(520)
     private val above = Threshold("activePct", 80, 30..99) { com.meridian11.books.bentobar.util.Fmt.percent(it) }
     // With the switch on, the rule's words say so: "…, or the device runs hot".
     override val trigger = object : Trigger(R.string.trigger_cpu, R.string.trigger_cpu_short, above) {
@@ -84,84 +94,138 @@ object CpuItem : ItemType("cpu", R.string.item_cpu_title, Sym.MEMORY, R.string.i
     }
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { _, host ->
-        rememberTick()
         val c = Env.cpu
         androidx.compose.runtime.DisposableEffect(Unit) {
             c.detail++; menus++
-            // The battery's sampler reads the thermal status for this menu from the next tick on. One reading now, and the
-            // menu drawn again with it, so that the "Heat" row doesn't stand on a status from the last time anything looked.
             Heat.look(); Ticker.refresh(type)
             onDispose { c.detail--; menus-- }
         }
-        MenuCard(Sym.MEMORY, stringResource(R.string.cpu_menu_title),
-            if (c.available) pluralStringResource(R.plurals.cpu_menu_subtitle, c.perCore.size, Fmt.percent(c.total), c.perCore.size)
-            else stringResource(R.string.cpu_menu_unavailable)) {
-            if (c.available) {
-                InfoRow(stringResource(R.string.cpu_overall), Fmt.percent(c.total), MaterialTheme.colorScheme.primary)
-                Sparkline(c.history.toList(), max = 1.0)
-                Spacer(Modifier.height(6.dp))
-                HeatRow(Heat.status())
-                Spacer(Modifier.height(8.dp))
-                SectionLabel(stringResource(R.string.cpu_cores))
-                CoreBars(c.perCore)
-                Spacer(Modifier.height(6.dp))
-                c.clusters.forEach { cl ->
-                    // "Cores 0–3" for a group; a core with its own clock speed (each one, on some Intel
-                    // chips) is "Core 0".
-                    InfoRow(stringResource(if (cl.cores.all { it.isDigit() }) R.string.cpu_core_one else R.string.cpu_cluster, cl.cores), stringResource(R.string.cpu_cluster_clock,
-                        String.format(Locale.ROOT, "%.2f", cl.curKhz / 1e6), String.format(Locale.ROOT, "%.2f", cl.maxKhz / 1e6)))
+        val dev = remember { developerOptionsOn() }
+        MenuScaffold(
+            icon = Sym.MEMORY,
+            title = stringResource(R.string.cpu_menu_title),
+            subtitle = CpuHeaderSubtitle(),
+            badge = { HeatBadgeLeaf() },
+            footer = {
+                CompactFooterBar {
+                    FooterAction(Sym.BOLT, stringResource(R.string.cpu_battery_usage)) {
+                        host.close(); Env.launch(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+                    }
+                    FooterAction(Sym.APPS, stringResource(R.string.common_apps)) {
+                        host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_SETTINGS))
+                    }
+                    if (dev) {
+                        FooterAction(Sym.BUILD, stringResource(R.string.cpu_developer_options)) {
+                            host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                        }
+                    }
                 }
-                c.gpu?.let { g ->
-                    MenuDivider()
-                    InfoRow(stringResource(R.string.cpu_gpu), Fmt.percent(g), MaterialTheme.colorScheme.tertiary)
-                    Sparkline(c.gpuHistory.toList(), color = MaterialTheme.colorScheme.tertiary, max = 1.0)
-                }
-            } else HeatRow(Heat.status()) // whether the device is hot doesn't depend on its sharing the CPU's load
-            val hw by HardwareController.snapshot.collectAsState()
-            if (hw.suGranted && hw.power.installed) {
-                LaunchedEffect(Unit) { HardwareController.refreshTopProcesses() }
-                val pw = hw.power
-                MenuDivider()
-                SectionLabel(stringResource(R.string.hardware_pw_perf_title))
-                if (c.gpu == null) {
-                    InfoRow(stringResource(R.string.cpu_gpu), "${pw.gpuBusyPct}%")
+            },
+        ) {
+            BentoSplitPane(
+                leftWeight = 1.05f,
+                rightWeight = 0.95f,
+                left = { CpuLiveLeftPane() },
+                right = { CpuPowerAndProcessesPane() },
+            )
+        }
+    }
+
+    @Composable
+    private fun CpuHeaderSubtitle(): String {
+        rememberTick()
+        val c = Env.cpu
+        return if (c.available) {
+            pluralStringResource(R.plurals.cpu_menu_subtitle, c.perCore.size, Fmt.percent(c.total), c.perCore.size)
+        } else {
+            stringResource(R.string.cpu_menu_unavailable)
+        }
+    }
+
+    @Composable
+    private fun HeatBadgeLeaf() {
+        rememberTick()
+        val status = Heat.status()
+        val tone = when {
+            status >= HeatRules.MODERATE -> PopupTone.ERROR
+            else -> PopupTone.NEUTRAL
+        }
+        StatusBadge(stringResource(Heat.words(status)), tone)
+    }
+
+    @Composable
+    private fun CpuLiveLeftPane() {
+        rememberTick()
+        val c = Env.cpu
+        if (!c.available) {
+            BentoGroup { HeatRow(Heat.status()) }
+            return
+        }
+        BentoGroup {
+            StatTile(
+                label = stringResource(R.string.cpu_overall),
+                value = Fmt.percent(c.total),
+                valueColor = MaterialTheme.colorScheme.primary,
+            )
+            Sparkline(c.history.toList(), max = 1.0)
+            Spacer(Modifier.height(2.dp))
+            CoreBars(c.perCore)
+            c.clusters.forEach { cl ->
+                KeyValueRow(
+                    label = stringResource(if (cl.cores.all { it.isDigit() }) R.string.cpu_core_one else R.string.cpu_cluster, cl.cores),
+                    value = stringResource(
+                        R.string.cpu_cluster_clock,
+                        String.format(Locale.ROOT, "%.2f", cl.curKhz / 1e6),
+                        String.format(Locale.ROOT, "%.2f", cl.maxKhz / 1e6),
+                    ),
+                )
+            }
+            c.gpu?.let { g ->
+                Spacer(Modifier.height(4.dp))
+                KeyValueRow(stringResource(R.string.cpu_gpu), Fmt.percent(g), valueColor = MaterialTheme.colorScheme.tertiary)
+                Sparkline(c.gpuHistory.toList(), color = MaterialTheme.colorScheme.tertiary, max = 1.0)
+            }
+        }
+    }
+
+    @Composable
+    private fun CpuPowerAndProcessesPane() {
+        val hw by HardwareController.snapshot.collectAsState()
+        val hasGpu = Env.cpu.gpu != null
+        if (hw.suGranted && hw.power.installed) {
+            LaunchedEffect(Unit) { HardwareController.refreshTopProcesses() }
+            val pw = hw.power
+            BentoGroup(title = stringResource(R.string.hardware_pw_perf_title)) {
+                if (!hasGpu) {
+                    KeyValueRow(stringResource(R.string.cpu_gpu), "${pw.gpuBusyPct}%")
                 }
                 val profiles = listOf(PerfProfile.POWERSAVE, PerfProfile.BALANCED, PerfProfile.PERFORMANCE)
-                MenuSegment(
+                ModePillRow(
                     labels = listOf(
                         stringResource(R.string.hardware_pw_perf_save),
                         stringResource(R.string.hardware_pw_perf_bal),
                         stringResource(R.string.hardware_pw_perf_max),
                     ),
                     selected = profiles.indexOf(pw.perfProfile).coerceAtLeast(0),
-                    onChoose = { HardwareController.setPerfProfile(profiles[it]) },
+                    onSelect = { HardwareController.setPerfProfile(profiles[it]) },
                 )
-                if (hw.topCpu.isNotEmpty()) {
-                    MenuDivider()
-                    SectionLabel(stringResource(R.string.hardware_pw_top_cpu))
+            }
+            if (hw.topCpu.isNotEmpty()) {
+                BentoGroup(title = stringResource(R.string.hardware_pw_top_cpu)) {
                     hw.topCpu.take(5).forEach { proc ->
-                        InfoRow(
-                            proc.name.substringAfterLast('.'),
-                            String.format(Locale.ROOT, "%.1f%%", proc.cpuPct),
+                        val shortName = proc.name.substringAfterLast('.')
+                        CompactProcessRow(
+                            name = shortName,
+                            metric = String.format(Locale.ROOT, "%.1f%%", proc.cpuPct),
+                            stopLabel = if (proc.isStoppablePackage) "${stringResource(R.string.hardware_pw_kill_btn)} $shortName" else null,
+                            onStop = if (proc.isStoppablePackage) { { HardwareController.forceStopPackage(proc.name) } } else null,
                         )
-                        if (proc.isStoppablePackage) {
-                            MenuEntry(Sym.STOP, "${stringResource(R.string.hardware_pw_kill_btn)} ${proc.name.substringAfterLast('.')}") {
-                                HardwareController.forceStopPackage(proc.name)
-                            }
-                        }
                     }
                 }
-            } else {
-                Spacer(Modifier.height(6.dp))
-                MenuNote(stringResource(R.string.cpu_per_app_note))
             }
-            MenuDivider()
-            MenuEntry(Sym.BOLT, stringResource(R.string.cpu_battery_usage)) { host.close(); Env.launch(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
-            MenuEntry(Sym.APPS, stringResource(R.string.common_apps)) { host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_SETTINGS)) }
-            // Developer options only when the user has turned them on.
-            val dev = androidx.compose.runtime.remember { developerOptionsOn() }
-            if (dev) MenuEntry(Sym.BUILD, stringResource(R.string.cpu_developer_options)) {
-                host.close(); Env.launch(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+        } else {
+            BentoGroup {
+                MenuNote(stringResource(R.string.cpu_per_app_note))
             }
         }
     }

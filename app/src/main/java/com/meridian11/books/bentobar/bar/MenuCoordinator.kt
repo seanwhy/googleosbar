@@ -67,7 +67,7 @@ internal class MenuCoordinator(
             val owner = PopupRules.itemMenuStrip(strip, everything, facts.stripOf(item.id))
             val anchor = owner.placed[item.id]?.takeIf { everything } ?: at
             if (type != null && Ticker.guarded(type, "onClick") { type.onClick(item) } == true) Ticker.refresh()
-            else if (type?.menu != null) toggleMenu(owner, MenuKey.Item(item.id), anchor, type.menuWidthDp) { h -> ItemMenu(item.id, h) }
+            else if (type?.menu != null) toggleMenu(owner, MenuKey.Item(item.id), anchor, type.popupSpec) { h -> ItemMenu(item.id, h, initialItem = item) }
         }, hideBar = { Store.update { it.copy(enabled = false) } }, everything = everything)
     }
 
@@ -93,6 +93,15 @@ internal class MenuCoordinator(
      * folding away under the same strip, turns round.
      */
     fun toggleMenu(strip: AreaStrip, key: MenuKey, anchor: Rect, widthDp: Int, content: @Composable (MenuHost) -> Unit) {
+        toggleMenu(strip, key, anchor, PopupSpec.compact(widthDp), content)
+    }
+
+    /**
+     * Opens the popup [key] below [anchor] (coordinates in [strip]'s window), or closes it if it's open. A popup
+     * open for another item dissolves while this one unfolds, under whichever strip each stands; [key]'s own, still
+     * folding away under the same strip, turns round.
+     */
+    fun toggleMenu(strip: AreaStrip, key: MenuKey, anchor: Rect, spec: PopupSpec, content: @Composable (MenuHost) -> Unit) {
         val now = SystemClock.uptimeMillis()
         hideTip()
         // This key's own popup, still folding away under another strip, would turn round there, not under what was
@@ -121,16 +130,26 @@ internal class MenuCoordinator(
         val loc = strip.locationOnScreen()
         val a = Rect(anchor).apply { offset(loc[0], loc[1]) }
         val bounds = wm.currentWindowMetrics.bounds
-        val w = (widthDp * density).toInt()
+        val screenW = (bounds.width() / density).toInt()
+        val screenH = (bounds.height() / density).toInt()
+        val barBottomDp = (s.bar.bottom / density).toInt()
+        val fontScale = service.resources.configuration.fontScale
+        val layout = PopupLayoutRules.resolve(spec, screenW, screenH, barBottomDp, fontScale)
+        val w = (layout.widthDp * density).toInt()
         val side = (MenuRoom.side.value * density).toInt()
-        // Under an item in the right half the card's right edge lines up with the item's, in the left half its left edge.
-        val left = if (a.centerX() > bounds.width() / 2) a.right - w else a.left
-        val x = left.coerceIn(side, (bounds.width() - w - side).coerceAtLeast(side))
+        val x = if (layout.tier == PopupTier.COMPACT || layout.collapsed) {
+            // Under an item in the right half the card's right edge lines up with the item's, in the left half its left edge.
+            val left = if (a.centerX() > bounds.width() / 2) a.right - w else a.left
+            left.coerceIn(side, (bounds.width() - w - side).coerceAtLeast(side))
+        } else {
+            // Multi-column M/L panels center beneath their bar item while clamping safely inside display edges.
+            PopupLayoutRules.anchorX(a.centerX(), w, bounds.width(), side)
+        }
         val y = s.bar.bottom + (MenuRoom.top.value * density).toInt()
-        val maxH = ((bounds.height() - s.bar.bottom) / density - 170).toInt().coerceAtLeast(200)
+        val initialTint = Store.config.value.systemTint
         val o = MenuWindow(service, "BentoBar menu", onOutside = { outside(it) }, onEscape = { closeMenu() }, onInside = { inside() })
         val host = hostFor(o)
-        if (!o.show(x, y, w, shadow = { MenuShadow(widthDp.dp, o.glass) }) { MenuSurface(widthDp.dp, maxH.dp, o.glass) { content(host) } }) return
+        if (!o.show(x, y, w, shadow = { MenuShadow(layout.widthDp.dp, o.glass) }) { MenuSurface(layout, o.glass, initialTint) { content(host) } }) return
         popups.opened(o, key)
         menuStrip = strip
         menuKey = key
@@ -255,7 +274,7 @@ internal class MenuCoordinator(
         if (inside && !sliding && type != null &&
             PopupRules.hoverOpens(menuKey, item.id, hasPopup = type.menu != null, on = Store.config.value.hoverSwitchesPopups, stays = staysOpen(menuKey))) {
             strip.placed[item.id] = at
-            toggleMenu(strip, MenuKey.Item(item.id), at, type.menuWidthDp) { host -> ItemMenu(item.id, host) }
+            toggleMenu(strip, MenuKey.Item(item.id), at, type.popupSpec) { host -> ItemMenu(item.id, host, initialItem = item) }
             return
         }
         if (inside && menu == null && !sliding) {

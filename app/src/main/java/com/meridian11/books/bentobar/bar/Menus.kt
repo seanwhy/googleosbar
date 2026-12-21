@@ -19,6 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -64,6 +67,9 @@ import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.Undo
 import com.meridian11.books.bentobar.util.Sym
 
+/** Resolved spatial layout for the currently open popup. Defaults to a compact single-column card. */
+val LocalPopupLayout = staticCompositionLocalOf { PopupLayout.Default }
+
 /**
  * The card every BentoBar popup sits on (docs/design/1.3): glass over a blur where the platform blurs
  * behind windows, a solid card where it doesn't, with a shadow drawn below it. [glass] is the popup's
@@ -72,13 +78,35 @@ import com.meridian11.books.bentobar.util.Sym
  */
 @Composable
 fun MenuSurface(width: Dp, maxHeight: Dp, glass: MenuGlassState?, content: @Composable () -> Unit) {
+    MenuSurface(
+        layout = PopupLayout(
+            tier = PopupTier.COMPACT,
+            widthDp = width.value.toInt(),
+            maxHeightDp = maxHeight.value.toInt(),
+            columns = 1,
+            collapsed = false,
+            outerScroll = true,
+            listMaxHeightDp = (maxHeight.value.toInt() - 180).coerceIn(180, 300),
+        ),
+        glass = glass,
+        initialSystemTint = false,
+        content = content,
+    )
+}
+
+@Composable
+fun MenuSurface(
+    layout: PopupLayout,
+    glass: MenuGlassState?,
+    initialSystemTint: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     BentoBarTheme {
         val g = glass ?: remember { MenuGlassState().apply { presence = 1f; shadow = 1f; clockMs = Float.POSITIVE_INFINITY; heightDp = Float.MAX_VALUE } }
         val dark = isSystemInDarkTheme()
         val scheme = MaterialTheme.colorScheme
-        // "Tint with system colors" (visual.md §6): the veil, or the solid card, takes half of the palette's secondary
-        // container (onSecondary in dark theme): a tint, not a wash, and 0.04 more of it so text stays as readable.
-        val tint = Store.config.collectAsState().value.systemTint
+        // "Tint with system colors" (visual.md §6): narrowed slice avoids recomposing the whole popup when unrelated config changes.
+        val tint by remember { Store.config.map { it.systemTint }.distinctUntilChanged() }.collectAsState(initial = initialSystemTint)
         val hue = if (dark) scheme.onSecondary else scheme.secondaryContainer
         val look = GlassLook(
             veil = when {
@@ -92,6 +120,8 @@ fun MenuSurface(width: Dp, maxHeight: Dp, glass: MenuGlassState?, content: @Comp
             dark = dark,
         )
         val density = LocalDensity.current.density
+        val width = layout.widthDp.dp
+        val maxHeight = layout.maxHeightDp.dp
         // The window is the card: its shadow is drawn in a window of its own (MenuShadow).
         Box {
             Box(
@@ -119,12 +149,23 @@ fun MenuSurface(width: Dp, maxHeight: Dp, glass: MenuGlassState?, content: @Comp
                 )
                 // Text with no colour of its own takes the glass's (Material's Surface did this; the glass is drawn here).
                 MaterialTheme(colorScheme = inks) {
-                CompositionLocalProvider(LocalMenuGlass provides glass, LocalContentColor provides inks.onSurface) {
-                    Column(
-                        Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())
-                            .graphicsLayer { alpha = g.contents },
-                    ) { content() }
-                }
+                    CompositionLocalProvider(
+                        LocalMenuGlass provides glass,
+                        LocalPopupLayout provides layout,
+                        LocalContentColor provides inks.onSurface,
+                    ) {
+                        if (layout.outerScroll) {
+                            Column(
+                                Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())
+                                    .graphicsLayer { alpha = g.contents },
+                            ) { content() }
+                        } else {
+                            Box(
+                                Modifier.width(width).heightIn(max = maxHeight)
+                                    .graphicsLayer { alpha = g.contents },
+                            ) { content() }
+                        }
+                    }
                 }
             }
         }
@@ -145,18 +186,40 @@ fun MenuShadow(width: Dp, glass: MenuGlassState) {
     }
 }
 
+private sealed interface ItemLookup {
+    data object Loading : ItemLookup
+    data object Missing : ItemLookup
+    data class Found(val item: ItemConfig) : ItemLookup
+}
+
 /**
  * An item's own menu, drawn for the item as the layout has it now: a menu that changes its item (a
- * city added, a flight tracked) is drawn again with the new options. An item that is removed while
- * its menu is open closes it.
+ * city added, a flight tracked) is drawn again with the new options. Narrowed to this [itemId] so
+ * unrelated config writes never recompose an open popup. An item that is removed while its menu is
+ * open closes it.
  */
 @Composable
-fun ItemMenu(itemId: String, host: MenuHost) {
-    val cfg by Store.config.collectAsState()
-    val item = cfg.items.firstOrNull { it.id == itemId }
-    val menu = item?.let { Items.of(it.type)?.menu }
-    if (item == null || menu == null) { LaunchedEffect(itemId) { host.close() }; return }
-    menu(item, host)
+fun ItemMenu(itemId: String, host: MenuHost, initialItem: ItemConfig? = null) {
+    val initial: ItemLookup = remember(itemId) {
+        if (initialItem != null) ItemLookup.Found(initialItem) else ItemLookup.Loading
+    }
+    val lookup by remember(itemId) {
+        Store.config
+            .map { cfg ->
+                val found = cfg.items.firstOrNull { it.id == itemId }
+                if (found != null) ItemLookup.Found(found) else ItemLookup.Missing
+            }
+            .distinctUntilChanged()
+    }.collectAsState(initial = initial)
+    when (val state = lookup) {
+        ItemLookup.Loading -> Unit
+        ItemLookup.Missing -> LaunchedEffect(itemId) { host.close() }
+        is ItemLookup.Found -> {
+            val menu = Items.of(state.item.type)?.menu
+            if (menu == null) { LaunchedEffect(itemId) { host.close() }; return }
+            menu(state.item, host)
+        }
+    }
 }
 
 /**

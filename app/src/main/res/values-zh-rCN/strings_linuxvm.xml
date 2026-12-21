@@ -79,4 +79,8 @@
     <string name="linuxvm_opt_keep_alive_help">当端口 19876 离线时，解锁后在后台静默启动 Linux VM。</string>
     <string name="linuxvm_opt_auto_minimize">启动后自动最小化终端</string>
     <string name="linuxvm_opt_auto_minimize_help">静默拉起 Linux 终端后立即自动最小化窗口。</string>
+
+    <string name="linuxvm_tab_logs">日志</string>
+    <string name="linuxvm_tab_allowlist">白名单</string>
+    <string name="linuxvm_logs_select_hint">点击左侧服务即可在此查看实时日志。</string>
 </resources>

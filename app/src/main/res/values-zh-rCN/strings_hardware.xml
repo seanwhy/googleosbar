@@ -211,4 +211,11 @@
     <string name="hardware_menu_lb_off">灯条：关闭</string>
 
     <string name="hardware_item_options_help">三项模块的完整配置位于「外观」页面的「硬件模块控制」。</string>
+
+    <string name="hardware_group_power">电源与性能</string>
+    <string name="hardware_group_lid_light">合盖与灯条</string>
+    <string name="hardware_group_touchpad">触控板手势</string>
+    <string name="hardware_group_tools">快捷运维</string>
+    <string name="hardware_menu_ac_only">仅插电亮灯</string>
+    <string name="hardware_menu_demo_short">预览灯效</string>
 </resources>

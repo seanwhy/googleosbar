@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,13 +30,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
-import com.meridian11.books.bentobar.ui.InfoRow
-import com.meridian11.books.bentobar.ui.MenuCard
-import com.meridian11.books.bentobar.ui.MenuDivider
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.BentoSplitPane
+import com.meridian11.books.bentobar.ui.InlineBanner
+import com.meridian11.books.bentobar.ui.KeyValueRow
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
-import com.meridian11.books.bentobar.ui.SectionLabel
+import com.meridian11.books.bentobar.ui.MenuScaffold
+import com.meridian11.books.bentobar.ui.PopupTone
+import com.meridian11.books.bentobar.ui.ScrollListPane
 import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.util.Sym
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -187,7 +192,8 @@ object TailnetController {
 
 object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tailscale", R.string.item_tailnet_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 360
+    override val menuWidthDp = 680
+    override val popupSpec = PopupSpec.workspace(680)
     override val refreshMs = 5_000L
     override val canBeActive = true
     override val trigger = Trigger(R.string.trigger_tailnet, R.string.trigger_tailnet_short)
@@ -300,7 +306,6 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
 
     override val menu: (@Composable (ItemConfig, MenuHost) -> Unit) = { _, host ->
         val snap by TailnetController.state.collectAsState()
-        var showAllNodes by remember { mutableStateOf(false) }
         var showLogs by remember { mutableStateOf(false) }
         var enrollCode by remember { mutableStateOf("") }
 
@@ -325,7 +330,13 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
             else -> stringResource(R.string.tailnet_subtitle_idle)
         }
 
-        MenuCard(
+        val bannerText = vps?.topAlert?.takeIf { it.isNotBlank() }?.let { alert ->
+            pluralStringResource(R.plurals.tailnet_vps_alert, vps.alertCount, vps.alertCount, alert)
+        } ?: snap.vpsError?.takeIf { it.isNotBlank() }?.let { err ->
+            stringResource(R.string.tailnet_vps_error, err)
+        }
+
+        MenuScaffold(
             icon = icon,
             title = stringResource(R.string.item_tailnet_title),
             subtitle = subtitle,
@@ -347,281 +358,259 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                     )
                 }
             },
+            banner = if (bannerText != null) {
+                { InlineBanner(title = bannerText, tone = PopupTone.WARN, icon = Sym.WARNING) }
+            } else null,
         ) {
-            vps?.topAlert?.takeIf { it.isNotBlank() }?.let { alert ->
-                MenuNote(pluralStringResource(R.plurals.tailnet_vps_alert, vps.alertCount, vps.alertCount, alert))
-            }
-            snap.vpsError?.takeIf { it.isNotBlank() }?.let { err ->
-                MenuNote(stringResource(R.string.tailnet_vps_error, err))
-            }
-
-            // 1. Tailscale Nodes
             val displayNodes = buildDisplayNodes(vps, vmTailnet)
-            SectionLabel(stringResource(R.string.tailnet_section_nodes, displayNodes.size))
-            if (displayNodes.isEmpty()) {
-                MenuNote(
-                    if (!snap.identityRegistered && !snap.vmReachable) {
-                        stringResource(R.string.tailnet_nodes_unconfigured)
-                    } else {
-                        stringResource(R.string.tailnet_nodes_empty)
-                    }
-                )
-            } else {
-                val visible = if (showAllNodes) displayNodes else displayNodes.take(6)
-                visible.forEach { node ->
-                    val nameLabel = node.displayName.ifBlank { node.name }.ifBlank { node.ip }
-                    val modeText = when {
-                        !node.online -> stringResource(R.string.tailnet_node_offline)
-                        node.mode.equals("direct", ignoreCase = true) -> {
-                            node.rttMs?.let { stringResource(R.string.tailnet_node_direct_rtt, it.toInt()) }
-                                ?: stringResource(R.string.tailnet_node_direct)
-                        }
-                        node.mode.isNotBlank() -> {
-                            val via = if (node.relay.isNotBlank()) "${node.mode}(${node.relay})" else node.mode
-                            node.rttMs?.let { stringResource(R.string.tailnet_node_via_rtt, it.toInt(), via) } ?: via
-                        }
-                        else -> stringResource(R.string.tailnet_node_online)
-                    }
-                    val serviceAlertText = if (node.serviceAlert) stringResource(R.string.tailnet_node_service_alert) else null
-                    val subLine = buildString {
-                        if (node.ip.isNotBlank()) append(node.ip)
-                        if (node.os.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(node.os)
-                        }
-                        if (serviceAlertText != null) {
-                            if (isNotEmpty()) append(" · ")
-                            append(serviceAlertText)
-                        }
-                    }.ifBlank { null }
-                    MenuEntry(
-                        icon = if (node.online) Sym.CHECK_CIRCLE else Sym.CLOUD_OFF,
-                        label = nameLabel,
-                        sub = subLine,
-                        detail = modeText,
-                        trailing = if (node.ip.isNotBlank()) {
-                            {
-                                val copiedMsg = stringResource(R.string.tailnet_toast_copied_ip, node.ip)
-                                SmallIconButton(
-                                    sym = Sym.CONTENT_COPY,
-                                    label = stringResource(R.string.tailnet_action_copy_ip),
+            BentoSplitPane(
+                leftWeight = 1.15f,
+                rightWeight = 0.9f,
+                left = {
+                    BentoGroup(title = stringResource(R.string.tailnet_section_nodes, displayNodes.size)) {
+                        ScrollListPane(
+                            isEmpty = displayNodes.isEmpty(),
+                            emptyText = if (!snap.identityRegistered && !snap.vmReachable) {
+                                stringResource(R.string.tailnet_nodes_unconfigured)
+                            } else {
+                                stringResource(R.string.tailnet_nodes_empty)
+                            },
+                        ) {
+                            items(
+                                items = displayNodes,
+                                key = { "${it.ip}:${it.name}:${it.displayName}" },
+                            ) { node ->
+                                val nameLabel = node.displayName.ifBlank { node.name }.ifBlank { node.ip }
+                                val modeText = when {
+                                    !node.online -> stringResource(R.string.tailnet_node_offline)
+                                    node.mode.equals("direct", ignoreCase = true) -> {
+                                        node.rttMs?.let { stringResource(R.string.tailnet_node_direct_rtt, it.toInt()) }
+                                            ?: stringResource(R.string.tailnet_node_direct)
+                                    }
+                                    node.mode.isNotBlank() -> {
+                                        val via = if (node.relay.isNotBlank()) "${node.mode}(${node.relay})" else node.mode
+                                        node.rttMs?.let { stringResource(R.string.tailnet_node_via_rtt, it.toInt(), via) } ?: via
+                                    }
+                                    else -> stringResource(R.string.tailnet_node_online)
+                                }
+                                val serviceAlertText = if (node.serviceAlert) stringResource(R.string.tailnet_node_service_alert) else null
+                                val subLine = buildString {
+                                    if (node.ip.isNotBlank()) append(node.ip)
+                                    if (node.os.isNotBlank()) {
+                                        if (isNotEmpty()) append(" · ")
+                                        append(node.os)
+                                    }
+                                    if (serviceAlertText != null) {
+                                        if (isNotEmpty()) append(" · ")
+                                        append(serviceAlertText)
+                                    }
+                                }.ifBlank { null }
+                                MenuEntry(
+                                    icon = if (node.online) Sym.CHECK_CIRCLE else Sym.CLOUD_OFF,
+                                    label = nameLabel,
+                                    sub = subLine,
+                                    detail = modeText,
+                                    trailing = if (node.ip.isNotBlank()) {
+                                        {
+                                            val copiedMsg = stringResource(R.string.tailnet_toast_copied_ip, node.ip)
+                                            SmallIconButton(
+                                                sym = Sym.CONTENT_COPY,
+                                                label = stringResource(R.string.tailnet_action_copy_ip),
+                                                onClick = {
+                                                    Env.copy(node.ip)
+                                                    Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
+                                                },
+                                            )
+                                        }
+                                    } else null,
                                     onClick = {
-                                        Env.copy(node.ip)
-                                        Toast.makeText(Env.app, copiedMsg, Toast.LENGTH_SHORT).show()
+                                        val targetUrl = node.sshUrl.takeIf { it.isNotBlank() }?.let { path ->
+                                            if (path.startsWith("http")) path else "${snap.dashboardUrl.trimEnd('/')}$path"
+                                        } ?: "${snap.dashboardUrl.trimEnd('/')}/tailnet"
+                                        openExternalUrl(targetUrl)
+                                        host.close()
                                     },
                                 )
                             }
-                        } else null,
-                        onClick = {
-                            val targetUrl = node.sshUrl.takeIf { it.isNotBlank() }?.let { path ->
-                                if (path.startsWith("http")) path else "${snap.dashboardUrl.trimEnd('/')}$path"
-                            } ?: "${snap.dashboardUrl.trimEnd('/')}/tailnet"
-                            openExternalUrl(targetUrl)
-                            host.close()
-                        },
-                    )
-                }
-                if (displayNodes.size > 6) {
-                    TextButton(
-                        onClick = { showAllNodes = !showAllNodes },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            if (showAllNodes) {
-                                stringResource(R.string.tailnet_nodes_collapse)
-                            } else {
-                                stringResource(R.string.tailnet_nodes_expand_all, displayNodes.size)
-                            }
-                        )
-                    }
-                }
-            }
-
-            MenuDivider()
-
-            // 2. Local NetTransfer Daemon Management
-            SectionLabel(stringResource(R.string.tailnet_section_local_agent))
-            val agent = snap.vmStatus?.agent
-            if (!snap.vmReachable || agent == null) {
-                MenuNote(stringResource(R.string.tailnet_vm_unreachable))
-                Spacer(Modifier.height(6.dp))
-                FilledTonalButton(
-                    onClick = {
-                        AiUsageReader.launchTerminalNow()
-                        host.close()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.tailnet_launch_terminal))
-                }
-            } else {
-                val stateLabel = when {
-                    !agent.installed -> stringResource(R.string.tailnet_agent_state_not_installed)
-                    agent.active -> if (agent.pid > 0) {
-                        stringResource(R.string.tailnet_agent_state_running_pid, agent.pid)
-                    } else {
-                        stringResource(R.string.tailnet_agent_state_running)
-                    }
-                    else -> stringResource(R.string.tailnet_agent_state_stopped, agent.state)
-                }
-                InfoRow(
-                    stringResource(R.string.tailnet_row_status),
-                    stateLabel,
-                    if (agent.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
-                InfoRow(
-                    stringResource(R.string.tailnet_row_version_arch),
-                    "${agent.version.ifBlank { "--" }} / ${agent.arch.ifBlank { "--" }}",
-                )
-                InfoRow(
-                    stringResource(R.string.tailnet_row_registration),
-                    when {
-                        agent.revoked -> stringResource(R.string.tailnet_reg_revoked)
-                        agent.registered -> stringResource(R.string.tailnet_reg_registered, agent.deviceId.take(8))
-                        else -> stringResource(R.string.tailnet_reg_unregistered)
-                    },
-                    if (agent.registered && !agent.revoked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-                )
-                val (autoUpdateText, autoUpdateWarn) = builtInAutoUpdateSummary(agent)
-                InfoRow(
-                    stringResource(R.string.tailnet_row_auto_update),
-                    autoUpdateText,
-                    if (autoUpdateWarn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                )
-                MenuNote(agent.autoUpdateNote.takeIf { it.isNotBlank() } ?: stringResource(R.string.tailnet_auto_update_fallback_note))
-
-                snap.updateReply?.let { up ->
-                    val updateLine = when {
-                        up.latestVersion.isNotBlank() && up.hasUpdate ->
-                            stringResource(R.string.tailnet_update_available, up.latestVersion, up.currentVersion)
-                        up.latestVersion.isNotBlank() ->
-                            stringResource(R.string.tailnet_update_latest, up.latestVersion)
-                        else -> up.message
-                    }
-                    if (updateLine.isNotBlank()) {
-                        MenuNote(updateLine)
-                    }
-                }
-                snap.actionMessage?.takeIf { it.isNotBlank() }?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (snap.actionOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { TailnetController.runAction(if (agent.active) "stop" else "start") },
-                        enabled = !snap.acting && agent.binaryExists,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            stringResource(if (agent.active) R.string.tailnet_btn_stop else R.string.tailnet_btn_start),
-                            maxLines = 1,
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { TailnetController.runAction("restart") },
-                        enabled = !snap.acting && agent.binaryExists,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.tailnet_btn_restart), maxLines = 1)
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { TailnetController.runAction("check_update") },
-                        enabled = !snap.acting,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.tailnet_btn_check_update), maxLines = 1)
-                    }
-                    FilledTonalButton(
-                        onClick = { TailnetController.runAction("upgrade") },
-                        enabled = !snap.acting,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.tailnet_btn_upgrade), maxLines = 1)
-                    }
-                    if (agent.hasBackup) {
-                        OutlinedButton(
-                            onClick = { TailnetController.runAction("rollback") },
-                            enabled = !snap.acting,
-                        ) {
-                            Text(stringResource(R.string.tailnet_btn_rollback), maxLines = 1)
                         }
                     }
-                }
-
-                if (!agent.registered || agent.revoked) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = enrollCode,
-                            onValueChange = { enrollCode = it },
-                            label = { Text(stringResource(R.string.tailnet_enroll_code_label)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilledTonalButton(
-                            onClick = {
-                                val code = enrollCode.trim()
-                                if (code.isNotEmpty()) {
-                                    TailnetController.runAction("enroll", code)
+                },
+                right = {
+                    BentoGroup(title = stringResource(R.string.tailnet_section_local_agent)) {
+                        val agent = snap.vmStatus?.agent
+                        if (!snap.vmReachable || agent == null) {
+                            MenuNote(stringResource(R.string.tailnet_vm_unreachable))
+                            Spacer(Modifier.height(4.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    AiUsageReader.launchTerminalNow()
+                                    host.close()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.tailnet_launch_terminal))
+                            }
+                        } else {
+                            val stateLabel = when {
+                                !agent.installed -> stringResource(R.string.tailnet_agent_state_not_installed)
+                                agent.active -> if (agent.pid > 0) {
+                                    stringResource(R.string.tailnet_agent_state_running_pid, agent.pid)
+                                } else {
+                                    stringResource(R.string.tailnet_agent_state_running)
                                 }
-                            },
-                            enabled = !snap.acting && enrollCode.trim().isNotEmpty(),
-                        ) {
-                            Text(stringResource(R.string.tailnet_btn_enroll))
-                        }
-                    }
-                }
-
-                if (agent.recentLogs.isNotEmpty()) {
-                    TextButton(
-                        onClick = { showLogs = !showLogs },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            if (showLogs) {
-                                stringResource(R.string.tailnet_logs_hide)
-                            } else {
-                                stringResource(R.string.tailnet_logs_show, agent.recentLogs.size)
+                                else -> stringResource(R.string.tailnet_agent_state_stopped, agent.state)
                             }
-                        )
-                    }
-                    if (showLogs) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                        ) {
-                            agent.recentLogs.takeLast(8).forEach { line ->
+                            KeyValueRow(
+                                stringResource(R.string.tailnet_row_status),
+                                stateLabel,
+                                valueColor = if (agent.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                            KeyValueRow(
+                                stringResource(R.string.tailnet_row_version_arch),
+                                "${agent.version.ifBlank { "--" }} / ${agent.arch.ifBlank { "--" }}",
+                            )
+                            KeyValueRow(
+                                stringResource(R.string.tailnet_row_registration),
+                                when {
+                                    agent.revoked -> stringResource(R.string.tailnet_reg_revoked)
+                                    agent.registered -> stringResource(R.string.tailnet_reg_registered, agent.deviceId.take(8))
+                                    else -> stringResource(R.string.tailnet_reg_unregistered)
+                                },
+                                valueColor = if (agent.registered && !agent.revoked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                            )
+                            val (autoUpdateText, autoUpdateWarn) = builtInAutoUpdateSummary(agent)
+                            KeyValueRow(
+                                stringResource(R.string.tailnet_row_auto_update),
+                                autoUpdateText,
+                                valueColor = if (autoUpdateWarn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            )
+                            MenuNote(agent.autoUpdateNote.takeIf { it.isNotBlank() } ?: stringResource(R.string.tailnet_auto_update_fallback_note))
+
+                            snap.updateReply?.let { up ->
+                                val updateLine = when {
+                                    up.latestVersion.isNotBlank() && up.hasUpdate ->
+                                        stringResource(R.string.tailnet_update_available, up.latestVersion, up.currentVersion)
+                                    up.latestVersion.isNotBlank() ->
+                                        stringResource(R.string.tailnet_update_latest, up.latestVersion)
+                                    else -> up.message
+                                }
+                                if (updateLine.isNotBlank()) MenuNote(updateLine)
+                            }
+                            snap.actionMessage?.takeIf { it.isNotBlank() }?.let { msg ->
                                 Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (snap.actionOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                 )
                             }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { TailnetController.runAction(if (agent.active) "stop" else "start") },
+                                    enabled = !snap.acting && agent.binaryExists,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        stringResource(if (agent.active) R.string.tailnet_btn_stop else R.string.tailnet_btn_start),
+                                        maxLines = 1,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = { TailnetController.runAction("restart") },
+                                    enabled = !snap.acting && agent.binaryExists,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(stringResource(R.string.tailnet_btn_restart), maxLines = 1)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = { TailnetController.runAction("check_update") },
+                                    enabled = !snap.acting,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(stringResource(R.string.tailnet_btn_check_update), maxLines = 1)
+                                }
+                                FilledTonalButton(
+                                    onClick = { TailnetController.runAction("upgrade") },
+                                    enabled = !snap.acting,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(stringResource(R.string.tailnet_btn_upgrade), maxLines = 1)
+                                }
+                                if (agent.hasBackup) {
+                                    OutlinedButton(
+                                        onClick = { TailnetController.runAction("rollback") },
+                                        enabled = !snap.acting,
+                                    ) {
+                                        Text(stringResource(R.string.tailnet_btn_rollback), maxLines = 1)
+                                    }
+                                }
+                            }
+
+                            if (!agent.registered || agent.revoked) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = enrollCode,
+                                        onValueChange = { enrollCode = it },
+                                        label = { Text(stringResource(R.string.tailnet_enroll_code_label)) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val code = enrollCode.trim()
+                                            if (code.isNotEmpty()) {
+                                                TailnetController.runAction("enroll", code)
+                                            }
+                                        },
+                                        enabled = !snap.acting && enrollCode.trim().isNotEmpty(),
+                                    ) {
+                                        Text(stringResource(R.string.tailnet_btn_enroll))
+                                    }
+                                }
+                            }
+
+                            if (agent.recentLogs.isNotEmpty()) {
+                                TextButton(
+                                    onClick = { showLogs = !showLogs },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        if (showLogs) {
+                                            stringResource(R.string.tailnet_logs_hide)
+                                        } else {
+                                            stringResource(R.string.tailnet_logs_show, agent.recentLogs.size)
+                                        },
+                                    )
+                                }
+                                if (showLogs) {
+                                    ScrollListPane(maxHeight = 140.dp) {
+                                        items(agent.recentLogs.takeLast(12)) { line ->
+                                            Text(
+                                                text = line,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-            }
+                },
+            )
         }
     }
 

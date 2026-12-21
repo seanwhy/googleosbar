@@ -69,18 +69,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.items
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.BentoSplitPane
 import com.meridian11.books.bentobar.ui.ChipRow
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.FooterAction
 import com.meridian11.books.bentobar.ui.InfoRow
-import com.meridian11.books.bentobar.ui.MenuCard
-import com.meridian11.books.bentobar.ui.MenuDivider
+import com.meridian11.books.bentobar.ui.InlineBanner
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.Meter
-import com.meridian11.books.bentobar.ui.SectionLabel
+import com.meridian11.books.bentobar.ui.PopupTone
+import com.meridian11.books.bentobar.ui.ScrollListPane
 import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.TextRow
@@ -103,7 +110,8 @@ object CloudClipboardItem : ItemType(
     R.string.item_cloud_clipboard_desc,
 ) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 360
+    override val menuWidthDp = 680
+    override val popupSpec = PopupSpec.workspace(680)
     override val iconOnly = true
     override val canBeActive = true
     override val discreet = true
@@ -1447,10 +1455,8 @@ object CloudClipboardItem : ItemType(
     }
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { item, host ->
-        rememberTick()
         ensureInitialized()
         val id by identityState.collectAsState()
-        val entries by entriesState.collectAsState()
         val localClip by localClipState.collectAsState()
         val localClipFiles by localClipFilesState.collectAsState()
         val syncing by syncingState.collectAsState()
@@ -1611,7 +1617,7 @@ object CloudClipboardItem : ItemType(
 
         val hasFileAccess = hasAllFilesAccess()
 
-        MenuCard(
+        MenuScaffold(
             icon = "brand:cloud_clipboard",
             title = stringResource(R.string.item_cloud_clipboard_title),
             subtitle = subtitle,
@@ -1625,249 +1631,302 @@ object CloudClipboardItem : ItemType(
                     refreshFromCloud(quiet = false)
                 }
             },
-        ) {
-            if (!hasFileAccess) {
-                MenuEntry(
-                    icon = Sym.LOCK_OPEN,
-                    label = stringResource(R.string.clipboard_menu_perm_label),
-                    sub = stringResource(R.string.clipboard_menu_perm_sub),
-                ) {
-                    host.close()
-                    requestFileAccessPermission()
-                }
-                MenuDivider()
-            }
-
-            SectionLabel(stringResource(R.string.clipboard_menu_section_quick_send))
-
-            val canSubmitInput = !syncing && (stagedFiles.isNotEmpty() || quickText.isNotBlank() || localClipFiles.isNotEmpty())
-            Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CompositionLocalProvider(LocalClipboardManager provides fileAwareClipboardManager) {
-                        OutlinedTextField(
-                            value = quickText,
-                            onValueChange = { next ->
-                                userEditedInput = true
-                                val expectedPreview = if (stagedFiles.isNotEmpty()) formatFilesPreview(stagedFiles) else ""
-                                if (stagedFiles.isNotEmpty() && next != expectedPreview) {
-                                    // Check if the new text came from a context-menu Paste that appended or replaced the preview
-                                    val snap = localClipFilesState.value
-                                    val snapPreview = if (snap.isNotEmpty()) formatFilesPreview(snap) else ""
-                                    if (snap.isNotEmpty() && snapPreview.isNotEmpty() && next.contains(snapPreview)) {
-                                        stagedFiles = snap
-                                        quickText = snapPreview
-                                        return@OutlinedTextField
-                                    }
-                                    stagedFiles = emptyList()
-                                }
-                                quickText = next
-                            },
-                            label = {
-                                Text(
-                                    if (stagedFiles.isNotEmpty()) {
-                                        pluralStringResource(
-                                            R.plurals.clipboard_menu_files_staged_label,
-                                            stagedFiles.size,
-                                            stagedFiles.size,
-                                        )
-                                    } else {
-                                        stringResource(R.string.clipboard_menu_input_label)
-                                    }
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    if (id.isRegistered) {
-                                        stringResource(R.string.clipboard_menu_input_hint)
-                                    } else {
-                                        stringResource(R.string.clipboard_menu_input_hint_unregistered)
-                                    }
-                                )
-                            },
-                            trailingIcon = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (quickText.isNotEmpty() || stagedFiles.isNotEmpty()) {
-                                        SmallIconButton(
-                                            sym = Sym.CLOSE,
-                                            label = stringResource(R.string.clipboard_menu_clear_input),
-                                        ) {
-                                            userEditedInput = true
-                                            stagedFiles = emptyList()
-                                            quickText = ""
-                                        }
-                                    }
-                                    SmallIconButton(
-                                        sym = Sym.CONTENT_PASTE,
-                                        label = stringResource(R.string.clipboard_menu_paste_input),
-                                    ) {
-                                        pasteClipboardIntoInput()
-                                    }
-                                }
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = { submitInput() },
-                                onDone = { submitInput() },
-                                onGo = { submitInput() },
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(inputFocus)
-                                .onFocusChanged { inputFocused = it.isFocused }
-                                .onPreviewKeyEvent { e ->
-                                    val isPasteKey = ((e.isCtrlPressed || e.isMetaPressed) && !e.isAltPressed && e.key == Key.V) ||
-                                        (e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed && e.key == Key.Insert) ||
-                                        e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_PASTE
-                                    if (isPasteKey) {
-                                        if (e.type == KeyEventType.KeyDown) {
-                                            val snap = readLocalClipboardSnapshot()
-                                            if (snap.hasFiles) {
-                                                stageFilesIntoInput(snap.files)
-                                                return@onPreviewKeyEvent true
-                                            }
-                                            if (stagedFiles.isNotEmpty()) {
-                                                stagedFiles = emptyList()
-                                                quickText = ""
-                                            }
-                                        }
-                                        return@onPreviewKeyEvent false
-                                    }
-                                    if (inputFocused && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
-                                        if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && canSubmitInput) {
-                                            submitInput()
-                                        }
-                                        true
-                                    } else {
-                                        false
-                                    }
+            banner = if (!hasFileAccess) {
+                {
+                    InlineBanner(
+                        title = stringResource(R.string.clipboard_menu_perm_label),
+                        subtitle = stringResource(R.string.clipboard_menu_perm_sub),
+                        tone = PopupTone.WARN,
+                        icon = Sym.LOCK_OPEN,
+                        action = {
+                            FilledTonalButton(
+                                onClick = {
+                                    host.close()
+                                    requestFileAccessPermission()
                                 },
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = { submitInput() },
-                        enabled = canSubmitInput,
-                    ) {
-                        Text(stringResource(R.string.clipboard_menu_send), maxLines = 1)
-                    }
-                }
-            }
-
-            uploadProgress?.let { progress ->
-                val detailText = if (progress.reading) {
-                    stringResource(
-                        R.string.clipboard_upload_reading_detail,
-                        progress.fileIndex + 1,
-                        progress.fileCount,
-                        CloudClipboardFiles.formatBytes(progress.fileSize),
-                    )
-                } else {
-                    stringResource(
-                        R.string.clipboard_upload_progress_detail,
-                        progress.fileIndex + 1,
-                        progress.fileCount,
-                        CloudClipboardFiles.formatBytes(progress.fileSent),
-                        CloudClipboardFiles.formatBytes(progress.fileSize),
-                        progress.percent,
+                            ) {
+                                Text(stringResource(R.string.clipboard_opt_file_access_enable), maxLines = 1)
+                            }
+                        },
                     )
                 }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = progress.fileName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = detailText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(
-                            onClick = { cancelCurrentUpload() },
-                            enabled = !progress.canceling,
+            } else null,
+            footer = {
+                CompactFooterBar {
+                    FooterAction(Sym.REFRESH, stringResource(R.string.clipboard_menu_refresh_from_server), enabled = !syncing) {
+                        refreshFromCloud(quiet = false)
+                    }
+                    FooterAction(Sym.OPEN_IN_NEW, stringResource(R.string.clipboard_menu_open_web)) {
+                        host.close()
+                        val targetUrl = id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }
+                        Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    }
+                    FooterAction(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
+                        host.openItemSettings(item.id)
+                    }
+                }
+            },
+        ) {
+            BentoSplitPane(
+                leftWeight = 0.95f,
+                rightWeight = 1.1f,
+                left = {
+                    BentoGroup(title = stringResource(R.string.clipboard_menu_section_quick_send)) {
+                        val canSubmitInput = !syncing && (stagedFiles.isNotEmpty() || quickText.isNotBlank() || localClipFiles.isNotEmpty())
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = stringResource(
-                                    if (progress.canceling) R.string.clipboard_upload_canceling
-                                    else R.string.clipboard_upload_cancel
-                                ),
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            CompositionLocalProvider(LocalClipboardManager provides fileAwareClipboardManager) {
+                                OutlinedTextField(
+                                    value = quickText,
+                                    onValueChange = { next ->
+                                        userEditedInput = true
+                                        val expectedPreview = if (stagedFiles.isNotEmpty()) formatFilesPreview(stagedFiles) else ""
+                                        if (stagedFiles.isNotEmpty() && next != expectedPreview) {
+                                            // Check if the new text came from a context-menu Paste that appended or replaced the preview
+                                            val snap = localClipFilesState.value
+                                            val snapPreview = if (snap.isNotEmpty()) formatFilesPreview(snap) else ""
+                                            if (snap.isNotEmpty() && snapPreview.isNotEmpty() && next.contains(snapPreview)) {
+                                                stagedFiles = snap
+                                                quickText = snapPreview
+                                                return@OutlinedTextField
+                                            }
+                                            stagedFiles = emptyList()
+                                        }
+                                        quickText = next
+                                    },
+                                    label = {
+                                        Text(
+                                            if (stagedFiles.isNotEmpty()) {
+                                                pluralStringResource(
+                                                    R.plurals.clipboard_menu_files_staged_label,
+                                                    stagedFiles.size,
+                                                    stagedFiles.size,
+                                                )
+                                            } else {
+                                                stringResource(R.string.clipboard_menu_input_label)
+                                            },
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(
+                                            if (id.isRegistered) {
+                                                stringResource(R.string.clipboard_menu_input_hint)
+                                            } else {
+                                                stringResource(R.string.clipboard_menu_input_hint_unregistered)
+                                            },
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (quickText.isNotEmpty() || stagedFiles.isNotEmpty()) {
+                                                SmallIconButton(
+                                                    sym = Sym.CLOSE,
+                                                    label = stringResource(R.string.clipboard_menu_clear_input),
+                                                ) {
+                                                    userEditedInput = true
+                                                    stagedFiles = emptyList()
+                                                    quickText = ""
+                                                }
+                                            }
+                                            SmallIconButton(
+                                                sym = Sym.CONTENT_PASTE,
+                                                label = stringResource(R.string.clipboard_menu_paste_input),
+                                            ) {
+                                                pasteClipboardIntoInput()
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(
+                                        onSend = { submitInput() },
+                                        onDone = { submitInput() },
+                                        onGo = { submitInput() },
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .focusRequester(inputFocus)
+                                        .onFocusChanged { inputFocused = it.isFocused }
+                                        .onPreviewKeyEvent { e ->
+                                            val isPasteKey = ((e.isCtrlPressed || e.isMetaPressed) && !e.isAltPressed && e.key == Key.V) ||
+                                                (e.isShiftPressed && !e.isCtrlPressed && !e.isAltPressed && e.key == Key.Insert) ||
+                                                e.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_PASTE
+                                            if (isPasteKey) {
+                                                if (e.type == KeyEventType.KeyDown) {
+                                                    val snap = readLocalClipboardSnapshot()
+                                                    if (snap.hasFiles) {
+                                                        stageFilesIntoInput(snap.files)
+                                                        return@onPreviewKeyEvent true
+                                                    }
+                                                    if (stagedFiles.isNotEmpty()) {
+                                                        stagedFiles = emptyList()
+                                                        quickText = ""
+                                                    }
+                                                }
+                                                return@onPreviewKeyEvent false
+                                            }
+                                            if (inputFocused && (e.key == Key.Enter || e.key == Key.NumPadEnter)) {
+                                                if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && canSubmitInput) {
+                                                    submitInput()
+                                                }
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        },
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { submitInput() },
+                                enabled = canSubmitInput,
+                            ) {
+                                Text(stringResource(R.string.clipboard_menu_send), maxLines = 1)
+                            }
+                        }
+
+                        uploadProgress?.let { progress ->
+                            val detailText = if (progress.reading) {
+                                stringResource(
+                                    R.string.clipboard_upload_reading_detail,
+                                    progress.fileIndex + 1,
+                                    progress.fileCount,
+                                    CloudClipboardFiles.formatBytes(progress.fileSize),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.clipboard_upload_progress_detail,
+                                    progress.fileIndex + 1,
+                                    progress.fileCount,
+                                    CloudClipboardFiles.formatBytes(progress.fileSent),
+                                    CloudClipboardFiles.formatBytes(progress.fileSize),
+                                    progress.percent,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = progress.fileName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = detailText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    TextButton(
+                                        onClick = { cancelCurrentUpload() },
+                                        enabled = !progress.canceling,
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                if (progress.canceling) R.string.clipboard_upload_canceling
+                                                else R.string.clipboard_upload_cancel,
+                                            ),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Meter(progress.fraction)
+                            }
+                        }
+
+                        val clipPreview = when {
+                            localClipFiles.isNotEmpty() -> formatFilesPreview(localClipFiles)
+                            localClip.isNotBlank() -> cloudClipPreview(localClip, 36)
+                            else -> null
+                        }
+                        MenuEntry(
+                            icon = Sym.SEND,
+                            label = stringResource(
+                                if (localClipFiles.isNotEmpty()) R.string.clipboard_menu_send_local_files
+                                else R.string.clipboard_menu_send_local_clip,
+                            ),
+                            sub = clipPreview ?: stringResource(R.string.clipboard_menu_send_local_sub),
+                            enabled = !syncing,
+                        ) {
+                            val latestSnap = readLocalClipboardSnapshot()
+                            if (!latestSnap.isEmpty) {
+                                pushCapturedClip(latestSnap, fromShortcut = false)
+                            } else if (localClipFiles.isNotEmpty()) {
+                                pushCapturedFiles(localClipFiles, fromShortcut = false)
+                            } else {
+                                pushCapturedText(localClip, fromShortcut = false)
+                            }
+                        }
+
+                        if (errorMsg != null) {
+                            MenuNote(errorMsg!!)
+                        } else if (statusMsg != null) {
+                            MenuNote(statusMsg!!)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Meter(progress.fraction)
-                }
-            }
+                },
+                right = {
+                    ClipboardHistoryPane(
+                        id = id,
+                        shortcut = shortcut,
+                        pasteOnClick = pasteOnClick,
+                        host = host,
+                    )
+                },
+            )
+        }
+    }
 
-            val clipPreview = when {
-                localClipFiles.isNotEmpty() -> formatFilesPreview(localClipFiles)
-                localClip.isNotBlank() -> cloudClipPreview(localClip, 36)
-                else -> null
-            }
-            MenuEntry(
-                icon = Sym.SEND,
-                label = stringResource(
-                    if (localClipFiles.isNotEmpty()) R.string.clipboard_menu_send_local_files
-                    else R.string.clipboard_menu_send_local_clip
-                ),
-                sub = clipPreview ?: stringResource(R.string.clipboard_menu_send_local_sub),
-                enabled = !syncing,
-            ) {
-                val latestSnap = readLocalClipboardSnapshot()
-                if (!latestSnap.isEmpty) {
-                    pushCapturedClip(latestSnap, fromShortcut = false)
-                } else if (localClipFiles.isNotEmpty()) {
-                    pushCapturedFiles(localClipFiles, fromShortcut = false)
+    @Composable
+    private fun ClipboardHistoryPane(
+        id: NetTransferIdentity,
+        shortcut: CloudClipboardShortcut,
+        pasteOnClick: Boolean,
+        host: MenuHost,
+    ) {
+        val entries by entriesState.collectAsState()
+        BentoGroup(
+            title = stringResource(R.string.clipboard_menu_section_cloud_items, entries.size),
+            trailing = if (entries.isNotEmpty()) {
+                {
+                    val latest = entries.first()
+                    FooterAction(
+                        icon = Sym.ARROW_DOWNWARD,
+                        label = stringResource(
+                            if (pasteOnClick) R.string.clipboard_menu_receive_paste_latest
+                            else R.string.clipboard_menu_receive_latest,
+                        ),
+                    ) {
+                        receiveEntry(latest, pasteOnClick, host)
+                    }
+                }
+            } else null,
+        ) {
+            ScrollListPane(
+                isEmpty = entries.isEmpty(),
+                emptyText = if (id.isRegistered) {
+                    stringResource(R.string.clipboard_menu_empty_registered, shortcut.format())
                 } else {
-                    pushCapturedText(localClip, fromShortcut = false)
-                }
-            }
-
-            if (errorMsg != null) {
-                MenuNote(errorMsg!!)
-            } else if (statusMsg != null) {
-                MenuNote(statusMsg!!)
-            }
-
-            MenuDivider()
-            SectionLabel(stringResource(R.string.clipboard_menu_section_cloud_items, entries.size))
-
-            if (entries.isNotEmpty()) {
-                val latest = entries.first()
-                MenuEntry(
-                    icon = Sym.ARROW_DOWNWARD,
-                    label = stringResource(
-                        if (pasteOnClick) R.string.clipboard_menu_receive_paste_latest
-                        else R.string.clipboard_menu_receive_latest
-                    ),
-                    sub = latest.preview(42),
-                ) {
-                    receiveEntry(latest, pasteOnClick, host)
-                }
-
-                entries.take(8).forEach { entry ->
+                    stringResource(R.string.clipboard_menu_empty_unregistered)
+                },
+            ) {
+                items(items = entries, key = { it.id }) { entry ->
                     val metaParts = mutableListOf<String>()
                     if (entry.deviceName.isNotBlank()) metaParts += entry.deviceName
                     if (entry.createdAt.isNotBlank()) {
@@ -1887,38 +1946,6 @@ object CloudClipboardItem : ItemType(
                         receiveEntry(entry, pasteOnClick, host)
                     }
                 }
-            } else {
-                MenuNote(
-                    if (id.isRegistered) {
-                        stringResource(R.string.clipboard_menu_empty_registered, shortcut.format())
-                    } else {
-                        stringResource(R.string.clipboard_menu_empty_unregistered)
-                    }
-                )
-            }
-
-            MenuDivider()
-            MenuEntry(
-                icon = Sym.REFRESH,
-                label = stringResource(R.string.clipboard_menu_refresh_from_server),
-                detail = if (shortcutEnabled) shortcut.format() else null,
-                enabled = !syncing,
-            ) {
-                refreshFromCloud(quiet = false)
-            }
-            MenuEntry(
-                icon = Sym.OPEN_IN_NEW,
-                label = stringResource(R.string.clipboard_menu_open_web),
-            ) {
-                host.close()
-                val targetUrl = id.vpsUrl.ifBlank { CloudClipboardProtocol.DEFAULT_VPS_URL }
-                Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-            }
-            MenuEntry(
-                icon = Sym.SETTINGS,
-                label = stringResource(R.string.context_item_settings),
-            ) {
-                host.openItemSettings(item.id)
             }
         }
     }

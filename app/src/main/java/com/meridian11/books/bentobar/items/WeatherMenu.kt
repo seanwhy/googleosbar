@@ -52,13 +52,18 @@ import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Online
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.BentoSplitPane
 import com.meridian11.books.bentobar.ui.ChoiceRow
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.FooterAction
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MainActivity
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.OffGate
 import com.meridian11.books.bentobar.ui.SearchField
 import com.meridian11.books.bentobar.ui.SearchStatus
@@ -265,20 +270,48 @@ internal fun WeatherMenu(item: ItemConfig, host: MenuHost) {
         }
         status is Status.Live -> {
             val f = WeatherRules.menu(status.reading, WeatherItem.look(item), now, WeatherItem.Words, WeatherItem.times())
-            MenuCard(f.glyph, city, f.subtitle) {
+            val site = stringResource(R.string.weather_open_site)
+            val opens = stringResource(R.string.common_opens_browser, site)
+            MenuScaffold(
+                icon = f.glyph,
+                title = city,
+                subtitle = f.subtitle,
+                footer = {
+                    CompactFooterBar {
+                        FooterAction(
+                            icon = Sym.REFRESH,
+                            label = if (entry == Again.UP_TO_DATE) stringResource(R.string.weather_up_to_date) else stringResource(R.string.common_refresh),
+                            enabled = entry == Again.READY,
+                            onClick = again,
+                        )
+                        if (!here) {
+                            FooterAction(Sym.MY_LOCATION, stringResource(R.string.weather_use_here)) {
+                                Store.updateItem(item.id) { WeatherRules.useHere(it) }
+                                source.typed(by)
+                                changing = false
+                                if (hereChosen()) host.close()
+                            }
+                        } else if (kept != null) {
+                            FooterAction(Sym.LOCATION_ON, stringResource(R.string.weather_use_city, kept)) {
+                                Store.updateItem(item.id) { WeatherRules.useCity(it) }
+                                source.typed(by)
+                                changing = false
+                                Ticker.refresh()
+                            }
+                        }
+                        FooterAction(Sym.LOCATION_ON, stringResource(R.string.weather_change_city)) { changing = true }
+                        FooterAction(
+                            icon = Sym.OPEN_IN_NEW,
+                            label = site,
+                            modifier = Modifier.semantics { contentDescription = opens },
+                        ) {
+                            host.close()
+                            Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(SITE)))
+                        }
+                    }
+                },
+            ) {
                 ForecastBody(f)
-                MenuDivider()
-                // Dimmed for a minute after an answer (an automatic one too), and then it says why.
-                MenuEntry(Sym.REFRESH, stringResource(R.string.common_refresh),
-                    detail = if (entry == Again.UP_TO_DATE) stringResource(R.string.weather_up_to_date) else null, enabled = entry == Again.READY, onClick = again)
-                useCity()
-                changeCity()
-                val site = stringResource(R.string.weather_open_site)
-                val opens = stringResource(R.string.common_opens_browser, site)
-                MenuEntry(Sym.OPEN_IN_NEW, site, modifier = Modifier.semantics { contentDescription = opens }) {
-                    host.close()
-                    Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(SITE)))
-                }
             }
         }
     }
@@ -287,39 +320,73 @@ internal fun WeatherMenu(item: ItemConfig, host: MenuHost) {
 /** A reading, top to bottom: the hero row, the next hours, the next days, sunrise and sunset, and the service's credit with the reading's time. */
 @Composable
 private fun ForecastBody(f: Forecast) {
-    if (f.temp != null || f.highLow != null || f.rainWind != null) {
-        // One node for a screen reader: "72 degrees. High 78, low 61. Rain, 20 percent chance. Wind 9 miles per hour."
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = f.heroDesc }, verticalAlignment = Alignment.CenterVertically) {
-            if (f.temp != null) {
-                // The big value grows from where it stands on its line, its bottom at the start (near enough its baseline).
-                val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f
-                Text(f.temp, style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, modifier = Modifier.popIn(0f, 0.94f, TransformOrigin(start, 1f)))
-                Spacer(Modifier.width(16.dp))
+    if (f.temp != null || f.highLow != null || f.rainWind != null || f.hours.isNotEmpty()) {
+        BentoGroup {
+            if (f.temp != null || f.highLow != null || f.rainWind != null) {
+                Row(
+                    Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = f.heroDesc },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (f.temp != null) {
+                        val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f
+                        Text(
+                            f.temp,
+                            style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.popIn(0f, 0.94f, TransformOrigin(start, 1f)),
+                        )
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    Column {
+                        if (f.highLow != null) {
+                            Text(
+                                f.highLow,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fadeIn(24f),
+                            )
+                        }
+                        if (f.rainWind != null) {
+                            Text(
+                                f.rainWind,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fadeIn(if (f.highLow != null) 40f else 24f),
+                            )
+                        }
+                    }
+                }
             }
-            // Its lines then fade in one after the other.
-            Column {
-                if (f.highLow != null) Text(f.highLow, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fadeIn(24f))
-                if (f.rainWind != null) Text(f.rainWind, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fadeIn(if (f.highLow != null) 40f else 24f))
+            if (f.hours.isNotEmpty()) {
+                SectionLabel(stringResource(R.string.weather_next_hours))
+                HourStrip(f.hours)
             }
         }
         Spacer(Modifier.height(8.dp))
     }
-    if (f.hours.isNotEmpty()) {
-        SectionLabel(stringResource(R.string.weather_next_hours))
-        HourStrip(f.hours)
-    }
-    if (f.days.isNotEmpty()) {
-        SectionLabel(stringResource(R.string.weather_next_days))
-        f.days.forEach { DayRow(it) }
-    }
-    Spacer(Modifier.height(4.dp))
-    // In the city's own time; neither row in polar day and night.
-    if (f.sunrise != null) InfoRow(stringResource(R.string.weather_sunrise), f.sunrise)
-    if (f.sunset != null) InfoRow(stringResource(R.string.weather_sunset), f.sunset)
-    MenuNote(f.note)
+    BentoSplitPane(
+        leftWeight = 1.2f,
+        rightWeight = 0.8f,
+        left = {
+            if (f.days.isNotEmpty()) {
+                BentoGroup(title = stringResource(R.string.weather_next_days)) {
+                    f.days.forEach { DayRow(it) }
+                }
+            }
+        },
+        right = {
+            BentoGroup {
+                if (f.sunrise != null) InfoRow(stringResource(R.string.weather_sunrise), f.sunrise)
+                if (f.sunset != null) InfoRow(stringResource(R.string.weather_sunset), f.sunset)
+                MenuNote(f.note)
+            }
+        },
+    )
 }
 
 /**

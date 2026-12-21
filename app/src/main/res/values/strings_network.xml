@@ -64,8 +64,8 @@
     <string name="network_ports_title">Connections &amp; Ports</string>
     <string name="network_ports_summary_fmt">TCP %1$d · UDP %2$d · Listen %3$d</string>
     <string name="network_ports_empty">No listening ports</string>
-    <string name="network_ports_show">Show ports</string>
-    <string name="network_ports_hide">Hide ports</string>
+    <string name="network_tab_overview">Overview</string>
+    <string name="network_tab_diagnostics">Diagnostics</string>
 
     <!-- Quick ops -->
     <string name="network_ops_title">Quick Actions</string>

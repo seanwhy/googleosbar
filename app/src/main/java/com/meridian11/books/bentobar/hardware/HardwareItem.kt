@@ -2,6 +2,7 @@ package com.meridian11.books.bentobar.hardware
 
 import androidx.compose.runtime.Composable
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.ItemGroup
@@ -23,7 +24,8 @@ object HardwareItem : ItemType(
 ) {
     override val group: ItemGroup = ItemGroup.TOOLS
     override val refreshMs: Long = 10_000L
-    override val menuWidthDp: Int = 320
+    override val menuWidthDp: Int = 540
+    override val popupSpec: PopupSpec = PopupSpec.grid(540)
 
     override fun state(item: ItemConfig): ItemState {
         val snap = HardwareController.snapshot.value
@@ -75,8 +77,8 @@ object HardwareItem : ItemType(
         HardwareController.refreshIfStale()
     }
 
-    override val menu: @Composable (item: ItemConfig, host: MenuHost) -> Unit = { _, host ->
-        HardwarePopupMenu(host)
+    override val menu: @Composable (item: ItemConfig, host: MenuHost) -> Unit = { item, host ->
+        HardwarePopupMenu(host, itemId = item.id)
     }
 
     override val options: @Composable (item: ItemConfig, set: (ItemConfig) -> Unit) -> Unit = { _, _ ->

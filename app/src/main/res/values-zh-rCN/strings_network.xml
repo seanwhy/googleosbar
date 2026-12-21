@@ -55,8 +55,8 @@
     <string name="network_ports_title">活跃连接与端口</string>
     <string name="network_ports_summary_fmt">TCP %1$d · UDP %2$d · 监听 %3$d</string>
     <string name="network_ports_empty">暂无监听端口</string>
-    <string name="network_ports_show">展开端口</string>
-    <string name="network_ports_hide">收起端口</string>
+    <string name="network_tab_overview">概览</string>
+    <string name="network_tab_diagnostics">诊断与运维</string>
 
     <string name="network_ops_title">快捷运维</string>
     <string name="network_ops_adb">无线 ADB</string>

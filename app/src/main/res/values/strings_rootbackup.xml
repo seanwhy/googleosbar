@@ -97,4 +97,8 @@
     <string name="rootbackup_opt_nas_help">Mirror encrypted snapshots to the configured NAS SFTP/SMB remote.</string>
     <string name="rootbackup_opt_cloud">Back up to cloud drive</string>
     <string name="rootbackup_opt_cloud_help">Mirror encrypted snapshots to the configured Google Drive / OneDrive remote.</string>
+
+    <string name="rootbackup_tab_logs">Logs</string>
+    <string name="rootbackup_tab_config">Config</string>
+    <string name="rootbackup_group_overview">Overview</string>
 </resources>

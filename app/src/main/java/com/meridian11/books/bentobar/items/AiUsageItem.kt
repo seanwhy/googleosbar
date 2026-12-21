@@ -15,14 +15,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
+import com.meridian11.books.bentobar.ui.BentoGridRow
+import com.meridian11.books.bentobar.ui.BentoGroup
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.FooterAction
 import com.meridian11.books.bentobar.ui.InfoRow
-import com.meridian11.books.bentobar.ui.MenuCard
-import com.meridian11.books.bentobar.ui.MenuDivider
-import com.meridian11.books.bentobar.ui.MenuEntry
+import com.meridian11.books.bentobar.ui.InlineBanner
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.Meter
-import com.meridian11.books.bentobar.ui.SectionLabel
+import com.meridian11.books.bentobar.ui.PopupTone
+import com.meridian11.books.bentobar.ui.StatTile
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.TextRow
 import com.meridian11.books.bentobar.ui.rememberTick
@@ -156,7 +161,7 @@ private class AiUsageStaging(
 }
 
 @Composable
-private fun QuotaBucketMeter(
+private fun QuotaBucketTile(
     label: String,
     remainingPct: Int,
     fraction: Float,
@@ -177,8 +182,14 @@ private fun QuotaBucketMeter(
         isCrit -> MaterialTheme.colorScheme.error
         else -> normalBarColor
     }
-    InfoRow(label, "$remainingPct% · $countdown", valueColor)
-    Meter(fraction, barColor)
+    StatTile(
+        label = label,
+        value = "$remainingPct%",
+        sub = countdown,
+        valueColor = valueColor,
+        meterFraction = fraction,
+        meterColor = barColor,
+    )
 }
 
 @Composable
@@ -190,45 +201,45 @@ private fun <T> QuotaProblemSection(
 ) {
     val problem = resolved.problem ?: QuotaProblem.ERROR
     val starting = startingTerminal && isOfflineProblem(problem)
-    val statusColor = when {
-        starting -> MaterialTheme.colorScheme.primary
-        problem == QuotaProblem.UNCONFIGURED -> MaterialTheme.colorScheme.onSurfaceVariant
-        else -> MaterialTheme.colorScheme.error
+    val tone = when {
+        starting -> PopupTone.ACTIVE
+        problem == QuotaProblem.UNCONFIGURED -> PopupTone.NEUTRAL
+        else -> PopupTone.ERROR
     }
-    InfoRow(
-        stringResource(R.string.ai_usage_status),
-        if (starting) stringResource(R.string.aiusage_starting_terminal) else problemLabel(problem),
-        statusColor,
-    )
-
-    if (starting) {
-        val autoMin by AiUsageTerminal.autoMinimizeEnabled.collectAsState()
-        MenuNote(
-            stringResource(
-                if (autoMin) R.string.aiusage_starting_terminal_minimized
-                else R.string.aiusage_starting_terminal_note
-            )
+    val autoMin by AiUsageTerminal.autoMinimizeEnabled.collectAsState()
+    val bannerSub = when {
+        starting -> stringResource(
+            if (autoMin) R.string.aiusage_starting_terminal_minimized
+            else R.string.aiusage_starting_terminal_note,
         )
-    } else {
-        resolved.errorMessage?.takeIf { it.isNotBlank() }?.let { msg ->
-            MenuNote(stringResource(R.string.aiusage_reason, msg))
-        }
-        if (problem == QuotaProblem.STALE && resolved.snapshotUpdatedAtSec != null) {
-            val lagMs = (nowMs - resolved.snapshotUpdatedAtSec * 1000L).coerceAtLeast(0L)
-            MenuNote(stringResource(R.string.aiusage_stale_lag, Fmt.duration(lagMs)))
-        }
+        else -> buildString {
+            resolved.errorMessage?.takeIf { it.isNotBlank() }?.let { msg ->
+                append(stringResource(R.string.aiusage_reason, msg))
+            }
+            if (problem == QuotaProblem.STALE && resolved.snapshotUpdatedAtSec != null) {
+                val lagMs = (nowMs - resolved.snapshotUpdatedAtSec * 1000L).coerceAtLeast(0L)
+                if (isNotEmpty()) append(" · ")
+                append(stringResource(R.string.aiusage_stale_lag, Fmt.duration(lagMs)))
+            }
+        }.ifBlank { null }
     }
+    InlineBanner(
+        title = if (starting) stringResource(R.string.aiusage_starting_terminal) else problemLabel(problem),
+        subtitle = bannerSub,
+        tone = tone,
+    )
 
     val lastOk = resolved.lastOk
     if (lastOk != null) {
         val h24 = DateFormat.is24HourFormat(LocalContext.current)
         val timeDesc = resolved.lastOkAtSec?.let { formatRecordAge(it, nowMs, h24) }
-        MenuDivider()
-        SectionLabel(
-            if (timeDesc != null) stringResource(R.string.aiusage_last_ok_with_time, timeDesc)
-            else stringResource(R.string.aiusage_last_ok)
-        )
-        renderCached(lastOk)
+        Spacer(Modifier.height(6.dp))
+        BentoGroup(
+            title = if (timeDesc != null) stringResource(R.string.aiusage_last_ok_with_time, timeDesc)
+            else stringResource(R.string.aiusage_last_ok),
+        ) {
+            renderCached(lastOk)
+        }
     } else if (!starting && problem != QuotaProblem.UNCONFIGURED) {
         Spacer(Modifier.height(4.dp))
         MenuNote(stringResource(R.string.aiusage_no_history))
@@ -236,11 +247,23 @@ private fun <T> QuotaProblemSection(
 }
 
 @Composable
-private fun TerminalLaunchMenuEntry(resolved: ResolvedQuota<*>) {
-    if (resolved.live == null && isOfflineProblem(resolved.problem)) {
-        MenuEntry(Sym.PLAY_ARROW, stringResource(R.string.aiusage_launch_terminal)) {
-            AiUsageReader.launchTerminalNow()
+private fun AiQuotaFooterBar(
+    resolved: ResolvedQuota<*>,
+    openLabelRes: Int,
+    onOpen: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    CompactFooterBar {
+        FooterAction(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
+            AiUsageReader.forceRefresh()
         }
+        if (resolved.live == null && isOfflineProblem(resolved.problem)) {
+            FooterAction(Sym.PLAY_ARROW, stringResource(R.string.aiusage_launch_terminal)) {
+                AiUsageReader.launchTerminalNow()
+            }
+        }
+        FooterAction(Sym.OPEN_IN_NEW, stringResource(openLabelRes), onClick = onOpen)
+        FooterAction(Sym.SETTINGS, stringResource(R.string.context_item_settings), onClick = onSettings)
     }
 }
 
@@ -274,63 +297,75 @@ private fun LiveUpdatedNote(epochSec: Long?, nowMs: Long) {
 
 @Composable
 private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historical: Boolean) {
-    SectionLabel(
-        stringResource(
+    BentoGroup(
+        title = stringResource(
             if (historical) R.string.aiusage_gemini_models_cached
-            else R.string.aiusage_gemini_models_primary
-        )
-    )
-    ag.gemini5h?.let { b ->
-        QuotaBucketMeter(
-            label = stringResource(R.string.aiusage_5h_remaining_inner),
-            remainingPct = b.remaining.toInt(),
-            fraction = b.fraction,
-            countdown = b.formattedCountdown(),
-            usedPct = b.usedPercent ?: 0f,
-            threshold = threshold,
-            historical = historical,
-            normalBarColor = MaterialTheme.colorScheme.primary,
-        )
-    }
-    Spacer(Modifier.height(4.dp))
-    ag.geminiWeekly?.let { b ->
-        QuotaBucketMeter(
-            label = stringResource(R.string.aiusage_weekly_remaining_outer),
-            remainingPct = b.remaining.toInt(),
-            fraction = b.fraction,
-            countdown = b.formattedCountdown(),
-            usedPct = b.usedPercent ?: 0f,
-            threshold = threshold,
-            historical = historical,
-            normalBarColor = MaterialTheme.colorScheme.secondary,
+            else R.string.aiusage_gemini_models_primary,
+        ),
+    ) {
+        BentoGridRow(
+            first = {
+                ag.gemini5h?.let { b ->
+                    QuotaBucketTile(
+                        label = stringResource(R.string.aiusage_5h_remaining_inner),
+                        remainingPct = b.remaining.toInt(),
+                        fraction = b.fraction,
+                        countdown = b.formattedCountdown(),
+                        usedPct = b.usedPercent ?: 0f,
+                        threshold = threshold,
+                        historical = historical,
+                        normalBarColor = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            second = {
+                ag.geminiWeekly?.let { b ->
+                    QuotaBucketTile(
+                        label = stringResource(R.string.aiusage_weekly_remaining_outer),
+                        remainingPct = b.remaining.toInt(),
+                        fraction = b.fraction,
+                        countdown = b.formattedCountdown(),
+                        usedPct = b.usedPercent ?: 0f,
+                        threshold = threshold,
+                        historical = historical,
+                        normalBarColor = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            },
         )
     }
     if (ag.claude5h != null || ag.claudeWeekly != null) {
-        Spacer(Modifier.height(8.dp))
-        SectionLabel(stringResource(R.string.aiusage_claude_gpt_models))
-        ag.claude5h?.let { c5 ->
-            QuotaBucketMeter(
-                label = stringResource(R.string.aiusage_5h_remaining),
-                remainingPct = c5.remaining.toInt(),
-                fraction = c5.fraction,
-                countdown = c5.formattedCountdown(),
-                usedPct = c5.usedPercent ?: 0f,
-                threshold = threshold,
-                historical = historical,
-                normalBarColor = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-        ag.claudeWeekly?.let { cw ->
-            QuotaBucketMeter(
-                label = stringResource(R.string.aiusage_weekly_remaining),
-                remainingPct = cw.remaining.toInt(),
-                fraction = cw.fraction,
-                countdown = cw.formattedCountdown(),
-                usedPct = cw.usedPercent ?: 0f,
-                threshold = threshold,
-                historical = historical,
-                normalBarColor = MaterialTheme.colorScheme.tertiary,
+        Spacer(Modifier.height(6.dp))
+        BentoGroup(title = stringResource(R.string.aiusage_claude_gpt_models)) {
+            BentoGridRow(
+                first = {
+                    ag.claude5h?.let { c5 ->
+                        QuotaBucketTile(
+                            label = stringResource(R.string.aiusage_5h_remaining),
+                            remainingPct = c5.remaining.toInt(),
+                            fraction = c5.fraction,
+                            countdown = c5.formattedCountdown(),
+                            usedPct = c5.usedPercent ?: 0f,
+                            threshold = threshold,
+                            historical = historical,
+                            normalBarColor = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
+                second = {
+                    ag.claudeWeekly?.let { cw ->
+                        QuotaBucketTile(
+                            label = stringResource(R.string.aiusage_weekly_remaining),
+                            remainingPct = cw.remaining.toInt(),
+                            fraction = cw.fraction,
+                            countdown = cw.formattedCountdown(),
+                            usedPct = cw.usedPercent ?: 0f,
+                            threshold = threshold,
+                            historical = historical,
+                            normalBarColor = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                },
             )
         }
     }
@@ -338,31 +373,36 @@ private fun AntigravityDetails(ag: AntigravityQuota, threshold: Float, historica
 
 @Composable
 private fun CodexDetails(cx: CodexQuota, threshold: Float, historical: Boolean) {
-    cx.window5h?.let { w ->
-        QuotaBucketMeter(
-            label = stringResource(R.string.aiusage_5h_remaining_inner),
-            remainingPct = w.remaining.toInt(),
-            fraction = w.fraction,
-            countdown = w.formattedCountdown(),
-            usedPct = w.usedPercent ?: 0f,
-            threshold = threshold,
-            historical = historical,
-            normalBarColor = MaterialTheme.colorScheme.primary,
-        )
-    }
-    Spacer(Modifier.height(4.dp))
-    cx.windowWeekly?.let { w ->
-        QuotaBucketMeter(
-            label = stringResource(R.string.aiusage_weekly_remaining_outer),
-            remainingPct = w.remaining.toInt(),
-            fraction = w.fraction,
-            countdown = w.formattedCountdown(),
-            usedPct = w.usedPercent ?: 0f,
-            threshold = threshold,
-            historical = historical,
-            normalBarColor = MaterialTheme.colorScheme.tertiary,
-        )
-    }
+    BentoGridRow(
+        first = {
+            cx.window5h?.let { w ->
+                QuotaBucketTile(
+                    label = stringResource(R.string.aiusage_5h_remaining_inner),
+                    remainingPct = w.remaining.toInt(),
+                    fraction = w.fraction,
+                    countdown = w.formattedCountdown(),
+                    usedPct = w.usedPercent ?: 0f,
+                    threshold = threshold,
+                    historical = historical,
+                    normalBarColor = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        second = {
+            cx.windowWeekly?.let { w ->
+                QuotaBucketTile(
+                    label = stringResource(R.string.aiusage_weekly_remaining_outer),
+                    remainingPct = w.remaining.toInt(),
+                    fraction = w.fraction,
+                    countdown = w.formattedCountdown(),
+                    usedPct = w.usedPercent ?: 0f,
+                    threshold = threshold,
+                    historical = historical,
+                    normalBarColor = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -384,12 +424,14 @@ private fun GrokCycleDetails(
         isCrit -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.primary
     }
-    InfoRow(
-        stringResource(R.string.aiusage_weekly_remaining),
-        stringResource(R.string.aiusage_grok_cycle_value, rem, used, cycle.formattedCountdown()),
-        valueColor,
+    StatTile(
+        label = stringResource(R.string.aiusage_weekly_remaining),
+        value = "$rem%",
+        sub = stringResource(R.string.aiusage_grok_cycle_value, rem, used, cycle.formattedCountdown()),
+        valueColor = valueColor,
+        meterFraction = cycle.fraction,
+        meterColor = barColor,
     )
-    Meter(cycle.fraction, barColor)
 }
 
 /**
@@ -397,7 +439,8 @@ private fun GrokCycleDetails(
  */
 object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity_title, "brand:antigravity", R.string.item_ai_antigravity_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 320
+    override val menuWidthDp = 460
+    override val popupSpec = PopupSpec.grid(460)
     override val canBeActive = true
     private val critThreshold = Threshold("critPct", 80, 50..95, step = 5) { "$it%" }
     override val trigger = Trigger(R.string.trigger_ai_usage, R.string.trigger_ai_usage_short, critThreshold)
@@ -464,10 +507,24 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
         val resolved = resolve(item, nowMs)
         val startingTerminal = isStartingTerminal(item)
 
-        MenuCard(
-            "brand:antigravity",
-            stringResource(R.string.item_ai_antigravity_title),
+        MenuScaffold(
+            icon = "brand:antigravity",
+            title = stringResource(R.string.item_ai_antigravity_title),
             subtitle = stringResource(R.string.aiusage_antigravity_subtitle),
+            footer = {
+                AiQuotaFooterBar(
+                    resolved = resolved,
+                    openLabelRes = R.string.aiusage_open_antigravity,
+                    onOpen = {
+                        host.close()
+                        launchAppOrUrl(
+                            listOf("com.google.android.apps.antigravity", "com.google.antigravity", "com.android.virtualization.terminal"),
+                            "https://idx.google.com",
+                        )
+                    },
+                    onSettings = { host.openItemSettings(item.id) },
+                )
+            },
         ) {
             val live = resolved.live
             if (live != null) {
@@ -477,21 +534,6 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
                 QuotaProblemSection(resolved, nowMs, startingTerminal) { cached ->
                     AntigravityDetails(cached, threshold, historical = true)
                 }
-            }
-            MenuDivider()
-            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
-                AiUsageReader.forceRefresh()
-            }
-            TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_antigravity)) {
-                host.close()
-                launchAppOrUrl(
-                    listOf("com.google.android.apps.antigravity", "com.google.antigravity", "com.android.virtualization.terminal"),
-                    "https://idx.google.com"
-                )
-            }
-            MenuEntry(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
-                host.openItemSettings(item.id)
             }
         }
     }
@@ -506,7 +548,8 @@ object AntigravityItem : ItemType("ai_antigravity", R.string.item_ai_antigravity
  */
 object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:codex", R.string.item_ai_codex_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 320
+    override val menuWidthDp = 460
+    override val popupSpec = PopupSpec.grid(460)
     override val canBeActive = true
     private val critThreshold = Threshold("critPct", 80, 50..95, step = 5) { "$it%" }
     override val trigger = Trigger(R.string.trigger_ai_usage, R.string.trigger_ai_usage_short, critThreshold)
@@ -575,34 +618,30 @@ object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:cod
         val startingTerminal = isStartingTerminal(item)
         val plan = (resolved.live?.planType ?: resolved.lastOk?.planType ?: "PLUS").uppercase()
 
-        MenuCard(
-            "brand:codex",
-            stringResource(R.string.item_ai_codex_title),
+        MenuScaffold(
+            icon = "brand:codex",
+            title = stringResource(R.string.item_ai_codex_title),
             subtitle = stringResource(R.string.aiusage_codex_subtitle, plan),
+            footer = {
+                AiQuotaFooterBar(
+                    resolved = resolved,
+                    openLabelRes = R.string.aiusage_open_codex,
+                    onOpen = {
+                        host.close()
+                        launchAppOrUrl(listOf("com.openai.chatgpt"), "https://chatgpt.com/codex")
+                    },
+                    onSettings = { host.openItemSettings(item.id) },
+                )
+            },
         ) {
             val live = resolved.live
             if (live != null) {
-                CodexDetails(live, threshold, historical = false)
+                BentoGroup { CodexDetails(live, threshold, historical = false) }
                 LiveUpdatedNote(resolved.lastOkAtSec ?: resolved.snapshotUpdatedAtSec, nowMs)
             } else {
                 QuotaProblemSection(resolved, nowMs, startingTerminal) { cached ->
                     CodexDetails(cached, threshold, historical = true)
                 }
-            }
-            MenuDivider()
-            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
-                AiUsageReader.forceRefresh()
-            }
-            TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_codex)) {
-                host.close()
-                launchAppOrUrl(
-                    listOf("com.openai.chatgpt"),
-                    "https://chatgpt.com/codex"
-                )
-            }
-            MenuEntry(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
-                host.openItemSettings(item.id)
             }
         }
     }
@@ -617,7 +656,8 @@ object CodexItem : ItemType("ai_codex", R.string.item_ai_codex_title, "brand:cod
  */
 object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok", R.string.item_ai_grok_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 320
+    override val menuWidthDp = 460
+    override val popupSpec = PopupSpec.grid(460)
     override val canBeActive = true
     private val critThreshold = Threshold("critPct", 80, 50..95, step = 5) { "$it%" }
     override val trigger = Trigger(R.string.trigger_ai_usage, R.string.trigger_ai_usage_short, critThreshold)
@@ -684,34 +724,30 @@ object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok",
         val startingTerminal = isStartingTerminal(item)
         val tier = resolved.live?.tier ?: resolved.lastOk?.tier ?: "SuperGrok"
 
-        MenuCard(
-            "brand:grok",
-            stringResource(R.string.item_ai_grok_title),
+        MenuScaffold(
+            icon = "brand:grok",
+            title = stringResource(R.string.item_ai_grok_title),
             subtitle = stringResource(R.string.aiusage_grok_subtitle, tier),
+            footer = {
+                AiQuotaFooterBar(
+                    resolved = resolved,
+                    openLabelRes = R.string.aiusage_open_grok,
+                    onOpen = {
+                        host.close()
+                        launchAppOrUrl(listOf("ai.x.grok"), "https://grok.com")
+                    },
+                    onSettings = { host.openItemSettings(item.id) },
+                )
+            },
         ) {
             val live = resolved.live
             if (live != null && live.cycle != null) {
-                GrokCycleDetails(live.cycle, threshold, historical = false)
+                BentoGroup { GrokCycleDetails(live.cycle, threshold, historical = false) }
                 LiveUpdatedNote(resolved.lastOkAtSec ?: resolved.snapshotUpdatedAtSec, nowMs)
             } else {
                 QuotaProblemSection(resolved, nowMs, startingTerminal) { cached ->
                     cached.cycle?.let { GrokCycleDetails(it, threshold, historical = true) }
                 }
-            }
-            MenuDivider()
-            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
-                AiUsageReader.forceRefresh()
-            }
-            TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_grok)) {
-                host.close()
-                launchAppOrUrl(
-                    listOf("ai.x.grok"),
-                    "https://grok.com"
-                )
-            }
-            MenuEntry(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
-                host.openItemSettings(item.id)
             }
         }
     }
@@ -726,7 +762,8 @@ object GrokItem : ItemType("ai_grok", R.string.item_ai_grok_title, "brand:grok",
  */
 object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "brand:grok_bot", R.string.item_ai_grok_bot_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 320
+    override val menuWidthDp = 460
+    override val popupSpec = PopupSpec.grid(460)
     override val canBeActive = true
     private val critThreshold = Threshold("critPct", 80, 50..95, step = 5) { "$it%" }
     override val trigger = Trigger(R.string.trigger_ai_usage, R.string.trigger_ai_usage_short, critThreshold)
@@ -812,34 +849,30 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
         val resolved = resolve(item, nowMs)
         val startingTerminal = isStartingTerminal(item)
 
-        MenuCard(
-            "brand:grok_bot",
-            stringResource(R.string.item_ai_grok_bot_title),
+        MenuScaffold(
+            icon = "brand:grok_bot",
+            title = stringResource(R.string.item_ai_grok_bot_title),
             subtitle = stringResource(R.string.aiusage_grok_bot_subtitle),
+            footer = {
+                AiQuotaFooterBar(
+                    resolved = resolved,
+                    openLabelRes = R.string.aiusage_open_grok_bot,
+                    onOpen = {
+                        host.close()
+                        launchAppOrUrl(listOf("ai.x.grok"), "https://grok.com/c")
+                    },
+                    onSettings = { host.openItemSettings(item.id) },
+                )
+            },
         ) {
             val live = resolved.live
             if (live != null) {
-                GrokCycleDetails(live, threshold, historical = false)
+                BentoGroup { GrokCycleDetails(live, threshold, historical = false) }
                 LiveUpdatedNote(resolved.lastOkAtSec ?: resolved.snapshotUpdatedAtSec, nowMs)
             } else {
                 QuotaProblemSection(resolved, nowMs, startingTerminal) { cached ->
                     GrokCycleDetails(cached, threshold, historical = true)
                 }
-            }
-            MenuDivider()
-            MenuEntry(Sym.REFRESH, stringResource(R.string.aiusage_retry_now)) {
-                AiUsageReader.forceRefresh()
-            }
-            TerminalLaunchMenuEntry(resolved)
-            MenuEntry(Sym.OPEN_IN_NEW, stringResource(R.string.aiusage_open_grok_bot)) {
-                host.close()
-                launchAppOrUrl(
-                    listOf("ai.x.grok"),
-                    "https://grok.com/c"
-                )
-            }
-            MenuEntry(Sym.SETTINGS, stringResource(R.string.context_item_settings)) {
-                host.openItemSettings(item.id)
             }
         }
     }
@@ -854,7 +887,8 @@ object GrokBotItem : ItemType("ai_grok_bot", R.string.item_ai_grok_bot_title, "b
  */
 object AiUsageItem : ItemType("ai_usage", R.string.item_ai_usage_title, Sym.BOLT, R.string.item_ai_usage_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 340
+    override val menuWidthDp = 460
+    override val popupSpec = PopupSpec.grid(460)
     override val canBeActive = true
     private val critThreshold = Threshold("critPct", 80, 50..95, step = 5) { "$it%" }
     override val trigger = Trigger(R.string.trigger_ai_usage, R.string.trigger_ai_usage_short, critThreshold)

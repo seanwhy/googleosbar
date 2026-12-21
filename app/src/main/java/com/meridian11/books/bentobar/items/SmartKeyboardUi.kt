@@ -71,17 +71,7 @@ internal fun SmartKeyboardMenuCard(
     }
     val now = Now.elapsed()
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (smartEnabled) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                else MaterialTheme.colorScheme.surfaceContainerLow,
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
+    com.meridian11.books.bentobar.ui.BentoGroup {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +307,6 @@ internal fun SmartKeyboardMenuCard(
             }
         }
     }
-    MenuDivider()
 }
 
 @Composable

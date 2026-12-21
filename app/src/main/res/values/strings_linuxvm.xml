@@ -80,4 +80,8 @@
     <string name="linuxvm_opt_keep_alive_help">Silently wake the Linux VM after unlock when port 19876 is offline.</string>
     <string name="linuxvm_opt_auto_minimize">Auto-minimize Terminal</string>
     <string name="linuxvm_opt_auto_minimize_help">Minimize the Linux Terminal window immediately after silent startup.</string>
+
+    <string name="linuxvm_tab_logs">Logs</string>
+    <string name="linuxvm_tab_allowlist">Allowlist</string>
+    <string name="linuxvm_logs_select_hint">Select a service on the left to inspect its journal logs.</string>
 </resources>

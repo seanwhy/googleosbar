@@ -2,6 +2,7 @@ package com.meridian11.books.bentobar.hardware
 
 import androidx.compose.runtime.Composable
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.ItemGroup
@@ -22,7 +23,8 @@ object RootBackupItem : ItemType(
     blurbRes = R.string.item_rootbackup_desc,
 ) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 360
+    override val menuWidthDp = 660
+    override val popupSpec = PopupSpec.workspace(660)
     override val refreshMs = 15_000L
     override val canBeActive = true
     override val trigger = Trigger(R.string.trigger_rootbackup, R.string.trigger_rootbackup_short)

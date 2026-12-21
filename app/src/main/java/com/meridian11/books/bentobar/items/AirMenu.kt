@@ -38,14 +38,20 @@ import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Online
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.ui.BentoGridRow
+import com.meridian11.books.bentobar.ui.BentoGroup
 import com.meridian11.books.bentobar.ui.ChoiceRow
+import com.meridian11.books.bentobar.ui.CompactFooterBar
+import com.meridian11.books.bentobar.ui.FooterAction
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
 import com.meridian11.books.bentobar.ui.MenuNote
+import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.OffGate
 import com.meridian11.books.bentobar.ui.Setup
+import com.meridian11.books.bentobar.ui.StatTile
 import com.meridian11.books.bentobar.ui.rememberTick
 import com.meridian11.books.bentobar.ui.updatedNote
 import com.meridian11.books.bentobar.util.Now
@@ -142,7 +148,27 @@ internal fun AirMenu(item: ItemConfig, host: MenuHost) {
                 useCity(); changeCity()
             }
         }
-        status is Status.Live -> AirLive(item, status.reading, city, host, useCity, changeCity)
+        status is Status.Live -> AirLive(
+            item = item,
+            r = status.reading,
+            city = city,
+            here = here,
+            keptCity = kept,
+            host = host,
+            onUseHere = {
+                Store.updateItem(item.id) { WeatherRules.useHere(it) }
+                WeatherItem.source.typed(by)
+                changing = false
+                if (hereChosen()) host.close()
+            },
+            onUseCity = {
+                Store.updateItem(item.id) { WeatherRules.useCity(it) }
+                WeatherItem.source.typed(by)
+                changing = false
+                Ticker.refresh(AirItem.type)
+            },
+            onChangeCity = { changing = true },
+        )
         else -> MenuCard(Sym.AIR, city, stringResource(R.string.usage_loading)) {
             useCity(); changeCity()
         }
@@ -151,7 +177,17 @@ internal fun AirMenu(item: ItemConfig, host: MenuHost) {
 
 /** A reading worth showing. What the reply didn't have is left out, and each part is said on the scale it is on. */
 @Composable
-private fun AirLive(item: ItemConfig, r: AirRules.AirReading, city: String, host: MenuHost, useCity: @Composable () -> Unit, changeCity: @Composable () -> Unit) {
+private fun AirLive(
+    item: ItemConfig,
+    r: AirRules.AirReading,
+    city: String,
+    here: Boolean,
+    keptCity: String?,
+    host: MenuHost,
+    onUseHere: () -> Unit,
+    onUseCity: () -> Unit,
+    onChangeCity: () -> Unit,
+) {
     val eu = item.opt("scale", "us") == "eu"
     val aqi = AirRules.aqiOf(r, eu)
     val band = aqi?.let { AirItem.bandLabel(AirRules.bandOf(it)) }
@@ -162,24 +198,60 @@ private fun AirLive(item: ItemConfig, r: AirRules.AirReading, city: String, host
         aqi != null -> "$band (${aqi.value})"
         else -> stringResource(R.string.air_subtitle_uv, uv.orEmpty(), uvBand.orEmpty())
     }
-    MenuCard(Sym.AIR, city, sub) {
-        if (aqi != null) InfoRow(stringResource(if (aqi.eu) R.string.air_scale_eu else R.string.air_scale_us), "${aqi.value} · $band")
-        if (uv != null) InfoRow(stringResource(R.string.air_uv_index), "$uv · $uvBand")
-        r.uvMax?.let { InfoRow(stringResource(R.string.air_uv_peak), AirRules.formatUv(it)) }
-        r.pm25?.let { InfoRow(stringResource(R.string.air_pm25), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }
-        r.pm10?.let { InfoRow(stringResource(R.string.air_pm10), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }
-        r.ozone?.let { InfoRow(stringResource(R.string.air_ozone), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }
-        Spacer(Modifier.height(4.dp))
-        MenuNote(stringResource(R.string.air_note, updatedNote(r.fetchedAt, r.failure)))
-        MenuDivider()
-        MenuEntry(Sym.REFRESH, stringResource(R.string.common_refresh)) { AirItem.refresh(item) }
-        useCity()
-        changeCity()
-        val site = stringResource(R.string.weather_open_site)
-        val opens = stringResource(R.string.common_opens_browser, site)
-        MenuEntry(Sym.OPEN_IN_NEW, site, modifier = Modifier.semantics { contentDescription = opens }) {
-            host.close()
-            Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_METEO_SITE)))
+    val site = stringResource(R.string.weather_open_site)
+    val opens = stringResource(R.string.common_opens_browser, site)
+    MenuScaffold(
+        icon = Sym.AIR,
+        title = city,
+        subtitle = sub,
+        footer = {
+            CompactFooterBar {
+                FooterAction(Sym.REFRESH, stringResource(R.string.common_refresh)) { AirItem.refresh(item) }
+                if (!here) {
+                    FooterAction(Sym.MY_LOCATION, stringResource(R.string.weather_use_here), onClick = onUseHere)
+                } else if (keptCity != null) {
+                    FooterAction(Sym.LOCATION_ON, stringResource(R.string.weather_use_city, keptCity), onClick = onUseCity)
+                }
+                FooterAction(Sym.LOCATION_ON, stringResource(R.string.weather_change_city), onClick = onChangeCity)
+                FooterAction(
+                    icon = Sym.OPEN_IN_NEW,
+                    label = site,
+                    modifier = Modifier.semantics { contentDescription = opens },
+                ) {
+                    host.close()
+                    Env.launch(Intent(Intent.ACTION_VIEW, Uri.parse(OPEN_METEO_SITE)))
+                }
+            }
+        },
+    ) {
+        if (aqi != null || uv != null) {
+            BentoGridRow(
+                first = {
+                    if (aqi != null) {
+                        StatTile(
+                            label = stringResource(if (aqi.eu) R.string.air_scale_eu else R.string.air_scale_us),
+                            value = "${aqi.value}",
+                            sub = band,
+                        )
+                    }
+                },
+                second = {
+                    if (uv != null) {
+                        StatTile(
+                            label = stringResource(R.string.air_uv_index),
+                            value = uv,
+                            sub = listOfNotNull(uvBand, r.uvMax?.let { "${stringResource(R.string.air_uv_peak)} ${AirRules.formatUv(it)}" }).joinToString(" · "),
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+        BentoGroup {
+            r.pm25?.let { InfoRow(stringResource(R.string.air_pm25), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }
+            r.pm10?.let { InfoRow(stringResource(R.string.air_pm10), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }
+            r.ozone?.let { InfoRow(stringResource(R.string.air_ozone), stringResource(R.string.air_ugm3, AirRules.formatUg(it))) }
+            MenuNote(stringResource(R.string.air_note, updatedNote(r.fetchedAt, r.failure)))
         }
     }
 }

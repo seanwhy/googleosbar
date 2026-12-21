@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Online
 
@@ -203,6 +204,9 @@ abstract class ItemType(
 
     /** Width of the drop-down menu. */
     open val menuWidthDp: Int = 300
+
+    /** Preferred spatial tier, width, collapse breakpoint and scroll ownership for the drop-down menu. */
+    open val popupSpec: PopupSpec get() = PopupSpec.compact(menuWidthDp)
 
     /** Whether "show when active" means something for this type. */
     open val canBeActive: Boolean = false

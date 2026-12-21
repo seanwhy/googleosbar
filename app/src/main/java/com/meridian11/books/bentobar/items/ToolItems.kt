@@ -51,16 +51,19 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.SPACER_DP
 import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.data.spacerWidthDp
 import com.meridian11.books.bentobar.ui.ActionTile
+import com.meridian11.books.bentobar.ui.BentoGroup
 import com.meridian11.books.bentobar.ui.ChoiceRow
 import com.meridian11.books.bentobar.ui.ChipRow
 import com.meridian11.books.bentobar.ui.MenuCard
 import com.meridian11.books.bentobar.ui.MenuDivider
 import com.meridian11.books.bentobar.ui.MenuEntry
+import com.meridian11.books.bentobar.ui.MenuScaffold
 import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.SliderRow
 import com.meridian11.books.bentobar.ui.SwitchRow
@@ -179,7 +182,8 @@ object CaffeineItem : ItemType("caffeine", R.string.item_caffeine_title, Sym.COF
 
 object ToolsItem : ItemType("tools", R.string.item_tools_title, Sym.HANDYMAN, R.string.item_tools_desc) {
     override val group = ItemGroup.TOOLS
-    override val menuWidthDp = 392
+    override val menuWidthDp = 480
+    override val popupSpec = PopupSpec.grid(480)
     private data class Tool(val icon: String, @StringRes val label: Int, val run: () -> Unit)
 
     private fun global(action: Int) = { Env.global(action); Unit }
@@ -216,34 +220,43 @@ object ToolsItem : ItemType("tools", R.string.item_tools_title, Sym.HANDYMAN, R.
     }
 
     override val menu: @Composable (ItemConfig, MenuHost) -> Unit = { item, host ->
-        rememberTick()
-        val chargeOptOn by ChargeOptimization.on.collectAsState()
-
-        MenuCard(Sym.HANDYMAN, stringResource(R.string.item_tools_title)) {
-            if (item.optBool("system", true)) {
-                SectionLabel(stringResource(R.string.tools_section_system))
-                TileGrid {
-                    system.forEach { t -> ActionTile(t.icon, stringResource(t.label)) { host.afterClose(t.run) } }
-                    ActionTile(
-                        icon = Sym.BATTERY_CHARGING_FULL,
-                        label = stringResource(R.string.tools_charge_optimization),
-                        selected = chargeOptOn == true,
-                    ) {
-                        if (!ChargeOptimization.tryFastToggle()) {
-                            host.afterClose { ChargeOptimization.startUiToggle() }
+        MenuScaffold(icon = Sym.HANDYMAN, title = stringResource(R.string.item_tools_title)) {
+            androidx.compose.foundation.layout.Column(
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                if (item.optBool("system", true)) {
+                    BentoGroup(title = stringResource(R.string.tools_section_system)) {
+                        TileGrid {
+                            system.forEach { t -> ActionTile(t.icon, stringResource(t.label)) { host.afterClose(t.run) } }
+                            ChargeOptimizationToolTile(host)
+                            ActionTile(
+                                icon = Sym.WYSIWYG,
+                                label = stringResource(R.string.window_quick_unlock),
+                            ) {
+                                host.afterClose { com.meridian11.books.bentobar.hardware.triggerQuickWindowUnlock() }
+                            }
                         }
                     }
-                    ActionTile(
-                        icon = Sym.WYSIWYG,
-                        label = stringResource(R.string.window_quick_unlock),
-                    ) {
-                        host.afterClose { com.meridian11.books.bentobar.hardware.triggerQuickWindowUnlock() }
+                }
+                if (item.optBool("settings", true)) {
+                    BentoGroup(title = stringResource(R.string.tools_settings)) {
+                        TileGrid { shortcuts.forEach { t -> ActionTile(t.icon, stringResource(t.label)) { host.close(); t.run() } } }
                     }
                 }
             }
-            if (item.optBool("settings", true)) {
-                SectionLabel(stringResource(R.string.tools_settings))
-                TileGrid { shortcuts.forEach { t -> ActionTile(t.icon, stringResource(t.label)) { host.close(); t.run() } } }
+        }
+    }
+
+    @Composable
+    private fun ChargeOptimizationToolTile(host: MenuHost) {
+        val chargeOptOn by ChargeOptimization.on.collectAsState()
+        ActionTile(
+            icon = Sym.BATTERY_CHARGING_FULL,
+            label = stringResource(R.string.tools_charge_optimization),
+            selected = chargeOptOn == true,
+        ) {
+            if (!ChargeOptimization.tryFastToggle()) {
+                host.afterClose { ChargeOptimization.startUiToggle() }
             }
         }
     }

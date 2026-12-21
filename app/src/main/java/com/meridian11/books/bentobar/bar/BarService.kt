@@ -1160,7 +1160,7 @@ class BarController(private val service: AccessibilityService) {
             val clicked = Ticker.guarded(type, "onClick") { type.onClick(item) } ?: return
             if (clicked) { Ticker.refresh(); return }
             if (type.menu == null) return
-            menus.toggleMenu(strip, MenuKey.Item(item.id), at, type.menuWidthDp) { host -> ItemMenu(item.id, host) }
+            menus.toggleMenu(strip, MenuKey.Item(item.id), at, type.popupSpec) { host -> ItemMenu(item.id, host, initialItem = item) }
         }
 
         override fun context(item: ItemConfig, at: Rect) {
@@ -1168,7 +1168,7 @@ class BarController(private val service: AccessibilityService) {
             menus.toggleMenu(strip, MenuKey.ItemContext(item.id), at, 280) { host ->
                 ItemContextMenu(item.id, host) {
                     val type = Items.of(item.type)
-                    if (type?.menu != null) { menus.closeMenu(dissolve = true); menus.toggleMenu(strip, MenuKey.Item(item.id), at, type.menuWidthDp) { h -> ItemMenu(item.id, h) } }
+                    if (type?.menu != null) { menus.closeMenu(dissolve = true); menus.toggleMenu(strip, MenuKey.Item(item.id), at, type.popupSpec) { h -> ItemMenu(item.id, h, initialItem = item) } }
                 }
             }
         }
