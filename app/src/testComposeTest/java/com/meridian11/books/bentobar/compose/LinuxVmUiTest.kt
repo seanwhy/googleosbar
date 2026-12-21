@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.MenuSurface
+import com.meridian11.books.bentobar.bar.PopupLayoutRules
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.items.AiUsageTerminal
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.LinuxVmController
@@ -147,13 +149,21 @@ class LinuxVmUiTest {
             )
         )
 
+        val layout = PopupLayoutRules.resolve(
+            PopupSpec.workspace(680),
+            screenWidthDp = 1200,
+            screenHeightDp = 900,
+            barBottomDp = 36,
+            fontScale = 1.0f,
+        )
         rule.setContent {
-            MenuSurface(360.dp, 2000.dp, null) {
+            MenuSurface(layout, null) {
                 LinuxVmPopupMenu(Host)
             }
         }
         rule.waitForIdle()
-        rule.onNodeWithText("debian · 2h 5m").assertIsDisplayed()
+        rule.onNodeWithText("debian").assertIsDisplayed()
+        rule.onNodeWithText("2h 5m").assertIsDisplayed()
         rule.onNodeWithContentDescription(app.getString(R.string.linuxvm_action_stop, "sshd")).assertExists().performClick()
         rule.waitForIdle()
         assertEquals("sshd" to "stop", recordedActions.last())
@@ -169,8 +179,8 @@ class LinuxVmUiTest {
         rule.waitForIdle()
         rule.onNodeWithText("2026-12-20 sshd ready").assertIsDisplayed()
 
-        // Allowlist editor.
-        rule.onNodeWithText(app.getString(R.string.linuxvm_btn_edit_allowlist)).performClick()
+        // Allowlist editor tab.
+        rule.onNodeWithText(app.getString(R.string.linuxvm_tab_allowlist)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(app.getString(R.string.linuxvm_allowlist_input_label)).performTextInput("caddy")
         rule.onNodeWithText(app.getString(R.string.linuxvm_btn_add_unit)).performClick()

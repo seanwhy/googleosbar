@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.MenuSurface
+import com.meridian11.books.bentobar.bar.PopupLayoutRules
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.hardware.RootBackupController
 import com.meridian11.books.bentobar.hardware.RootBackupItemOptions
 import com.meridian11.books.bentobar.hardware.RootBackupPopupMenu
@@ -137,8 +139,15 @@ class RootBackupUiTest {
         RootBackupController.setSnapshotForTesting(
             RootBackupRules.parseProbeOutput(sampleProbe(), nowMs = 1_000L)
         )
+        val layout = PopupLayoutRules.resolve(
+            PopupSpec.workspace(660),
+            screenWidthDp = 1200,
+            screenHeightDp = 900,
+            barBottomDp = 36,
+            fontScale = 1.0f,
+        )
         rule.setContent {
-            MenuSurface(360.dp, 2000.dp, null) {
+            MenuSurface(layout, null) {
                 RootBackupPopupMenu(Host)
             }
         }
@@ -148,11 +157,10 @@ class RootBackupUiTest {
         rule.waitForIdle()
         assertTrue(commands.any { "--manual" in it })
 
-        rule.onNodeWithText(app.getString(R.string.rootbackup_btn_show_logs, 1)).performClick()
-        rule.waitForIdle()
+        // Logs tab is default on the right pane.
         rule.onNodeWithText("[2026-12-20 22:00:00] Snapshot saved").assertIsDisplayed()
 
-        rule.onNodeWithText(app.getString(R.string.rootbackup_btn_edit_config)).performClick()
+        rule.onNodeWithText(app.getString(R.string.rootbackup_tab_config)).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(app.getString(R.string.rootbackup_btn_save_config)).performClick()
         rule.waitForIdle()

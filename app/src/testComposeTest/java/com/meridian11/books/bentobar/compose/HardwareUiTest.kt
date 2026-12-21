@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.MenuSurface
+import com.meridian11.books.bentobar.bar.PopupLayoutRules
+import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.hardware.AwakeMode
 import com.meridian11.books.bentobar.hardware.AwakeState
@@ -282,21 +284,29 @@ class HardwareUiTest {
 
     @Test
     fun popupMenuShowsRootPromptAndQuickControls() {
+        val layout = PopupLayoutRules.resolve(
+            PopupSpec.grid(540),
+            screenWidthDp = 1180,
+            screenHeightDp = 900,
+            barBottomDp = 36,
+            fontScale = 1.0f,
+        )
         HardwareController.setStateForTest(HardwareSnapshot(checked = true, suGranted = false))
         rule.setContent {
-            MenuSurface(320.dp, 900.dp, null) {
+            MenuSurface(layout, null) {
                 HardwarePopupMenu(DummyHost)
             }
         }
         rule.waitForIdle()
         rule.onNode(hasText(app.getString(R.string.hardware_su_missing))).assertExists()
-        rule.onNode(hasText(app.getString(R.string.hardware_action_refresh))).assertExists()
+        rule.onAllNodes(hasText(app.getString(R.string.hardware_action_refresh)))[0].assertExists()
 
         HardwareController.setStateForTest(readySnapshot())
         rule.waitForIdle()
         rule.onNode(hasText(app.getString(R.string.hardware_pw_charge_idle))).assertExists()
-        rule.onNode(hasText(app.getString(R.string.hardware_menu_fan_cool))).assertExists()
-        rule.onNode(hasText(app.getString(R.string.hardware_menu_perf_max))).assertExists()
-        rule.onNode(hasText(app.getString(R.string.hardware_lb_demo))).assertIsEnabled()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_fan_cool))).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_pw_perf_max))).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_menu_ac_only))).assertExists()
+        rule.onNode(hasText(app.getString(R.string.hardware_menu_demo_short))).assertIsEnabled()
     }
 }
