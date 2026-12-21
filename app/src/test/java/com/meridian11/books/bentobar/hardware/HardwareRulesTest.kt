@@ -80,9 +80,11 @@ class HardwareRulesTest {
             max_brightness=80
             poll_ms=250
             thermal_alert_c=43
+            ac_only=0
             ===LIGHTBAR_STATE===
             active=1
             lid_closed=1
+            powered=1
             load_pct=62.5
             temp_c=34.0
             rgb=12,180,299
@@ -143,6 +145,13 @@ class HardwareRulesTest {
         assertEquals("performance", snap.power.cpuGov)
         assertEquals(22, snap.power.gpuBusyPct)
         assertEquals(35, snap.power.kbdBrightness)
+        assertFalse(snap.lightbar.acOnly)
+        assertTrue(snap.lightbar.powered)
+
+        val defaultLbSnap = HardwareParser.parseProbeOutput(
+            "===META===\nsu_ok=1\nlightbar_cli=/system/bin/gb_lightbar\n===LIGHTBAR_CFG===\nmode=lid\n",
+        )
+        assertTrue(defaultLbSnap.lightbar.acOnly)
     }
 
     @Test
@@ -184,6 +193,11 @@ class HardwareRulesTest {
         assertEquals("$pw perf powersave", HardwareParser.buildPowerPerfCmd(pw, PerfProfile.POWERSAVE))
         assertEquals("$pw kbd 50", HardwareParser.buildPowerKbdCmd(pw, 50))
         assertNull(HardwareParser.buildPowerKbdCmd(pw, 150))
+
+        val lb = HardwareCommands.LIGHTBAR_PRIMARY
+        assertEquals("$lb set ac_only 1", HardwareParser.buildLightbarSetCmd(lb, "ac_only", "1"))
+        assertEquals("$lb set ac_only 0", HardwareParser.buildLightbarSetCmd(lb, "ac_only", "0"))
+        assertNull(HardwareParser.buildLightbarSetCmd(lb, "ac_only", "2"))
     }
 
     @Test

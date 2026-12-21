@@ -168,8 +168,10 @@ data class LightbarState(
     val maxBrightness: Int = 70,
     val pollMs: Int = 500,
     val thermalAlertC: Int = 44,
+    val acOnly: Boolean = true,
     val active: Boolean = false,
     val lidClosed: Boolean = false,
+    val powered: Boolean = false,
     val loadPct: Float = 0f,
     val tempC: Float = 0f,
     val rgbR: Int = 0,
@@ -344,6 +346,7 @@ object HardwareParser {
         "max_brightness",
         "poll_ms",
         "thermal_alert_c",
+        "ac_only",
     )
 
     fun isKillablePackage(name: String): Boolean {
@@ -508,8 +511,10 @@ object HardwareParser {
                 maxBrightness = parseInt(lbCfg["max_brightness"], 70).coerceIn(10, 100),
                 pollMs = parseInt(lbCfg["poll_ms"], 500).coerceIn(100, 5000),
                 thermalAlertC = parseInt(lbCfg["thermal_alert_c"], 44).let { if (it == 0) 0 else it.coerceIn(35, 60) },
+                acOnly = parseBool(lbCfg["ac_only"] ?: lbState["ac_only"], true),
                 active = parseBool(lbState["active"], false),
                 lidClosed = parseBool(lbState["lid_closed"], false),
+                powered = parseBool(lbState["powered"], false),
                 loadPct = parseFloat(lbState["load_pct"], 0f).coerceIn(0f, 100f),
                 tempC = parseFloat(lbState["temp_c"], 0f),
                 rgbR = rgbR,
@@ -635,6 +640,7 @@ object HardwareParser {
             "max_brightness" -> cleanVal.toIntOrNull()?.let { it in 10..100 } == true
             "poll_ms" -> cleanVal.toIntOrNull()?.let { it in 100..5000 } == true
             "thermal_alert_c" -> cleanVal.toIntOrNull()?.let { it == 0 || it in 35..60 } == true
+            "ac_only" -> cleanVal == "0" || cleanVal == "1"
             else -> false
         }
         return if (valid) "$cliPath set $cleanKey $cleanVal" else null

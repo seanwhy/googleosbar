@@ -186,6 +186,8 @@
     <string name="hardware_lb_mode_lid">合盖自动</string>
     <string name="hardware_lb_mode_always">常亮显示</string>
     <string name="hardware_lb_mode_off">关闭</string>
+    <string name="hardware_lb_ac_only">合盖仅插电亮灯</string>
+    <string name="hardware_lb_ac_only_help">盒盖时仅在插电状态下接管灯条，不插电合盖自动交还 EC 熄灭，避免休眠常亮耗电。</string>
     <string name="hardware_lb_style_title">灯效样式</string>
     <string name="hardware_lb_style_gradient">渐变色</string>
     <string name="hardware_lb_style_meter">分段灯条</string>

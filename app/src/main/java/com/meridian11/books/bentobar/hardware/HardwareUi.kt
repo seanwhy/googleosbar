@@ -720,6 +720,16 @@ private fun LightbarTabContent(lb: LightbarState, demoRunning: Boolean, enabled:
 
     RowLine()
 
+    SwitchSetting(
+        name = stringResource(R.string.hardware_lb_ac_only),
+        checked = lb.acOnly,
+        help = stringResource(R.string.hardware_lb_ac_only_help),
+        enabled = enabled,
+        onChange = { HardwareController.setLightbarAcOnly(it) },
+    )
+
+    RowLine()
+
     val styleChoices = listOf(
         LightbarStyle.GRADIENT to stringResource(R.string.hardware_lb_style_gradient),
         LightbarStyle.METER to stringResource(R.string.hardware_lb_style_meter),

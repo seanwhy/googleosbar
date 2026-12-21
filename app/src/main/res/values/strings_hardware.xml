@@ -186,6 +186,8 @@
     <string name="hardware_lb_mode_lid">Lid closed</string>
     <string name="hardware_lb_mode_always">Always</string>
     <string name="hardware_lb_mode_off">Off</string>
+    <string name="hardware_lb_ac_only">AC power only when closed</string>
+    <string name="hardware_lb_ac_only_help">Only drive the lightbar with the lid closed on external power; release to EC auto on battery so sleep turns it off.</string>
     <string name="hardware_lb_style_title">Color style</string>
     <string name="hardware_lb_style_gradient">Gradient</string>
     <string name="hardware_lb_style_meter">Meter</string>

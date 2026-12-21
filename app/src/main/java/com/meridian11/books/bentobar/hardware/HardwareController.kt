@@ -281,6 +281,13 @@ object HardwareController {
         })
     }
 
+    fun setLightbarAcOnly(on: Boolean) {
+        val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "ac_only", if (on) "1" else "0")
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(lightbar = snap.lightbar.copy(acOnly = on))
+        })
+    }
+
     fun setLightbarStyle(style: LightbarStyle) {
         val cmd = HardwareParser.buildLightbarSetCmd(effectiveLightbarCli(), "style", style.cli)
         executeValidated(cmd, optimistic = { snap ->
