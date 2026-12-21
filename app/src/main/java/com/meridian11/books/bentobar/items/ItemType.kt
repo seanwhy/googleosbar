@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import com.meridian11.books.bentobar.R
-import com.meridian11.books.bentobar.bar.PopupSpec
+import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Online
 

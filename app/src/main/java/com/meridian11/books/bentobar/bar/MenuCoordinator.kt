@@ -19,6 +19,9 @@ import com.meridian11.books.bentobar.items.MenuHost
 import com.meridian11.books.bentobar.items.Ticker
 import com.meridian11.books.bentobar.ui.MainActivity
 import com.meridian11.books.bentobar.ui.MenuRoom
+import com.meridian11.books.bentobar.ui.PopupLayoutRules
+import com.meridian11.books.bentobar.ui.PopupSpec
+import com.meridian11.books.bentobar.ui.PopupTier
 
 /**
  * The strip's popups and its tooltip: which popup is up ([PopupState] decides), opening one under its item, a press

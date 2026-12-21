@@ -1,4 +1,4 @@
-package com.meridian11.books.bentobar.bar
+package com.meridian11.books.bentobar.ui
 
 /** Spatial tier for a status-bar popup window. */
 enum class PopupTier {

@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
-import com.meridian11.books.bentobar.bar.PopupSpec
+import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height

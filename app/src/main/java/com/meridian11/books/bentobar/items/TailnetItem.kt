@@ -31,7 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
-import com.meridian11.books.bentobar.bar.PopupSpec
+import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.ui.BentoGroup
 import com.meridian11.books.bentobar.ui.BentoSplitPane

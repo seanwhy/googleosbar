@@ -65,8 +65,6 @@
     <string name="linuxvm_toast_logs_copied">Logs copied</string>
 
     <!-- Allowlist editor -->
-    <string name="linuxvm_btn_edit_allowlist">Edit</string>
-    <string name="linuxvm_btn_done_edit">Done</string>
     <string name="linuxvm_allowlist_section">Service allowlist</string>
     <string name="linuxvm_allowlist_input_label">systemd unit name</string>
     <string name="linuxvm_btn_add_unit">Add</string>

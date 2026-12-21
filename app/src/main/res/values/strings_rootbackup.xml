@@ -49,10 +49,6 @@
     <string name="rootbackup_btn_run_now">Back up now</string>
     <string name="rootbackup_btn_check">Verify</string>
     <string name="rootbackup_btn_install">Install scripts</string>
-    <string name="rootbackup_btn_edit_config">Configure</string>
-    <string name="rootbackup_btn_hide_config">Hide config</string>
-    <string name="rootbackup_btn_show_logs">Logs (%1$d)</string>
-    <string name="rootbackup_btn_hide_logs">Hide logs</string>
 
     <!-- Config editor -->
     <string name="rootbackup_cfg_nas_enable">Enable NAS target</string>

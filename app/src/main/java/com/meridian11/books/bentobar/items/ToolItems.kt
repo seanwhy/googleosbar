@@ -51,7 +51,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.meridian11.books.bentobar.R
-import com.meridian11.books.bentobar.bar.PopupSpec
+import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.SPACER_DP
 import com.meridian11.books.bentobar.data.Store

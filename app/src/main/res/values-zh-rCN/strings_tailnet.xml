@@ -53,8 +53,6 @@
     <string name="tailnet_node_service_alert">服务异常</string>
     <string name="tailnet_action_copy_ip">复制 IP</string>
     <string name="tailnet_toast_copied_ip">已复制 %1$s</string>
-    <string name="tailnet_nodes_collapse">收起节点列表</string>
-    <string name="tailnet_nodes_expand_all">展开全部 %1$d 个节点</string>
 
     <!-- Local NetTransfer daemon section -->
     <string name="tailnet_section_local_agent">本机 NetTransfer 后台</string>

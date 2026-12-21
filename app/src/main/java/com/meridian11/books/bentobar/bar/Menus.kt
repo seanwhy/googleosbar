@@ -19,7 +19,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Modifier
@@ -52,9 +51,12 @@ import com.meridian11.books.bentobar.items.Ticker
 import com.meridian11.books.bentobar.ui.BentoBarTheme
 import com.meridian11.books.bentobar.ui.GlassLook
 import com.meridian11.books.bentobar.ui.LocalMenuGlass
+import com.meridian11.books.bentobar.ui.LocalPopupLayout
 import com.meridian11.books.bentobar.ui.MenuGlassState
 import com.meridian11.books.bentobar.ui.MenuMotion
 import com.meridian11.books.bentobar.ui.MenuRoom
+import com.meridian11.books.bentobar.ui.PopupLayout
+import com.meridian11.books.bentobar.ui.PopupTier
 import com.meridian11.books.bentobar.ui.ShownGlass
 import com.meridian11.books.bentobar.ui.menuGlass
 import com.meridian11.books.bentobar.ui.menuShadow
@@ -66,9 +68,6 @@ import com.meridian11.books.bentobar.ui.MenuSegment
 import com.meridian11.books.bentobar.ui.SectionLabel
 import com.meridian11.books.bentobar.ui.Undo
 import com.meridian11.books.bentobar.util.Sym
-
-/** Resolved spatial layout for the currently open popup. Defaults to a compact single-column card. */
-val LocalPopupLayout = staticCompositionLocalOf { PopupLayout.Default }
 
 /**
  * The card every BentoBar popup sits on (docs/design/1.3): glass over a blur where the platform blurs

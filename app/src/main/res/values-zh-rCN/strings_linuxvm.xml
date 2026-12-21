@@ -64,8 +64,6 @@
     <string name="linuxvm_toast_logs_copied">已复制日志</string>
 
     <!-- Allowlist editor -->
-    <string name="linuxvm_btn_edit_allowlist">编辑</string>
-    <string name="linuxvm_btn_done_edit">完成</string>
     <string name="linuxvm_allowlist_section">服务白名单</string>
     <string name="linuxvm_allowlist_input_label">systemd 服务名</string>
     <string name="linuxvm_btn_add_unit">添加</string>

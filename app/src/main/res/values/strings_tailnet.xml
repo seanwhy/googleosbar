@@ -55,8 +55,6 @@
     <string name="tailnet_node_service_alert">Service alert</string>
     <string name="tailnet_action_copy_ip">Copy IP</string>
     <string name="tailnet_toast_copied_ip">Copied %1$s</string>
-    <string name="tailnet_nodes_collapse">Collapse node list</string>
-    <string name="tailnet_nodes_expand_all">Show all %1$d nodes</string>
 
     <!-- Local NetTransfer daemon section -->
     <string name="tailnet_section_local_agent">Local NetTransfer daemon</string>

@@ -2,7 +2,7 @@ package com.meridian11.books.bentobar.hardware
 
 import androidx.compose.runtime.Composable
 import com.meridian11.books.bentobar.R
-import com.meridian11.books.bentobar.bar.PopupSpec
+import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.items.ItemGroup

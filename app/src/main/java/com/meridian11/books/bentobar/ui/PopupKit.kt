@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +49,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.meridian11.books.bentobar.bar.LocalPopupLayout
-import com.meridian11.books.bentobar.bar.PopupLayout
 import com.meridian11.books.bentobar.util.Sym
 import com.meridian11.books.bentobar.util.SymIcon
+
+/** Resolved spatial layout for the currently open popup. Defaults to a compact single-column card. */
+val LocalPopupLayout = staticCompositionLocalOf { PopupLayout.Default }
 
 /** Semantic visual tone for badges and inline banners inside glass popups. */
 enum class PopupTone { NEUTRAL, ACTIVE, WARN, ERROR }

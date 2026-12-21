@@ -48,10 +48,6 @@
     <string name="rootbackup_btn_run_now">立即备份</string>
     <string name="rootbackup_btn_check">校验仓库</string>
     <string name="rootbackup_btn_install">安装脚本</string>
-    <string name="rootbackup_btn_edit_config">配置目标</string>
-    <string name="rootbackup_btn_hide_config">收起配置</string>
-    <string name="rootbackup_btn_show_logs">日志 (%1$d)</string>
-    <string name="rootbackup_btn_hide_logs">隐藏日志</string>
 
     <!-- Config editor -->
     <string name="rootbackup_cfg_nas_enable">启用 NAS 备份</string>

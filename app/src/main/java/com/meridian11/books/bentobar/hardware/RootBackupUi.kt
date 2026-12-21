@@ -35,7 +35,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
-import com.meridian11.books.bentobar.bar.LocalPopupLayout
+import com.meridian11.books.bentobar.ui.LocalPopupLayout
 import com.meridian11.books.bentobar.items.Background
 import com.meridian11.books.bentobar.items.Env
 import com.meridian11.books.bentobar.ui.BentoGroup

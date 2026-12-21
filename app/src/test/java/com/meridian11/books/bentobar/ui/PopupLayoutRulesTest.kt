@@ -1,4 +1,4 @@
-package com.meridian11.books.bentobar.bar
+package com.meridian11.books.bentobar.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
