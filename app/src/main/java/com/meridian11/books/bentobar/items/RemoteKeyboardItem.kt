@@ -46,7 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
@@ -1942,7 +1942,7 @@ object RemoteKeyboardItem : ItemType(
                                 else R.string.keyboard_note_not_connected,
                             ),
                         ) {
-                            items(items = desktopDevices, key = { it.id }) { dev ->
+                            itemsIndexed(items = desktopDevices, key = { idx, it -> "${it.id}:$idx" }) { _, dev ->
                                 val assignedShortcut = deviceShortcutOf(item, dev.id)
                                 val isSelected = selectedTarget?.id == dev.id
                                 val isCurrentlyMapped = session?.target?.id == dev.id

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -261,7 +262,7 @@ internal fun LinuxVmPopupMenu(host: MenuHost) {
                                 isEmpty = snap.services.isEmpty(),
                                 emptyText = stringResource(R.string.linuxvm_services_empty),
                             ) {
-                                items(items = snap.services, key = { it.unit }) { svc ->
+                                itemsIndexed(items = snap.services, key = { idx, it -> "${it.unit}:$idx" }) { _, svc ->
                                     val memText = LinuxVmRules.formatServiceMemory(svc.memoryMb)
                                     val stateLabel = when {
                                         !svc.installed -> stringResource(R.string.linuxvm_svc_not_installed)

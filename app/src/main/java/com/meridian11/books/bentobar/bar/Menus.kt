@@ -154,17 +154,12 @@ fun MenuSurface(
                         LocalPopupLayout provides layout,
                         LocalContentColor provides inks.onSurface,
                     ) {
-                        if (layout.outerScroll) {
-                            Column(
-                                Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState())
-                                    .graphicsLayer { alpha = g.contents },
-                            ) { content() }
-                        } else {
-                            Box(
-                                Modifier.width(width).heightIn(max = maxHeight)
-                                    .graphicsLayer { alpha = g.contents },
-                            ) { content() }
-                        }
+                        val scroll = rememberScrollState()
+                        Column(
+                            Modifier.width(width).heightIn(max = maxHeight)
+                                .verticalScroll(scroll, enabled = layout.outerScroll || scroll.maxValue > 0)
+                                .graphicsLayer { alpha = g.contents },
+                        ) { content() }
                     }
                 }
             }

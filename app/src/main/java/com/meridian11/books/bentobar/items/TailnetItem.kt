@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -376,10 +377,10 @@ object TailnetItem : ItemType("tailnet", R.string.item_tailnet_title, "brand:tai
                                 stringResource(R.string.tailnet_nodes_empty)
                             },
                         ) {
-                            items(
+                            itemsIndexed(
                                 items = displayNodes,
-                                key = { "${it.ip}:${it.name}:${it.displayName}" },
-                            ) { node ->
+                                key = { idx, it -> "$idx:${it.ip}:${it.name}" },
+                            ) { _, node ->
                                 val nameLabel = node.displayName.ifBlank { node.name }.ifBlank { node.ip }
                                 val modeText = when {
                                     !node.online -> stringResource(R.string.tailnet_node_offline)

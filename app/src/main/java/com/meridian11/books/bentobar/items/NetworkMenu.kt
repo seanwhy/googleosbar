@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
@@ -146,7 +146,7 @@ private fun NetworkHeaderSubtitle(genLabel: String): String {
 }
 
 @Composable
-private fun NetworkOverviewTab(diag: NetworkRules.DiagSnapshot, host: MenuHost) {
+private fun NetworkOverviewTab(diag: NetworkRules.NetworkDiagSnapshot, host: MenuHost) {
     BentoSplitPane(
         leftWeight = 1.0f,
         rightWeight = 1.05f,
@@ -198,7 +198,7 @@ private fun NetworkLiveThroughputGroup() {
 }
 
 @Composable
-private fun NetworkWifiRadioGroup(w: NetworkRules.WifiRadioInfo) {
+private fun NetworkWifiRadioGroup(w: NetworkRules.WifiRadio) {
     BentoGroup(title = stringResource(R.string.network_radio_title)) {
         KeyValueRow(
             stringResource(R.string.network_radio_ssid),
@@ -265,7 +265,7 @@ private fun NetworkAddressesGroup() {
 }
 
 @Composable
-private fun NetworkInterfacesGroup(ifaces: List<NetworkRules.IfaceStat>) {
+private fun NetworkInterfacesGroup(ifaces: List<NetworkRules.IfaceStats>) {
     BentoGroup(title = stringResource(R.string.network_ifaces_title)) {
         ifaces.take(5).forEach { iface ->
             val stateColor = if (iface.up) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
@@ -304,7 +304,7 @@ private fun NetworkInterfacesGroup(ifaces: List<NetworkRules.IfaceStat>) {
 }
 
 @Composable
-private fun NetworkTopAppsGroup(diag: NetworkRules.DiagSnapshot, host: MenuHost) {
+private fun NetworkTopAppsGroup(diag: NetworkRules.NetworkDiagSnapshot, host: MenuHost) {
     if (diag.suGranted) {
         BentoGroup(title = stringResource(R.string.network_apps_live_title)) {
             when {
@@ -339,7 +339,7 @@ private fun NetworkTopAppsGroup(diag: NetworkRules.DiagSnapshot, host: MenuHost)
 }
 
 @Composable
-private fun NetworkQuickOpsGroup(diag: NetworkRules.DiagSnapshot) {
+private fun NetworkQuickOpsGroup(diag: NetworkRules.NetworkDiagSnapshot) {
     BentoGroup(title = stringResource(R.string.network_ops_title)) {
         if (diag.adbWirelessEndpoint.isNotEmpty()) {
             val copiedAdb = stringResource(R.string.network_copied_toast, diag.adbWirelessEndpoint)
@@ -437,7 +437,7 @@ private fun NetworkQuickOpsGroup(diag: NetworkRules.DiagSnapshot) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NetworkDiagnosticsTab(diag: NetworkRules.DiagSnapshot) {
+private fun NetworkDiagnosticsTab(diag: NetworkRules.NetworkDiagSnapshot) {
     var showCustomHostEditor by remember { mutableStateOf(false) }
     var customHostDraft by remember(diag.customProbeHost) { mutableStateOf(diag.customProbeHost) }
     var customHostInvalid by remember { mutableStateOf(false) }
@@ -608,10 +608,10 @@ private fun NetworkDiagnosticsTab(diag: NetworkRules.DiagSnapshot) {
                     isEmpty = ports.listeners.isEmpty(),
                     emptyText = stringResource(R.string.network_ports_empty),
                 ) {
-                    items(
+                    itemsIndexed(
                         items = ports.listeners,
-                        key = { "${it.proto}:${it.localAddr}:${it.port}:${it.process}" },
-                    ) { entry ->
+                        key = { idx, it -> "$idx:${it.proto}:${it.localAddr}:${it.port}:${it.process}" },
+                    ) { _, entry ->
                         val title = "${entry.proto.uppercase()} ${entry.localAddr}:${entry.port}"
                         val tail = listOf(entry.tag, entry.process).filter { it.isNotEmpty() }.joinToString(LinkRules.SEP)
                         Row(
@@ -645,7 +645,7 @@ private fun NetworkDiagnosticsTab(diag: NetworkRules.DiagSnapshot) {
 }
 
 @Composable
-private fun NetworkActionStatusLine(diag: NetworkRules.DiagSnapshot) {
+private fun NetworkActionStatusLine(diag: NetworkRules.NetworkDiagSnapshot) {
     if (diag.actionStatus.isEmpty()) return
     val statusMsg = when (diag.actionStatus) {
         "private_dns_ok" -> stringResource(R.string.network_ops_status_pdns_ok)

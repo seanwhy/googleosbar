@@ -69,7 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
@@ -1926,7 +1926,7 @@ object CloudClipboardItem : ItemType(
                     stringResource(R.string.clipboard_menu_empty_unregistered)
                 },
             ) {
-                items(items = entries, key = { it.id }) { entry ->
+                itemsIndexed(items = entries, key = { idx, it -> "${it.id}:$idx" }) { _, entry ->
                     val metaParts = mutableListOf<String>()
                     if (entry.deviceName.isNotBlank()) metaParts += entry.deviceName
                     if (entry.createdAt.isNotBlank()) {
