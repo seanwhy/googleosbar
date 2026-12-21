@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -52,6 +54,7 @@ import com.meridian11.books.bentobar.ui.PopupSpec
 import com.meridian11.books.bentobar.data.ItemConfig
 import com.meridian11.books.bentobar.data.Section
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.hardware.ActivityPokeThrottle
 import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.hardware.HardwareKbdGrab
 import com.meridian11.books.bentobar.ui.BentoGroup
@@ -149,6 +152,15 @@ object RemoteKeyboardItem : ItemType(
     private val pendingEvents = ConcurrentLinkedQueue<RemoteKeyboardEvent>()
     private val senderScheduled = AtomicBoolean(false)
     private val pressedAndroidKeys = ConcurrentHashMap.newKeySet<Int>()
+    private val kbdActivityThrottle = ActivityPokeThrottle(minIntervalMs = 5_000L)
+    @Volatile private var kbdActivityLock: PowerManager.WakeLock? = null
+    private val releaseKbdActivityLock = Runnable {
+        runCatching {
+            kbdActivityLock?.let { lock ->
+                if (lock.isHeld) lock.release()
+            }
+        }
+    }
 
     @Volatile private var initialized = false
     @Volatile private var lastDeviceSyncMs = 0L
@@ -207,6 +219,46 @@ object RemoteKeyboardItem : ItemType(
         if (now - lastDeviceSyncMs >= interval) {
             lastDeviceSyncMs = now
             refreshDevices(quiet = true)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun ensureKbdActivityLock(pm: PowerManager): PowerManager.WakeLock {
+        kbdActivityLock?.let { return it }
+        return synchronized(this) {
+            kbdActivityLock ?: pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE,
+                "BentoBar:kbdActivity",
+            ).apply {
+                setReferenceCounted(false)
+                kbdActivityLock = this
+            }
+        }
+    }
+
+    private fun pokeScreenUserActivity() {
+        val now = SystemClock.elapsedRealtime()
+        if (!kbdActivityThrottle.shouldPoke(now)) return
+        runCatching {
+            val pm = Env.app.getSystemService(PowerManager::class.java) ?: return
+            if (!pm.isInteractive) return
+            val lock = ensureKbdActivityLock(pm)
+            // Finite 500 ms safety timeout satisfies Lint; explicit release at 150 ms
+            // triggers ON_AFTER_RELEASE to reset PowerManagerService's idle clock
+            // and un-dim the display if dimming had just begun.
+            lock.acquire(500L)
+            mainHandler.removeCallbacks(releaseKbdActivityLock)
+            mainHandler.postDelayed(releaseKbdActivityLock, 150L)
+        }
+    }
+
+    private fun releaseKbdActivityNow() {
+        kbdActivityThrottle.reset()
+        runCatching { mainHandler.removeCallbacks(releaseKbdActivityLock) }
+        runCatching {
+            kbdActivityLock?.let { lock ->
+                if (lock.isHeld) lock.release()
+            }
         }
     }
 
@@ -570,6 +622,7 @@ object RemoteKeyboardItem : ItemType(
                         )
                     },
                     topRowAsFn = { isTopRowAsFnEnabled(activeConfig()) },
+                    onUserActivity = { pokeScreenUserActivity() },
                 )
             }
             val hw = HardwareController.snapshot.value
@@ -627,6 +680,7 @@ object RemoteKeyboardItem : ItemType(
     ) {
         val prev = activeSessionState.value
         HardwareKbdGrab.stop()
+        releaseKbdActivityNow()
         if (prev == null) {
             if (!fromSmartRouter && !silent) {
                 SmartKeyboardRouter.onManualOverride(SmartRouteTarget.LOCAL)

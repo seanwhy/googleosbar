@@ -32,6 +32,7 @@ object HardwareKbdGrab {
         onKeyEvent: (KeyEvent) -> Unit,
         onEmergencyExit: () -> Unit,
         topRowAsFn: () -> Boolean = { true },
+        onUserActivity: () -> Unit = {},
     ): Boolean {
         stop()
         if (cliPath !in allowedPaths) return false
@@ -69,6 +70,9 @@ object HardwareKbdGrab {
                                 if (parts.size < 3) continue
                                 val linuxCode = parts[1].toIntOrNull() ?: continue
                                 val value = parts[2].toIntOrNull() ?: continue
+                                if (value == 1 || value == 2) {
+                                    runCatching { onUserActivity() }
+                                }
                                 val androidCode = LinuxKeyMap.toAndroidKeyCode(linuxCode, topRowAsFn = topRowAsFn())
                                 if (androidCode == KeyEvent.KEYCODE_UNKNOWN) continue
 
@@ -150,5 +154,24 @@ object HardwareKbdGrab {
     private fun cleanupProcess(p: Process) {
         runCatching { p.outputStream.close() }
         runCatching { p.destroy() }
+    }
+}
+
+/** Throttles screen idle-timer pokes while physical keys are forwarded via EVIOCGRAB. */
+internal class ActivityPokeThrottle(private val minIntervalMs: Long = 5_000L) {
+    private var lastPokeMs: Long = Long.MIN_VALUE
+
+    @Synchronized
+    fun shouldPoke(nowMs: Long): Boolean {
+        if (lastPokeMs == Long.MIN_VALUE || nowMs - lastPokeMs >= minIntervalMs) {
+            lastPokeMs = nowMs
+            return true
+        }
+        return false
+    }
+
+    @Synchronized
+    fun reset() {
+        lastPokeMs = Long.MIN_VALUE
     }
 }

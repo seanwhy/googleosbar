@@ -315,4 +315,16 @@ class HardwareRulesTest {
         assertTrue(healed)
         assertTrue(HardwareController.snapshot.value.healMessage.contains("OK healed"))
     }
+
+    @Test
+    fun kbdActivityThrottleSpacesPokesAndResetsCleanly() {
+        val throttle = ActivityPokeThrottle(minIntervalMs = 5_000L)
+        assertTrue(throttle.shouldPoke(1_000L))
+        assertFalse(throttle.shouldPoke(1_001L))
+        assertFalse(throttle.shouldPoke(5_999L))
+        assertTrue(throttle.shouldPoke(6_000L))
+        assertFalse(throttle.shouldPoke(6_500L))
+        throttle.reset()
+        assertTrue(throttle.shouldPoke(6_500L))
+    }
 }
