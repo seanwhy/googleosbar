@@ -321,4 +321,21 @@ class HidePathTest {
         assertTrue(Regex("""override fun gone\(id: String\) \{ placed -= id \}""").containsMatchIn(code))
         assertFalse("outside() is the same rule as the tested one", "StripHighlight.target(x, placed" in menus)
     }
+
+    @Test fun wakeAndDisplayTransitionsAlwaysRestartPollingAndRefusedWindowsRetry() {
+        val start = code.substringAfter("fun start() {").substringBefore("\n    }\n")
+        assertTrue("start registers displayListener", "registerDisplayListener(displayListener, main)" in start)
+        assertTrue("stop unregisters displayListener", "unregisterDisplayListener(displayListener)" in stop)
+        val userPresent = code.substringAfter("if (i.action == Intent.ACTION_USER_PRESENT) {").substringBefore("AiUsageTerminal")
+        assertTrue("ACTION_USER_PRESENT ensures polling", "ensurePolling(" in userPresent)
+        assertTrue("ACTION_USER_PRESENT schedules wake rescans", "scheduleWakeRescans()" in userPresent)
+        val configChanged = code.substringAfter("fun onConfigChanged(newConfig: Configuration) {").substringBefore("\n    }\n")
+        assertTrue("onConfigChanged ensures polling", "ensurePolling(" in configChanged)
+        assertTrue("onConfigChanged schedules wake rescans", "scheduleWakeRescans()" in configChanged)
+        val displayChanged = code.substringAfter("private fun onDefaultDisplayChanged() {").substringBefore("\n    }\n")
+        assertTrue("onDefaultDisplayChanged restarts polling", "restartPolling(" in displayChanged)
+        assertTrue("onDefaultDisplayChanged schedules wake rescans", "scheduleWakeRescans()" in displayChanged)
+        val refusedStopped = placed.substringAfter("BarStatus.STOPPED").substringBefore("\n")
+        assertTrue("place() retries when all overlay windows are refused", "scheduleRefusedRetry()" in refusedStopped)
+    }
 }

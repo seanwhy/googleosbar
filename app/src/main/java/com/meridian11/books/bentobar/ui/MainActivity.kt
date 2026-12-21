@@ -245,6 +245,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Setup.cameBack(this)
+        BarService.requestWakeCheck()
         Ticker.start("settings")
         Chips.update(this)
         if (!disclosure && com.meridian11.books.bentobar.items.AiUsageTerminal.hasAiUsageItems(Store.config.value.items)) {
@@ -301,7 +302,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) Setup.cameBack(this)
+        if (hasFocus) {
+            Setup.cameBack(this)
+            BarService.requestWakeCheck()
+        }
     }
 
     @Composable

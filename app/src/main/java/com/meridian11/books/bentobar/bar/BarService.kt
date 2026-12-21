@@ -13,11 +13,13 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -103,6 +105,10 @@ class BarService : AccessibilityService() {
 
         fun refreshSmartOutsideWatch() {
             current?.controller()?.refreshOutsideWatch()
+        }
+
+        fun requestWakeCheck() {
+            current?.controller()?.requestWakeCheck()
         }
 
         fun takeFullScreenshot(done: (Bitmap?, Int?) -> Unit) {
@@ -216,6 +222,9 @@ class BarController(private val service: AccessibilityService) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val pm = service.getSystemService(PowerManager::class.java)
     private val km = service.getSystemService(KeyguardManager::class.java)
+    private val dm = service.getSystemService(DisplayManager::class.java)
+    private var lastDisplayState = Display.STATE_UNKNOWN
+    private var refusedAttempts = 0
     private val density get() = service.resources.displayMetrics.density
 
     // Read by the strip's composition.
@@ -369,15 +378,68 @@ class BarController(private val service: AccessibilityService) {
     private val quickCheck = Runnable { check(full = false) }
     /** The bar placed again by the reading it has: a strip's width changed, which is no change of the status bar's tree. */
     private val placeAgain = Runnable { check(full = false) }
+    private val wakeRescan = Runnable {
+        if (started && pm.isInteractive && !km.isKeyguardLocked && !showing) scan()
+    }
+    private val retryRefused = Runnable {
+        if (started && pm.isInteractive && !km.isKeyguardLocked && (refused || strips.none { it.shown })) scan()
+    }
+
+    private fun ensurePolling(delayMs: Long = 2_000L) {
+        if (!started || !pm.isInteractive) return
+        if (!main.hasCallbacks(poll)) main.postDelayed(poll, delayMs)
+    }
+
+    private fun restartPolling(delayMs: Long = 2_000L) {
+        if (!started) return
+        main.removeCallbacks(poll)
+        if (pm.isInteractive) main.postDelayed(poll, delayMs)
+    }
+
+    private fun scheduleWakeRescans() {
+        main.removeCallbacks(wakeRescan)
+        if (!started) return
+        for (delay in BarRules.WAKE_RESCAN_DELAYS_MS) main.postDelayed(wakeRescan, delay)
+    }
+
+    private fun scheduleRefusedRetry() {
+        val delay = BarRules.refusedRetryDelayMs(refusedAttempts) ?: return
+        refusedAttempts++
+        main.removeCallbacks(retryRefused)
+        Log.i(tag, "retrying refused overlay window in ${delay}ms (attempt=$refusedAttempts)")
+        main.postDelayed(retryRefused, delay)
+    }
+
+    private fun clearRefusedRetry() {
+        refusedAttempts = 0
+        main.removeCallbacks(retryRefused)
+    }
+
+    fun requestWakeCheck() {
+        main.post {
+            if (!started) return@post
+            ensurePolling(2_000L)
+            if (!showing && pm.isInteractive && !km.isKeyguardLocked) {
+                scan()
+                scheduleWakeRescans()
+            }
+        }
+    }
+
     /**
      * Status bar icons come and go without window changes. Every 2 s while shown, refresh just the
      * spacer node (one call) and read the whole bar again only if it moved, or every 30 s.
      */
     private val poll = object : Runnable {
         override fun run() {
-            if (!pm.isInteractive) return // screen off: nothing to show; SCREEN_ON restarts this
+            if (!pm.isInteractive) return // screen off: nothing to show; wake/display/event hooks restart this
             val shown = strips.any { it.shown }
-            if (shown) lightCheck() else check(full = false)
+            if (shown) {
+                for (strip in strips) if (strip.shown && strip.pending) strip.window.requestLayout()
+                lightCheck()
+            } else {
+                check(full = !km.isKeyguardLocked)
+            }
             main.postDelayed(this, if (shown) 2_000 else 5_000)
         }
     }
@@ -433,17 +495,47 @@ class BarController(private val service: AccessibilityService) {
     /** A pointer holds an item's slider: between its first report and the one that says `done`. */
     private var sliding = false
 
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) onDefaultDisplayChanged()
+        }
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) onDefaultDisplayChanged()
+        }
+    }
+
+    private fun onDefaultDisplayChanged() {
+        if (!started) return
+        val state = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
+        val prev = lastDisplayState
+        lastDisplayState = state
+        if (BarRules.shouldRecoverOnDisplayChange(prev, state, Display.STATE_ON)) {
+            Log.i(tag, "display became ON (prev=$prev): scheduling bar recovery")
+            main.post(scanNow)
+            restartPolling(2_000L)
+            scheduleWakeRescans()
+        }
+    }
+
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_SCREEN_OFF) menus.closeMenu(now = true)
+            if (i.action == Intent.ACTION_SCREEN_OFF) {
+                menus.closeMenu(now = true)
+                main.removeCallbacks(wakeRescan)
+                clearRefusedRetry()
+            }
             awake.update()
             main.post(scanNow)
             if (i.action == Intent.ACTION_SCREEN_ON) {
-                main.removeCallbacks(poll); main.postDelayed(poll, 2_000)
+                restartPolling(2_000L)
+                scheduleWakeRescans()
                 // The chip's next change is timed on a clock that stops while the device sleeps: catch up.
                 Chips.update(service)
             }
             if (i.action == Intent.ACTION_USER_PRESENT) {
+                ensurePolling(2_000L)
+                scheduleWakeRescans()
                 if (com.meridian11.books.bentobar.items.AiUsageTerminal.hasAiUsageItems(Store.config.value.items)) {
                     main.postDelayed({
                         if (started) {
@@ -474,6 +566,8 @@ class BarController(private val service: AccessibilityService) {
         service.registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
         })
+        lastDisplayState = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
+        runCatching { dm?.registerDisplayListener(displayListener, main) }
         colors.start()
         holiday.start()
         scope.launch { Store.config.collect { onConfig() } }
@@ -517,6 +611,7 @@ class BarController(private val service: AccessibilityService) {
         BarOverflow.ids.value = emptySet()
         owedItems = emptySet()
         runCatching { service.unregisterReceiver(screen) }
+        runCatching { dm?.unregisterDisplayListener(displayListener) }
         colors.stop()
         // Before the strip goes, which would ask keep awake for a wake lock in its place.
         RemoteKeyboardReceiver.onServiceStopped()
@@ -613,6 +708,7 @@ class BarController(private val service: AccessibilityService) {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 if (Log.isLoggable(EVENTS_TAG, Log.DEBUG)) Log.d(EVENTS_TAG, "windows changed id=${e.windowId} changes=0x${Integer.toHexString(e.windowChanges)} ours=${e.windowId in overlayIds}")
                 if (e.windowId in overlayIds) return // our own windows resizing
+                ensurePolling(2_000L)
                 chargeOptSession?.let { cs ->
                     if (!cs.inFlightGesture) {
                         val nowUp = SystemClock.uptimeMillis()
@@ -683,7 +779,9 @@ class BarController(private val service: AccessibilityService) {
             Chips.update(service)
             if (Ticker.running) Ticker.refresh()
         }
+        ensurePolling(2_000L)
         main.postDelayed(scanNow, 200)
+        if (!showing && pm.isInteractive && !km.isKeyguardLocked) scheduleWakeRescans()
         if (step == BarRules.AfterConfig.RESET) colors.readSoon(ColorWatch.Cause.SLOW, 500)
     }
 
@@ -796,6 +894,7 @@ class BarController(private val service: AccessibilityService) {
         } else {
             if (strips.any { it.shown }) Log.i(tag, "bar hidden (statusBar=${s != null} covered=${d.cover?.box?.toShortString()} " +
                 "enabled=${cfg.enabled} interactive=$interactive locked=$locked)")
+            clearRefusedRetry()
             leaveScreen()
         }
         // A window like Thomas's that matched none of his places is no panel, taskbar or home screen to the effects.
@@ -909,7 +1008,7 @@ class BarController(private val service: AccessibilityService) {
         if (!a.first && strips.none { it.shown }) leaveScreen()
         // Android refused the window (the service is going): nothing is on screen, so nothing may run or go online.
         // The next look at the bar tries again.
-        if (strips.none { it.shown }) { BarStatus.current.value = BarStatus.STOPPED; return }
+        if (strips.none { it.shown }) { BarStatus.current.value = BarStatus.STOPPED; scheduleRefusedRetry(); return }
         // Once for each placing, after every window it shows or moves is up: which strip is visible may have changed with
         // it, or with the measure that asked for it.
         awake.update()
@@ -921,6 +1020,7 @@ class BarController(private val service: AccessibilityService) {
             Ticker.start("bar")
             Log.i(tag, "bar shown: bar=${s.bar.toShortString()} free=${s.free.toShortString()} [${s.summary}]")
         }
+        if (refused) scheduleRefusedRetry() else clearRefusedRetry()
     }
 
     /** An area as the user's word for it, for the trace and the dump. */

@@ -420,4 +420,16 @@ class BarRulesTest {
         // Nothing known to have changed: as before there was a difference to look at.
         assertEquals(BarRules.AfterConfig.RESET, BarRules.afterConfig(0))
     }
+
+    @Test fun wakeRecoveryRescansAndRefusedRetryBackoffMatchContract() {
+        assertEquals(listOf(400L, 1_200L, 2_500L), BarRules.WAKE_RESCAN_DELAYS_MS.toList())
+        assertEquals(600L, BarRules.refusedRetryDelayMs(0))
+        assertEquals(1_200L, BarRules.refusedRetryDelayMs(1))
+        assertEquals(2_000L, BarRules.refusedRetryDelayMs(2))
+        assertEquals(3_500L, BarRules.refusedRetryDelayMs(3))
+        assertNull(BarRules.refusedRetryDelayMs(4))
+        assertTrue(BarRules.shouldRecoverOnDisplayChange(previousState = 1, currentState = 2, onState = 2))
+        assertFalse(BarRules.shouldRecoverOnDisplayChange(previousState = 2, currentState = 2, onState = 2))
+        assertFalse(BarRules.shouldRecoverOnDisplayChange(previousState = 2, currentState = 1, onState = 2))
+    }
 }

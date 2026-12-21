@@ -111,6 +111,9 @@ class Overlay(
         runCatching { wm.updateViewLayout(r, params) }.onSuccess { applied = now }
     }
 
+    /** Nudges Android to re-measure a strip that is still awaiting its first measure. */
+    fun requestLayout() { root?.requestLayout() }
+
     /** Hear about clicks outside this window ([onOutside]) only while it matters, e.g. while hidden items are out. */
     fun watchOutside(on: Boolean) {
         val f = WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH

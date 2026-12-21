@@ -150,6 +150,17 @@ internal object BarRules {
     /** What the two-second look does. */
     enum class LightLook { FULL, WINDOWS, SPACER }
 
+    /** Staggered rescans after screen-on, unlock, display-on, or config change while the strip isn't up yet. */
+    val WAKE_RESCAN_DELAYS_MS = longArrayOf(400L, 1_200L, 2_500L)
+
+    /** Backoff delays when Android refuses an accessibility overlay window during a display/token transition. */
+    private val REFUSED_RETRY_DELAYS_MS = longArrayOf(600L, 1_200L, 2_000L, 3_500L)
+
+    fun refusedRetryDelayMs(attempt: Int): Long? = REFUSED_RETRY_DELAYS_MS.getOrNull(attempt)
+
+    fun shouldRecoverOnDisplayChange(previousState: Int, currentState: Int, onState: Int): Boolean =
+        previousState != onState && currentState == onState
+
     /** [BarSnapshot.summary] when the window had no node tree to read: its free area is unknown. */
     const val NO_TREE = "no-tree"
     private val timeRe = Regex("""\d{1,2}[:.]\d{2}""")
