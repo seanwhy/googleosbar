@@ -126,6 +126,8 @@
     <string name="hardware_tp_min_swipe">Min swipe distance</string>
     <string name="hardware_tp_natural">Natural desktop swipe</string>
     <string name="hardware_tp_natural_help">Invert left and right desktop swipe direction to match content scrolling.</string>
+    <string name="hardware_tp_unified_spaces">Include fullscreen apps in swipe</string>
+    <string name="hardware_tp_unified_spaces_help">Switch horizontally across desks and fullscreen apps like macOS Spaces (fixed order, stops at ends).</string>
     <string name="hardware_tp_g4_left">Four-finger swipe left</string>
     <string name="hardware_tp_g4_right">Four-finger swipe right</string>
     <string name="hardware_tp_g4_up">Four-finger swipe up</string>
@@ -153,6 +155,7 @@
     <string name="hardware_act_screenshot">Screenshot</string>
     <string name="hardware_act_lock_screen">Lock screen</string>
     <string name="hardware_act_middle_click">Mid click</string>
+    <string name="hardware_act_toggle_fullscreen">Fullscreen toggle</string>
 
     <string name="hardware_awake_status_title">Keep-awake daemon</string>
     <string name="hardware_awake_power_ac">AC (%1$sW)</string>

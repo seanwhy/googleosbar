@@ -493,6 +493,16 @@ private fun TouchpadTabContent(tp: TouchpadState, enabled: Boolean) {
     )
 
     RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_tp_unified_spaces),
+        checked = cfg.unifiedSpaces,
+        help = stringResource(R.string.hardware_tp_unified_spaces_help),
+        enabled = enabled,
+        onChange = { HardwareController.setTouchpadUnifiedSpaces(it) },
+    )
+
+    RowLine()
     ActionRow(R.string.hardware_tp_g4_left, actionChoices, cfg.g4Left) {
         if (enabled) HardwareController.setTouchpadAction("g4_left", it)
     }
@@ -1153,6 +1163,7 @@ private fun touchpadActionChoices(): List<Pair<TouchpadAction, String>> = listOf
     TouchpadAction.SCREENSHOT to stringResource(R.string.hardware_act_screenshot),
     TouchpadAction.LOCK_SCREEN to stringResource(R.string.hardware_act_lock_screen),
     TouchpadAction.MIDDLE_CLICK to stringResource(R.string.hardware_act_middle_click),
+    TouchpadAction.TOGGLE_FULLSCREEN to stringResource(R.string.hardware_act_toggle_fullscreen),
 )
 
 @Composable

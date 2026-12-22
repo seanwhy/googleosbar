@@ -48,10 +48,11 @@ class HardwareRulesTest {
             kbd_auto_off_sec=45
             min_swipe_mm=16.0
             natural_desk_swipe=0
+            unified_spaces=0
             g4_left=prev_desk
             g4_right=next_desk
             g4_up=overview
-            g4_down=show_desktop
+            g4_down=toggle_fullscreen
             pinch_in=all_apps
             pinch_out=show_desktop
             ===AWAKE_CFG===
@@ -131,6 +132,8 @@ class HardwareRulesTest {
         assertEquals("/system/bin/gb_kbd_grab", snap.kbdGrabCli)
         assertEquals(18.0f, snap.touchpad.config.remotePalmEdgeMm, 0.01f)
         assertEquals(45, snap.touchpad.config.kbdAutoOffSec)
+        assertFalse(snap.touchpad.config.unifiedSpaces)
+        assertEquals(TouchpadAction.TOGGLE_FULLSCREEN, snap.touchpad.config.g4Down)
 
         assertTrue(snap.power.installed)
         assertTrue(snap.power.running)
@@ -155,6 +158,8 @@ class HardwareRulesTest {
         )
         assertTrue(defaultLbSnap.lightbar.acOnly)
         assertEquals(14.0f, defaultLbSnap.touchpad.config.remotePalmEdgeMm, 0.01f)
+        assertTrue(defaultLbSnap.touchpad.config.unifiedSpaces)
+        assertEquals(TouchpadAction.TOGGLE_FULLSCREEN, defaultLbSnap.touchpad.config.g4Down)
     }
 
     @Test
@@ -186,6 +191,8 @@ class HardwareRulesTest {
         assertEquals("$tp set three_finger_drag 1", HardwareParser.buildTouchpadSetCmd(tp, "three_finger_drag", "1"))
         assertEquals("$tp set kbd_auto_off_sec 60", HardwareParser.buildTouchpadSetCmd(tp, "kbd_auto_off_sec", "60"))
         assertEquals("$tp set remote_palm_edge_mm 16.0", HardwareParser.buildTouchpadSetCmd(tp, "remote_palm_edge_mm", "16.0"))
+        assertEquals("$tp set unified_spaces 0", HardwareParser.buildTouchpadSetCmd(tp, "unified_spaces", "0"))
+        assertEquals("$tp set g4_down toggle_fullscreen", HardwareParser.buildTouchpadSetCmd(tp, "g4_down", "toggle_fullscreen"))
         assertNull(HardwareParser.buildTouchpadSetCmd(tp, "remote_palm_edge_mm", "35.0"))
         assertNull(HardwareParser.buildTouchpadSetCmd(tp, "kbd_auto_off_sec", "999"))
         assertNull(HardwareParser.buildTouchpadSetCmd("/tmp/evil", "enabled", "1"))
@@ -312,6 +319,8 @@ class HardwareRulesTest {
         assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} kbd 40"))
         HardwareController.setTouchpadRemotePalmEdgeMm(18f)
         assertTrue(calls.contains("${HardwareCommands.TP_PRIMARY} set remote_palm_edge_mm 18.0"))
+        HardwareController.setTouchpadUnifiedSpaces(false)
+        assertTrue(calls.contains("${HardwareCommands.TP_PRIMARY} set unified_spaces 0"))
         HardwareController.refreshTopProcesses()
         assertEquals(1, HardwareController.snapshot.value.topCpu.size)
         HardwareController.forceStopPackage("com.example.app")

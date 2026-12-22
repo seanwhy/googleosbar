@@ -90,7 +90,8 @@ enum class TouchpadAction(val cli: String) {
     MOVE_WIN_NEXT_DESK("move_win_next_desk"),
     SCREENSHOT("screenshot"),
     LOCK_SCREEN("lock_screen"),
-    MIDDLE_CLICK("middle_click");
+    MIDDLE_CLICK("middle_click"),
+    TOGGLE_FULLSCREEN("toggle_fullscreen");
 
     companion object {
         fun fromCli(raw: String?): TouchpadAction =
@@ -117,10 +118,11 @@ data class TouchpadConfig(
     val kbdAutoOffSec: Int = 0,
     val minSwipeMm: Float = 14f,
     val naturalDeskSwipe: Boolean = true,
+    val unifiedSpaces: Boolean = true,
     val g4Left: TouchpadAction = TouchpadAction.NEXT_DESK,
     val g4Right: TouchpadAction = TouchpadAction.PREV_DESK,
     val g4Up: TouchpadAction = TouchpadAction.OVERVIEW,
-    val g4Down: TouchpadAction = TouchpadAction.SHOW_DESKTOP,
+    val g4Down: TouchpadAction = TouchpadAction.TOGGLE_FULLSCREEN,
     val pinchIn: TouchpadAction = TouchpadAction.ALL_APPS,
     val pinchOut: TouchpadAction = TouchpadAction.SHOW_DESKTOP,
 )
@@ -300,6 +302,7 @@ object HardwareParser {
         "tiptap_enabled",
         "dwt_enabled",
         "natural_desk_swipe",
+        "unified_spaces",
     )
     private val ALLOWED_TP_INT_RANGES = mapOf(
         "three_finger_drag_release_ms" to (0..1000),
@@ -450,10 +453,11 @@ object HardwareParser {
             kbdAutoOffSec = parseInt(tpCfgMap["kbd_auto_off_sec"], 0).coerceIn(0, 300),
             minSwipeMm = parseFloat(tpCfgMap["min_swipe_mm"], 14f).coerceIn(4f, 50f),
             naturalDeskSwipe = parseBool(tpCfgMap["natural_desk_swipe"], true),
+            unifiedSpaces = parseBool(tpCfgMap["unified_spaces"], true),
             g4Left = TouchpadAction.fromCli(tpCfgMap["g4_left"] ?: "next_desk"),
             g4Right = TouchpadAction.fromCli(tpCfgMap["g4_right"] ?: "prev_desk"),
             g4Up = TouchpadAction.fromCli(tpCfgMap["g4_up"] ?: "overview"),
-            g4Down = TouchpadAction.fromCli(tpCfgMap["g4_down"] ?: "show_desktop"),
+            g4Down = TouchpadAction.fromCli(tpCfgMap["g4_down"] ?: "toggle_fullscreen"),
             pinchIn = TouchpadAction.fromCli(tpCfgMap["pinch_in"] ?: "all_apps"),
             pinchOut = TouchpadAction.fromCli(tpCfgMap["pinch_out"] ?: "show_desktop"),
         )

@@ -145,6 +145,7 @@ object HardwareController {
     fun setTouchpadTipTapEnabled(on: Boolean) = setTpBool("tiptap_enabled", on) { it.copy(tiptapEnabled = on) }
     fun setTouchpadDwtEnabled(on: Boolean) = setTpBool("dwt_enabled", on) { it.copy(dwtEnabled = on) }
     fun setTouchpadNaturalSwipe(on: Boolean) = setTpBool("natural_desk_swipe", on) { it.copy(naturalDeskSwipe = on) }
+    fun setTouchpadUnifiedSpaces(on: Boolean) = setTpBool("unified_spaces", on) { it.copy(unifiedSpaces = on) }
 
     fun setTouchpadDragReleaseMs(ms: Int) {
         val clamped = ms.coerceIn(0, 1000)

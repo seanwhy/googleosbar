@@ -126,6 +126,8 @@
     <string name="hardware_tp_min_swipe">最小滑动距离</string>
     <string name="hardware_tp_natural">自然桌面滑动方向</string>
     <string name="hardware_tp_natural_help">反转四指左右切换桌面的方向以匹配内容滚动习惯。</string>
+    <string name="hardware_tp_unified_spaces">四指切桌面包含全屏应用</string>
+    <string name="hardware_tp_unified_spaces_help">按 Mac 空间逻辑让四指左右滑在桌面与全屏应用间统一切换（位置固定、到边界停止）。</string>
     <string name="hardware_tp_g4_left">四指左滑</string>
     <string name="hardware_tp_g4_right">四指右滑</string>
     <string name="hardware_tp_g4_up">四指上滑</string>
@@ -153,6 +155,7 @@
     <string name="hardware_act_screenshot">截图</string>
     <string name="hardware_act_lock_screen">锁屏</string>
     <string name="hardware_act_middle_click">鼠标中键</string>
+    <string name="hardware_act_toggle_fullscreen">全屏 / 取消全屏</string>
 
     <string name="hardware_awake_status_title">合盖保活进程</string>
     <string name="hardware_awake_power_ac">插电 (%1$sW)</string>
