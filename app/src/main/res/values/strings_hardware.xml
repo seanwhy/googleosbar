@@ -121,6 +121,8 @@
     <string name="hardware_tp_dwt_help">Suppress accidental palm taps briefly after pressing physical keys.</string>
     <string name="hardware_tp_dwt_timeout">Typing lockout duration</string>
     <string name="hardware_tp_palm_edge">Palm edge margin</string>
+    <string name="hardware_tp_remote_palm_edge">Remote-mapping edge guard</string>
+    <string name="hardware_tp_remote_palm_edge_help">Block accidental touches on all four touchpad edges while mapped to another computer (physical click still works).</string>
     <string name="hardware_tp_min_swipe">Min swipe distance</string>
     <string name="hardware_tp_natural">Natural desktop swipe</string>
     <string name="hardware_tp_natural_help">Invert left and right desktop swipe direction to match content scrolling.</string>

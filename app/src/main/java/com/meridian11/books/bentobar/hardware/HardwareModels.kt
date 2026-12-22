@@ -113,6 +113,7 @@ data class TouchpadConfig(
     val dwtEnabled: Boolean = true,
     val dwtTimeoutMs: Int = 250,
     val palmEdgeMm: Float = 0f,
+    val remotePalmEdgeMm: Float = 14f,
     val kbdAutoOffSec: Int = 0,
     val minSwipeMm: Float = 14f,
     val naturalDeskSwipe: Boolean = true,
@@ -308,6 +309,7 @@ object HardwareParser {
     private val ALLOWED_TP_FLOAT_RANGES = mapOf(
         "three_finger_drag_speed" to (0.3f..3.0f),
         "palm_edge_mm" to (0.0f..15.0f),
+        "remote_palm_edge_mm" to (0.0f..30.0f),
         "min_swipe_mm" to (4.0f..50.0f),
     )
     private val ALLOWED_TP_ACTION_KEYS = setOf(
@@ -444,6 +446,7 @@ object HardwareParser {
             dwtEnabled = parseBool(tpCfgMap["dwt_enabled"], true),
             dwtTimeoutMs = parseInt(tpCfgMap["dwt_timeout_ms"], 250).coerceIn(0, 1000),
             palmEdgeMm = parseFloat(tpCfgMap["palm_edge_mm"], 0f).coerceIn(0f, 15f),
+            remotePalmEdgeMm = parseFloat(tpCfgMap["remote_palm_edge_mm"], 14f).coerceIn(0f, 30f),
             kbdAutoOffSec = parseInt(tpCfgMap["kbd_auto_off_sec"], 0).coerceIn(0, 300),
             minSwipeMm = parseFloat(tpCfgMap["min_swipe_mm"], 14f).coerceIn(4f, 50f),
             naturalDeskSwipe = parseBool(tpCfgMap["natural_desk_swipe"], true),

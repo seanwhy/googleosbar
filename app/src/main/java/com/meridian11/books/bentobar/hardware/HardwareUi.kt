@@ -427,6 +427,37 @@ private fun TouchpadTabContent(tp: TouchpadState, enabled: Boolean) {
 
     RowLine()
 
+    var remotePalmDraft by remember(cfg.remotePalmEdgeMm) { mutableFloatStateOf(cfg.remotePalmEdgeMm.coerceIn(0f, 30f)) }
+    val remotePalmMm = remotePalmDraft.roundToInt().coerceIn(0, 30)
+    val remotePalmLabel = if (remotePalmMm == 0) {
+        stringResource(R.string.hardware_off_short)
+    } else {
+        stringResource(R.string.hardware_mm_fmt, remotePalmMm)
+    }
+    WideSettingRow(
+        name = stringResource(R.string.hardware_tp_remote_palm_edge),
+        help = stringResource(R.string.hardware_tp_remote_palm_edge_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = remotePalmDraft.coerceIn(0f, 30f),
+                onValue = { remotePalmDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setTouchpadRemotePalmEdgeMm(remotePalmDraft.roundToInt().toFloat())
+                },
+                range = 0..30,
+                label = stringResource(R.string.hardware_tp_remote_palm_edge),
+                said = remotePalmLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(remotePalmLabel, stringResource(R.string.hardware_mm_fmt, 30))
+        }
+    }
+
+    RowLine()
+
     var swipeDraft by remember(cfg.minSwipeMm) { mutableFloatStateOf(cfg.minSwipeMm.coerceIn(6f, 30f)) }
     val swipeMm = swipeDraft.roundToInt().coerceIn(6, 30)
     val swipeLabel = stringResource(R.string.hardware_mm_fmt, swipeMm)

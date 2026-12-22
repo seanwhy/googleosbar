@@ -44,6 +44,7 @@ class HardwareRulesTest {
             dwt_enabled=1
             dwt_timeout_ms=280
             palm_edge_mm=3.0
+            remote_palm_edge_mm=18.0
             kbd_auto_off_sec=45
             min_swipe_mm=16.0
             natural_desk_swipe=0
@@ -128,6 +129,7 @@ class HardwareRulesTest {
         assertEquals(4, snap.installedCount)
         assertEquals(4, snap.runningCount)
         assertEquals("/system/bin/gb_kbd_grab", snap.kbdGrabCli)
+        assertEquals(18.0f, snap.touchpad.config.remotePalmEdgeMm, 0.01f)
         assertEquals(45, snap.touchpad.config.kbdAutoOffSec)
 
         assertTrue(snap.power.installed)
@@ -152,6 +154,7 @@ class HardwareRulesTest {
             "===META===\nsu_ok=1\nlightbar_cli=/system/bin/gb_lightbar\n===LIGHTBAR_CFG===\nmode=lid\n",
         )
         assertTrue(defaultLbSnap.lightbar.acOnly)
+        assertEquals(14.0f, defaultLbSnap.touchpad.config.remotePalmEdgeMm, 0.01f)
     }
 
     @Test
@@ -182,6 +185,8 @@ class HardwareRulesTest {
         val tp = HardwareCommands.TP_PRIMARY
         assertEquals("$tp set three_finger_drag 1", HardwareParser.buildTouchpadSetCmd(tp, "three_finger_drag", "1"))
         assertEquals("$tp set kbd_auto_off_sec 60", HardwareParser.buildTouchpadSetCmd(tp, "kbd_auto_off_sec", "60"))
+        assertEquals("$tp set remote_palm_edge_mm 16.0", HardwareParser.buildTouchpadSetCmd(tp, "remote_palm_edge_mm", "16.0"))
+        assertNull(HardwareParser.buildTouchpadSetCmd(tp, "remote_palm_edge_mm", "35.0"))
         assertNull(HardwareParser.buildTouchpadSetCmd(tp, "kbd_auto_off_sec", "999"))
         assertNull(HardwareParser.buildTouchpadSetCmd("/tmp/evil", "enabled", "1"))
         assertNull(HardwareParser.buildTouchpadSetCmd(tp, "enabled", "1;reboot"))
@@ -305,6 +310,8 @@ class HardwareRulesTest {
         assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} perf performance"))
         HardwareController.setKbdBrightness(40)
         assertTrue(calls.contains("${HardwareCommands.POWER_PRIMARY} kbd 40"))
+        HardwareController.setTouchpadRemotePalmEdgeMm(18f)
+        assertTrue(calls.contains("${HardwareCommands.TP_PRIMARY} set remote_palm_edge_mm 18.0"))
         HardwareController.refreshTopProcesses()
         assertEquals(1, HardwareController.snapshot.value.topCpu.size)
         HardwareController.forceStopPackage("com.example.app")

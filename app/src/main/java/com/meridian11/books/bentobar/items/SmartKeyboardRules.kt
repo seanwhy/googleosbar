@@ -165,6 +165,7 @@ data class LocalActivitySnapshot(
     val lastPointerMs: Long = 0L,
     val lastStrongPointerMs: Long = 0L,
     val lastClickOrScrollMs: Long = 0L,
+    val lastConfirmedHoverMs: Long = 0L,
     val lastKind: LocalPointerKind? = null,
     val lastKeystrokeMs: Long = 0L,
     val lastLocalKeystrokeMs: Long = 0L,
@@ -312,6 +313,35 @@ data class SmartRoutingDecision(
     val manualCooldownRemainingMs: Long = 0L,
 )
 
+/** Confirms sustained local pointer hover so a single stray hover cannot pull routing off remote. */
+class LocalHoverBurstTracker(
+    private val confirmMs: Long = SmartKeyboardArbiter.LOCAL_HOVER_CONFIRM_MS,
+    private val gapMs: Long = SmartKeyboardArbiter.LOCAL_HOVER_GAP_MS,
+    private val minEvents: Int = SmartKeyboardArbiter.LOCAL_HOVER_MIN_EVENTS,
+) {
+    private var burstStartMs: Long = 0L
+    private var lastHoverMs: Long = 0L
+    private var count: Int = 0
+
+    fun onHover(nowMs: Long): Boolean {
+        if (lastHoverMs <= 0L || nowMs - lastHoverMs > gapMs) {
+            burstStartMs = nowMs
+            lastHoverMs = nowMs
+            count = 1
+            return false
+        }
+        lastHoverMs = nowMs
+        count += 1
+        return count >= minEvents && (nowMs - burstStartMs) >= confirmMs
+    }
+
+    fun reset() {
+        burstStartMs = 0L
+        lastHoverMs = 0L
+        count = 0
+    }
+}
+
 /**
  * Pure, deterministic arbitration engine combining attention direction, local Googlebook
  * pointer activity, and remote cursor/trackpad activity across host -> nested remote topologies.
@@ -324,6 +354,9 @@ class SmartKeyboardArbiter {
         const val TRACKPAD_OVERRIDE_LEAD_MS = 250L
         const val POINTER_STICKY_MS = 2_400L
         const val TYPING_HOLD_MS = 1_100L
+        const val LOCAL_HOVER_CONFIRM_MS = 250L
+        const val LOCAL_HOVER_GAP_MS = 450L
+        const val LOCAL_HOVER_MIN_EVENTS = 2
         const val GAZE_SWITCH_DWELL_MS = 550L
         const val AWAY_RELEASE_MS = 5_000L
         const val MANUAL_OVERRIDE_COOLDOWN_MS = 8_000L
@@ -429,11 +462,14 @@ class SmartKeyboardArbiter {
         val typingAge = if (input.local.lastKeystrokeMs > 0L) max(0L, now - input.local.lastKeystrokeMs) else Long.MAX_VALUE
         val typingActive = typingAge < TYPING_HOLD_MS
 
-        // Determine local pointer activity age
-        val localEventMs = if (typingActive && input.currentTarget.kind == SmartTargetKind.REMOTE) {
-            input.local.lastClickOrScrollMs
-        } else {
-            input.local.lastStrongPointerMs
+        // Determine local pointer activity age (while remote, require confirmed sustained hover or click/scroll)
+        val localEventMs = when {
+            input.currentTarget.kind == SmartTargetKind.REMOTE && typingActive ->
+                input.local.lastClickOrScrollMs
+            input.currentTarget.kind == SmartTargetKind.REMOTE ->
+                max(input.local.lastClickOrScrollMs, input.local.lastConfirmedHoverMs)
+            else ->
+                input.local.lastStrongPointerMs
         }
         val localAgeMs = if (localEventMs > 0L) max(0L, now - localEventMs) else RemoteActivitySample.NO_ACTIVITY_MS
         val localActive = localAgeMs <= POINTER_ACTIVE_WINDOW_MS

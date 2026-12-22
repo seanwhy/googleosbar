@@ -282,6 +282,8 @@
     <string name="keyboard_smart_opt_switch_toast_help">When off, silently updates the status bar icon without interrupting your view during frequent switches</string>
     <string name="keyboard_smart_opt_nested_trackpad_only">Keep full-screen remote active (return to host on trackpad only)</string>
     <string name="keyboard_smart_opt_nested_trackpad_only_help">While mapped to a nested remote PC, plain host mouse moves or pauses will not flip back to the host; only host trackpad swipes/gestures (e.g. 4-finger desktop switch) return to the host</string>
+    <string name="keyboard_smart_opt_remote_edge">Touchpad edge guard during remote mapping</string>
+    <string name="keyboard_smart_opt_remote_edge_note">Touches starting inside the edge margin are ignored while mapped remotely; physical clicks still work. Fine-tune 0–30 mm in Hardware → Touchpad.</string>
     <string name="keyboard_smart_topo_section">Screen directions &amp; remote nesting (%1$d)</string>
     <string name="keyboard_smart_topo_note">If a Windows PC is controlled via Remote Desktop inside a Mac, set that Mac as its Host machine: co-moving cursors route to the remote PC, while Mac trackpad gestures switch back to Mac.</string>
     <string name="keyboard_smart_dev_online_port">Online · Telemetry port %1$d</string>

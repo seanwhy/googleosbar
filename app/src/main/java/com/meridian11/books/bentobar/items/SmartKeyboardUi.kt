@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.data.ItemConfig
+import com.meridian11.books.bentobar.hardware.HardwareController
 import com.meridian11.books.bentobar.ui.ChipRow
 import com.meridian11.books.bentobar.ui.InfoRow
 import com.meridian11.books.bentobar.ui.MenuDivider
@@ -369,6 +370,23 @@ internal fun SmartKeyboardOptionsSection(
             help = stringResource(R.string.keyboard_smart_opt_nested_trackpad_only_help),
         ) { enabled ->
             updateAndSync(item.with(SmartKeyboardRouter.OPT_NESTED_TRACKPAD_ONLY, if (enabled) null else "false"))
+        }
+
+        val hwSnap by HardwareController.snapshot.collectAsState()
+        if (hwSnap.suGranted && hwSnap.touchpad.installed) {
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.keyboard_smart_opt_remote_edge), style = MaterialTheme.typography.labelMedium)
+            val edgePresets = listOf(0, 10, 14, 18, 24)
+            val edgeLabels = edgePresets.map { mm ->
+                if (mm == 0) stringResource(R.string.hardware_off_short)
+                else stringResource(R.string.hardware_mm_fmt, mm)
+            }
+            val curEdge = hwSnap.touchpad.config.remotePalmEdgeMm
+            val selEdgeIdx = edgePresets.indices.minByOrNull { kotlin.math.abs(edgePresets[it] - curEdge) } ?: 2
+            ChipRow(labels = edgeLabels, selected = selEdgeIdx) { idx ->
+                HardwareController.setTouchpadRemotePalmEdgeMm(edgePresets[idx].toFloat())
+            }
+            MenuNote(stringResource(R.string.keyboard_smart_opt_remote_edge_note))
         }
 
         Spacer(Modifier.height(6.dp))

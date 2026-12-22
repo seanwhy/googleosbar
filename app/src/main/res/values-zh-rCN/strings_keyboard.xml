@@ -279,6 +279,8 @@
     <string name="keyboard_smart_opt_switch_toast_help">关闭时仅在状态栏图标默默切换目标，避免频繁切换时打扰视线</string>
     <string name="keyboard_smart_opt_nested_trackpad_only">全屏远程嵌套保活（仅宿主机触控板切回宿主机）</string>
     <string name="keyboard_smart_opt_nested_trackpad_only_help">当前映射到嵌套远端电脑时，宿主机普通鼠标移动或停止不再切回宿主机；仅在宿主机触控板滑动/手势切换（如四指切桌面）时才切回宿主机，避免频繁抖动</string>
+    <string name="keyboard_smart_opt_remote_edge">远程映射时触控板边缘防误触区</string>
+    <string name="keyboard_smart_opt_remote_edge_note">远程映射时落在触控板四边边距内的误触将被直接拦截，不触发切回本机（物理按下仍有效）；可在「硬件模块 → 触控板」中 0–30 mm 精细调节。</string>
     <string name="keyboard_smart_topo_section">各设备屏幕方向与远程嵌套关系 (%1$d)</string>
     <string name="keyboard_smart_topo_note">若某台 Windows 是通过另一台 Mac 里的远程桌面控制的，请将它的「宿主机器」设为该 Mac：当两者光标同动时自动切给远程目标，仅 Mac 触控板在动时切回 Mac。</string>
     <string name="keyboard_smart_dev_online_port">在线 · 遥测端口 %1$d</string>

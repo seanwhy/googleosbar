@@ -4,6 +4,7 @@ import com.meridian11.books.bentobar.items.AttentionDirection
 import com.meridian11.books.bentobar.items.AttentionRunState
 import com.meridian11.books.bentobar.items.DecisionReason
 import com.meridian11.books.bentobar.items.LocalActivitySnapshot
+import com.meridian11.books.bentobar.items.LocalHoverBurstTracker
 import com.meridian11.books.bentobar.items.LocalPointerKind
 import com.meridian11.books.bentobar.items.RemoteActivitySample
 import com.meridian11.books.bentobar.items.ScreenDirection
@@ -591,7 +592,28 @@ class SmartKeyboardRulesTest {
         assertEquals(SmartRouteTarget.remote(nestedId), toNested.target)
         assertTrue(toNested.shouldSwitch)
 
-        // Local hover immediately returns nested -> LOCAL
+        // Isolated unconfirmed local hover must NOT falsely pull nested remote back to LOCAL
+        val strayHover = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 200L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(nestedId),
+                attentionRunState = AttentionRunState.RUNNING,
+                attentionDirection = AttentionDirection.UP,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = t + 160L,
+                    lastStrongPointerMs = t + 160L,
+                    lastConfirmedHoverMs = 0L,
+                    lastKind = LocalPointerKind.HOVER,
+                ),
+                devices = listOf(hostCandidate(t + 200L), nestedCandidate(t + 200L)),
+                nestedReturnOnTrackpadOnly = true,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(nestedId), strayHover.target)
+        assertFalse(strayHover.shouldSwitch)
+
+        // Confirmed sustained local hover immediately returns nested -> LOCAL
         val toLocalHover = arbiter.evaluate(
             SmartRoutingInput(
                 nowMs = t + 200L,
@@ -602,6 +624,7 @@ class SmartKeyboardRulesTest {
                 local = LocalActivitySnapshot(
                     lastPointerMs = t + 160L,
                     lastStrongPointerMs = t + 160L,
+                    lastConfirmedHoverMs = t + 160L,
                     lastKind = LocalPointerKind.HOVER,
                 ),
                 devices = listOf(hostCandidate(t + 200L), nestedCandidate(t + 200L)),
@@ -973,5 +996,117 @@ class SmartKeyboardRulesTest {
         val sample = RemoteActivitySample(deviceId = "x", reachable = false, error = "timed out")
         assertEquals("timed out", sample.error)
         assertEquals(RemoteActivitySample.NO_ACTIVITY_MS, sample.bestPointerAgeMs(10_000L))
+    }
+
+    @Test
+    fun localHoverBurstTrackerFiltersStrayHoversAndConfirmsSustainedMovement() {
+        val tracker = LocalHoverBurstTracker(confirmMs = 250L, gapMs = 450L, minEvents = 2)
+        // Single hover never confirms
+        assertFalse(tracker.onHover(1_000L))
+        // Second hover too soon (< 250ms span) does not confirm yet
+        assertFalse(tracker.onHover(1_150L))
+        // Third hover inside gap (200ms later) and spanning >= 250ms confirms
+        assertTrue(tracker.onHover(1_350L))
+        // Gap > 450ms starts a new burst and requires re-confirmation
+        assertFalse(tracker.onHover(1_900L))
+        assertTrue(tracker.onHover(2_200L))
+        // Reset clears accumulated state
+        tracker.reset()
+        assertFalse(tracker.onHover(2_300L))
+    }
+
+    @Test
+    fun strayHoverDoesNotBreakManualOverrideOrSwitchRemoteToLocal() {
+        val arbiter = SmartKeyboardArbiter()
+        val t = 200_000L
+
+        // Outside typing hold: unconfirmed stray hover stays on REMOTE
+        val heldUnconfirmed = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.OFF,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = t - 50L,
+                    lastStrongPointerMs = t - 50L,
+                    lastConfirmedHoverMs = 0L,
+                    lastKind = LocalPointerKind.HOVER,
+                ),
+                devices = listOf(hostCandidate(t)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(hostId), heldUnconfirmed.target)
+        assertFalse(heldUnconfirmed.shouldSwitch)
+
+        // Inside 8s manual lock: stray hover does NOT break lock
+        arbiter.recordManualOverride(SmartRouteTarget.remote(hostId), t)
+        val lockHeld = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 1_000L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.OFF,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = t + 900L,
+                    lastStrongPointerMs = t + 900L,
+                    lastConfirmedHoverMs = 0L,
+                    lastKind = LocalPointerKind.HOVER,
+                ),
+                devices = listOf(hostCandidate(t + 1_000L)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.remote(hostId), lockHeld.target)
+        assertEquals(DecisionReason.MANUAL_OVERRIDE, lockHeld.reason)
+        assertFalse(lockHeld.shouldSwitch)
+
+        // Confirmed sustained hover breaks manual lock and switches to LOCAL
+        val lockBrokenByHover = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 1_500L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.OFF,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = t + 1_450L,
+                    lastStrongPointerMs = t + 1_450L,
+                    lastConfirmedHoverMs = t + 1_450L,
+                    lastKind = LocalPointerKind.HOVER,
+                ),
+                devices = listOf(hostCandidate(t + 1_500L)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.LOCAL, lockBrokenByHover.target)
+        assertEquals(DecisionReason.LOCAL_POINTER, lockBrokenByHover.reason)
+        assertTrue(lockBrokenByHover.shouldSwitch)
+
+        // Explicit click also breaks manual lock and switches to LOCAL
+        arbiter.recordManualOverride(SmartRouteTarget.remote(hostId), t + 2_000L)
+        val lockBrokenByClick = arbiter.evaluate(
+            SmartRoutingInput(
+                nowMs = t + 3_000L,
+                enabled = true,
+                currentTarget = SmartRouteTarget.remote(hostId),
+                attentionRunState = AttentionRunState.OFF,
+                attentionDirection = AttentionDirection.FOCUSED,
+                local = LocalActivitySnapshot(
+                    lastPointerMs = t + 2_900L,
+                    lastStrongPointerMs = t + 2_900L,
+                    lastClickOrScrollMs = t + 2_900L,
+                    lastKind = LocalPointerKind.CLICK,
+                ),
+                devices = listOf(hostCandidate(t + 3_000L)),
+                useCamera = false,
+            ),
+        )
+        assertEquals(SmartRouteTarget.LOCAL, lockBrokenByClick.target)
+        assertEquals(DecisionReason.LOCAL_POINTER, lockBrokenByClick.reason)
+        assertTrue(lockBrokenByClick.shouldSwitch)
     }
 }

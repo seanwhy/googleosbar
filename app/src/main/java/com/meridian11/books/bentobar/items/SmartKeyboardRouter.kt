@@ -51,6 +51,7 @@ object SmartKeyboardRouter {
     private const val PREWARM_INTERVAL_MS = 30_000L
 
     private val arbiter = SmartKeyboardArbiter()
+    private val hoverTracker = LocalHoverBurstTracker()
     private val routerLock = Any()
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
@@ -76,6 +77,7 @@ object SmartKeyboardRouter {
     @Volatile private var lastPointerMs = 0L
     @Volatile private var lastStrongPointerMs = 0L
     @Volatile private var lastClickOrScrollMs = 0L
+    @Volatile private var lastConfirmedHoverMs = 0L
     @Volatile private var lastPointerKind: LocalPointerKind? = null
     @Volatile private var lastKeystrokeMs = 0L
     @Volatile private var lastLocalKeystrokeMs = 0L
@@ -161,21 +163,37 @@ object SmartKeyboardRouter {
         val now = Now.elapsed()
         lastPointerMs = now
         lastPointerKind = kind
-        if (kind != LocalPointerKind.FOCUS) {
-            lastStrongPointerMs = now
-        }
-        if (kind == LocalPointerKind.CLICK || kind == LocalPointerKind.SCROLL) {
-            lastClickOrScrollMs = now
-        }
-        if (kind != LocalPointerKind.FOCUS) {
-            evaluateNow()
+        when (kind) {
+            LocalPointerKind.CLICK, LocalPointerKind.SCROLL -> {
+                lastStrongPointerMs = now
+                lastClickOrScrollMs = now
+                synchronized(routerLock) {
+                    hoverTracker.reset()
+                }
+                evaluateNow()
+            }
+            LocalPointerKind.HOVER -> {
+                lastStrongPointerMs = now
+                val confirmed = synchronized(routerLock) { hoverTracker.onHover(now) }
+                if (confirmed) {
+                    lastConfirmedHoverMs = now
+                }
+                if (confirmed || currentSessionTarget() == SmartRouteTarget.LOCAL) {
+                    evaluateNow()
+                }
+            }
+            LocalPointerKind.FOCUS -> Unit
         }
     }
 
     fun onKeystroke(isMappedRemote: Boolean) {
         val now = Now.elapsed()
         lastKeystrokeMs = now
-        if (!isMappedRemote) {
+        if (isMappedRemote) {
+            synchronized(routerLock) {
+                hoverTracker.reset()
+            }
+        } else {
             lastLocalKeystrokeMs = now
         }
     }
@@ -250,7 +268,9 @@ object SmartKeyboardRouter {
             }
             synchronized(routerLock) {
                 arbiter.reset()
+                hoverTracker.reset()
             }
+            lastConfirmedHoverMs = 0L
             synchronized(historyLock) {
                 switchHistory.clear()
             }
@@ -466,6 +486,7 @@ object SmartKeyboardRouter {
             lastPointerMs = lastPointerMs,
             lastStrongPointerMs = lastStrongPointerMs,
             lastClickOrScrollMs = lastClickOrScrollMs,
+            lastConfirmedHoverMs = lastConfirmedHoverMs,
             lastKind = lastPointerKind,
             lastKeystrokeMs = lastKeystrokeMs,
             lastLocalKeystrokeMs = lastLocalKeystrokeMs,

@@ -180,6 +180,15 @@ object HardwareController {
         })
     }
 
+    fun setTouchpadRemotePalmEdgeMm(mm: Float) {
+        val clamped = mm.coerceIn(0f, 30f)
+        val text = String.format(Locale.US, "%.1f", clamped)
+        val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "remote_palm_edge_mm", text)
+        executeValidated(cmd, optimistic = { snap ->
+            snap.copy(touchpad = snap.touchpad.copy(config = snap.touchpad.config.copy(remotePalmEdgeMm = text.toFloat())))
+        })
+    }
+
     fun setTouchpadKbdAutoOffSec(sec: Int) {
         val clamped = sec.coerceIn(0, 300)
         val cmd = HardwareParser.buildTouchpadSetCmd(effectiveTpCli(), "kbd_auto_off_sec", clamped.toString())

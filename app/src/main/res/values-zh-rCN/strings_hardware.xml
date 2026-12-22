@@ -121,6 +121,8 @@
     <string name="hardware_tp_dwt_help">物理键盘按键后短时间内屏蔽触控板误触和掌托轻点。</string>
     <string name="hardware_tp_dwt_timeout">打字静默时长</string>
     <string name="hardware_tp_palm_edge">掌托边缘边距</string>
+    <string name="hardware_tp_remote_palm_edge">远程映射边缘防误触</string>
+    <string name="hardware_tp_remote_palm_edge_help">远程键盘映射期间拦截触控板四边边缘误触，光标不抖也不误切目标（物理按下仍有效）。</string>
     <string name="hardware_tp_min_swipe">最小滑动距离</string>
     <string name="hardware_tp_natural">自然桌面滑动方向</string>
     <string name="hardware_tp_natural_help">反转四指左右切换桌面的方向以匹配内容滚动习惯。</string>
