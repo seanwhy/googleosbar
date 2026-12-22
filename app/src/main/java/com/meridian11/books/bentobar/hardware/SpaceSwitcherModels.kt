@@ -201,11 +201,11 @@ object SpaceSwitcherLabels {
             }
         }
         val seen = HashMap<String, Int>()
-        return items.mapIndexed { idx, it ->
-            val base = baseTitles.getOrElse(idx) { it.label.ifEmpty { it.pkg } }
-            if (it.kind == SwitcherItemKind.WIN && it.pkg.isNotEmpty() && (counts[it.pkg] ?: 0) > 1) {
-                val n = (seen[it.pkg] ?: 0) + 1
-                seen[it.pkg] = n
+        return items.mapIndexed { idx, item ->
+            val base = baseTitles.getOrElse(idx) { item.label.ifEmpty { item.pkg } }
+            if (item.kind == SwitcherItemKind.WIN && item.pkg.isNotEmpty() && (counts[item.pkg] ?: 0) > 1) {
+                val n = (seen[item.pkg] ?: 0) + 1
+                seen[item.pkg] = n
                 "$base #$n"
             } else {
                 base
