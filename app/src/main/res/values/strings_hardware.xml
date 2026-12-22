@@ -155,7 +155,7 @@
     <string name="hardware_act_screenshot">Screenshot</string>
     <string name="hardware_act_lock_screen">Lock screen</string>
     <string name="hardware_act_middle_click">Mid click</string>
-    <string name="hardware_act_toggle_fullscreen">Fullscreen toggle</string>
+    <string name="hardware_act_toggle_fullscreen">Fullscreen</string>
 
     <string name="hardware_awake_status_title">Keep-awake daemon</string>
     <string name="hardware_awake_power_ac">AC (%1$sW)</string>
