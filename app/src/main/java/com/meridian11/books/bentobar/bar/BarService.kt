@@ -281,6 +281,8 @@ class BarController(private val service: AccessibilityService) {
 
     /** Holiday cheer's effects over the screen's edges: told what each look at the bar found, and nothing more. */
     private val holiday = HolidayLayer(service, main, scope)
+    /** Alt+Tab-style centered switcher HUD driven by `gb_touchpad_ctl watch` (lives across fullscreen hides). */
+    private val spaceSwitcher = SpaceSwitcherHud(service, main)
     /** What the last look found for them; the strip's own facts are filled in each time they are told ([tellHoliday]). */
     private var holidayFacts = HolidayRules.LayerFacts(stripOnView = false, appUnderBar = false, keyboardUp = false,
         panelOver = false, presenting = false, motionOff = false, inSeason = false)
@@ -522,6 +524,7 @@ class BarController(private val service: AccessibilityService) {
         override fun onReceive(c: Context, i: Intent) {
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 menus.closeMenu(now = true)
+                spaceSwitcher.dismiss(now = true)
                 main.removeCallbacks(wakeRescan)
                 clearRefusedRetry()
             }
@@ -530,6 +533,7 @@ class BarController(private val service: AccessibilityService) {
             if (i.action == Intent.ACTION_SCREEN_ON) {
                 restartPolling(2_000L)
                 scheduleWakeRescans()
+                spaceSwitcher.nudgeReconnect()
                 // The chip's next change is timed on a clock that stops while the device sleeps: catch up.
                 Chips.update(service)
             }
@@ -570,6 +574,7 @@ class BarController(private val service: AccessibilityService) {
         runCatching { dm?.registerDisplayListener(displayListener, main) }
         colors.start()
         holiday.start()
+        spaceSwitcher.start()
         scope.launch { Store.config.collect { onConfig() } }
         awake.start()
         scan()
@@ -618,6 +623,7 @@ class BarController(private val service: AccessibilityService) {
         awake.stop()
         // Its windows go with it; what it ran was the bar's, and a new bar starts the drift anew.
         holiday.stop()
+        spaceSwitcher.stop()
         DisplaysItem.follow(false)
         leaveScreen()
         // Nothing is revealed once this controller is gone: the ticker outlives it, in the process.

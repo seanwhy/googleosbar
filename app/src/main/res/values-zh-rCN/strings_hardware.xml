@@ -224,4 +224,12 @@
     <string name="hardware_group_tools">快捷运维</string>
     <string name="hardware_menu_ac_only">仅插电亮灯</string>
     <string name="hardware_menu_demo_short">预览灯效</string>
+
+    <string name="hardware_switcher_mode_win">窗口切换</string>
+    <string name="hardware_switcher_mode_space">桌面与全屏</string>
+    <string name="hardware_switcher_hint_hold">滑动挑选 · 松手切换</string>
+    <string name="hardware_switcher_hint_switched">已切换</string>
+    <string name="hardware_switcher_desk_fmt">桌面 %1$s</string>
+    <string name="hardware_switcher_desk_count_fmt">%1$d 个窗口</string>
+    <string name="hardware_switcher_badge_fs">全屏</string>
 </resources>

@@ -224,4 +224,12 @@
     <string name="hardware_group_tools">Quick actions</string>
     <string name="hardware_menu_ac_only">AC only when closed</string>
     <string name="hardware_menu_demo_short">Preview sweep</string>
+
+    <string name="hardware_switcher_mode_win">Windows</string>
+    <string name="hardware_switcher_mode_space">Spaces</string>
+    <string name="hardware_switcher_hint_hold">Swipe to pick · Release to switch</string>
+    <string name="hardware_switcher_hint_switched">Switched</string>
+    <string name="hardware_switcher_desk_fmt">Desk %1$s</string>
+    <string name="hardware_switcher_desk_count_fmt">%1$d apps</string>
+    <string name="hardware_switcher_badge_fs">Full</string>
 </resources>
