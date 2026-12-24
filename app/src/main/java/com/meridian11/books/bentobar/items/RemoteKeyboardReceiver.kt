@@ -127,7 +127,11 @@ object RemoteKeyboardReceiver {
 
     private val defaultTransport = object : ReceiveTransport {
         override fun heartbeat(identity: NetTransferIdentity): AgentHeartbeatReply =
-            CloudClipboardClient.heartbeat(identity)
+            CloudClipboardClient.heartbeat(
+                identity,
+                liveClipEnabled = LiveClipboardSync.enabledState.value,
+                tailscaleIp = LiveClipClient.fetchBridgeTailscaleIp(),
+            )
 
         override fun pollKeyboard(
             identity: NetTransferIdentity,

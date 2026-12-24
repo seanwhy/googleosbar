@@ -1,10 +1,17 @@
+import base64
+import hashlib
 import http.client
 import http.server
 import json
+import os
 import socket
+import tempfile
 import threading
 import time
 import unittest
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 import keyboard_bridge
 
@@ -752,6 +759,240 @@ class TestKeyboardBridge(unittest.TestCase):
             svc._activity_wake_executor.shutdown(wait=True)
             svc.pool.close_all()
             svc.activity_pool.close_all()
+
+
+class TestLiveClipBridge(unittest.TestCase):
+    def _make_peer(self, dev_id="peer-win", name="9950"):
+        priv = Ed25519PrivateKey.generate()
+        pub_raw = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        pub_b64 = base64.b64encode(pub_raw).decode("ascii")
+        priv_raw = priv.private_bytes_raw()
+        ident = {
+            "deviceId": dev_id,
+            "privateKey": base64.b64encode(priv_raw).decode("ascii"),
+        }
+        peer = {
+            "deviceId": dev_id,
+            "displayName": name,
+            "publicKey": pub_b64,
+            "liveClipEnabled": True,
+        }
+        return ident, peer
+
+    def _start_bridge(self):
+        svc = keyboard_bridge.KeyboardBridgeService(port=0, identity_paths=())
+        srv = keyboard_bridge.ThreadingKeyboardBridgeServer(
+            ("127.0.0.1", 0),
+            keyboard_bridge.make_handler_class(svc, client_check=lambda ip: True),
+        )
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        return svc, srv, port
+
+    def test_auth_announce_wakes_inbound_poll_and_rejects_replay_and_bad_scope(self):
+        svc, srv, port = self._start_bridge()
+        try:
+            ident, peer = self._make_peer()
+            # Register trusted peer.
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c.request("POST", "/clip/peers", body=json.dumps({"peers": [peer]}).encode(), headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            r.read()
+            c.close()
+
+            # Start long-poll subscriber.
+            poll_res = {}
+            def _poll():
+                pc = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                pc.request("GET", "/clip/inbound/poll?after=0&wait=3")
+                pr = pc.getresponse()
+                poll_res["status"] = pr.status
+                poll_res["data"] = json.loads(pr.read().decode("utf-8"))
+                pc.close()
+            pt = threading.Thread(target=_poll, daemon=True)
+            pt.start()
+            time.sleep(0.08)
+
+            # Valid signed announce wakes poll.
+            ev_bytes = json.dumps({"revId": "r1", "kind": "text", "contentHash": "h1", "text": "hello-gb"}).encode("utf-8")
+            hdrs = keyboard_bridge.build_agent_headers(ident, "POST", ev_bytes, scope="liveclip:announce")
+            hdrs["Content-Type"] = "application/json"
+            c2 = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c2.request("POST", "/api/clip/announce", body=ev_bytes, headers=hdrs)
+            r2 = c2.getresponse()
+            self.assertEqual(r2.status, 200)
+            r2.read()
+            c2.close()
+
+            pt.join(timeout=3)
+            self.assertEqual(poll_res.get("status"), 200)
+            self.assertEqual(poll_res["data"]["events"][0]["text"], "hello-gb")
+
+            # Replayed nonce rejected (401).
+            c3 = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c3.request("POST", "/api/clip/announce", body=ev_bytes, headers=hdrs)
+            r3 = c3.getresponse()
+            self.assertEqual(r3.status, 401)
+            r3.read()
+            c3.close()
+
+            # Wrong scope rejected (401).
+            bad_hdrs = keyboard_bridge.build_agent_headers(ident, "POST", ev_bytes, scope="liveclip:blob:x/0")
+            c4 = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c4.request("POST", "/api/clip/announce", body=ev_bytes, headers=bad_hdrs)
+            r4 = c4.getresponse()
+            self.assertEqual(r4.status, 401)
+            r4.read()
+            c4.close()
+
+            # Unknown peer rejected (401).
+            rogue_ident, _ = self._make_peer(dev_id="rogue")
+            r_hdrs = keyboard_bridge.build_agent_headers(rogue_ident, "POST", ev_bytes, scope="liveclip:announce")
+            c5 = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c5.request("POST", "/api/clip/announce", body=ev_bytes, headers=r_hdrs)
+            r5 = c5.getresponse()
+            self.assertEqual(r5.status, 401)
+            r5.read()
+            c5.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_proxy_blob_streams_payload_over_1mb(self):
+        big = b"Z" * (2 * 1024 * 1024 + 123)
+        seen_device = {}
+
+        class BlobTargetHandler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def do_GET(self):
+                seen_device["dev"] = self.headers.get("X-NetTransfer-Device")
+                seen_device["path"] = self.path
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(len(big)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(big)
+            def log_message(self, fmt, *args):
+                pass
+
+        tsrv = keyboard_bridge.ThreadingKeyboardBridgeServer(("127.0.0.1", 0), BlobTargetHandler)
+        tport = tsrv.server_address[1]
+        threading.Thread(target=tsrv.serve_forever, daemon=True).start()
+
+        _, srv, port = self._start_bridge()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request(
+                "GET",
+                f"/clip/proxy/blob?host=127.0.0.1&port={tport}&token=tok1&idx=0",
+                headers={"X-NetTransfer-Device": "dev-gb"},
+            )
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            got = r.read()
+            c.close()
+            self.assertEqual(len(got), len(big))
+            self.assertEqual(hashlib.sha256(got).digest(), hashlib.sha256(big).digest())
+            self.assertEqual(seen_device["dev"], "dev-gb")
+            self.assertEqual(seen_device["path"], "/api/clip/blob/tok1/0")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            tsrv.shutdown()
+            tsrv.server_close()
+
+    def test_stage_blob_lru_and_reverse_pull_pipe(self):
+        svc, srv, port = self._start_bridge()
+        try:
+            ident, peer = self._make_peer()
+            svc.liveclip.replace_peers([peer])
+
+            # Stage 5 blobs -> oldest (tok0) evicted by 4-entry LRU.
+            for i in range(5):
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                payload = f"img-{i}".encode("utf-8")
+                c.request("POST", f"/clip/stage-blob/tok{i}", body=payload, headers={"Content-Type": "image/png"})
+                r = c.getresponse()
+                self.assertEqual(r.status, 200)
+                r.read()
+                c.close()
+
+            # tok0 -> 404
+            h0 = keyboard_bridge.build_agent_headers(ident, "GET", b"", scope="liveclip:blob:tok0/0")
+            c0 = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c0.request("GET", "/api/clip/blob/tok0/0", headers=h0)
+            r0 = c0.getresponse()
+            self.assertEqual(r0.status, 404)
+            r0.read()
+            c0.close()
+
+            # tok4 -> 200 img-4
+            h4 = keyboard_bridge.build_agent_headers(ident, "GET", b"", scope="liveclip:blob:tok4/0")
+            c4 = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c4.request("GET", "/api/clip/blob/tok4/0", headers=h4)
+            r4 = c4.getresponse()
+            self.assertEqual(r4.status, 200)
+            self.assertEqual(r4.read(), b"img-4")
+            c4.close()
+
+            # Register a private Android URI requiring reverse-pull.
+            svc.liveclip.register_files("ftok", [{"index": 0, "path": "content://x/y", "name": "doc.pdf", "size": 11, "mime": "application/pdf", "requiresPull": True}])
+
+            peer_got = {}
+            def _peer_fetch():
+                hf = keyboard_bridge.build_agent_headers(ident, "GET", b"", scope="liveclip:blob:ftok/0")
+                cf = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                cf.request("GET", "/api/clip/blob/ftok/0", headers=hf)
+                rf = cf.getresponse()
+                peer_got["status"] = rf.status
+                peer_got["data"] = rf.read()
+                cf.close()
+
+            ft = threading.Thread(target=_peer_fetch, daemon=True)
+            ft.start()
+
+            # BentoBar polls /clip/pull-requests and fulfills via /clip/fulfill/{reqId}.
+            cp = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            cp.request("GET", "/clip/pull-requests?wait=3")
+            rp = cp.getresponse()
+            self.assertEqual(rp.status, 200)
+            pr_obj = json.loads(rp.read().decode("utf-8"))
+            cp.close()
+            req_info = pr_obj["request"]
+            self.assertIsNotNone(req_info)
+            self.assertEqual(req_info["name"], "doc.pdf")
+
+            cf2 = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            cf2.request("POST", f"/clip/fulfill/{req_info['reqId']}", body=b"hello-world", headers={"Content-Type": "application/pdf"})
+            rf2 = cf2.getresponse()
+            self.assertEqual(rf2.status, 200)
+            rf2.read()
+            cf2.close()
+
+            ft.join(timeout=5)
+            self.assertEqual(peer_got.get("status"), 200)
+            self.assertEqual(peer_got.get("data"), b"hello-world")
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_health_includes_self_tailscale_ip_key(self):
+        _, srv, port = self._start_bridge()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            c.request("GET", "/health")
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            data = json.loads(r.read().decode("utf-8"))
+            c.close()
+            self.assertIn("selfTailscaleIp", data)
+            self.assertIsInstance(data["selfTailscaleIp"], str)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

@@ -483,6 +483,11 @@ object RemoteKeyboardItem : ItemType(
             return true
         }
 
+        // Intercept Ctrl+V before forwarding when a pending file needs on-demand materialize on the target PC/Mac
+        if (LiveClipboardSync.interceptRemoteCtrlV(session, event)) {
+            return true
+        }
+
         // Convert and queue for remote transmission
         val seq = eventSeq.getAndIncrement()
         val protoEvent = RemoteKeyboardKeyMapper.toProtocolEvent(
@@ -604,6 +609,7 @@ object RemoteKeyboardItem : ItemType(
         if (!fromSmartRouter) {
             SmartKeyboardRouter.onManualOverride(SmartRouteTarget.remote(target.id))
         }
+        LiveClipboardSync.onFocusSwitched(target.id)
 
         // Probe unless forced RELAY or recently verified (<20s)
         val cacheFresh = cached != null && (usableBridge != null || usableDirect != null) && (nowMs - cached.verifiedAtMs <= CHANNEL_PREWARM_FRESH_MS)
@@ -703,6 +709,7 @@ object RemoteKeyboardItem : ItemType(
         if (!fromSmartRouter && !silent) {
             SmartKeyboardRouter.onManualOverride(SmartRouteTarget.LOCAL)
         }
+        LiveClipboardSync.onFocusSwitched(null)
 
         // Always send a release_all event so the remote PC never keeps Ctrl/Alt/Shift stuck down
         val releaseEvent = RemoteKeyboardKeyMapper.createReleaseAllEvent(eventSeq.getAndIncrement())

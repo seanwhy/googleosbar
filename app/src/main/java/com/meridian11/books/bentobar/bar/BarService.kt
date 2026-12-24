@@ -58,6 +58,8 @@ import com.meridian11.books.bentobar.data.Store
 import com.meridian11.books.bentobar.items.AiUsageTerminal
 import com.meridian11.books.bentobar.items.ChargeOptimization
 import com.meridian11.books.bentobar.items.ChargeOptimizationRules
+import com.meridian11.books.bentobar.items.LiveClipboardRules
+import com.meridian11.books.bentobar.items.LiveClipboardSync
 import com.meridian11.books.bentobar.items.TerminalMinimizeRules
 import com.meridian11.books.bentobar.items.Chips
 import com.meridian11.books.bentobar.items.CloudClipboardItem
@@ -580,6 +582,7 @@ class BarController(private val service: AccessibilityService) {
         scan()
         main.postDelayed(poll, 2_000)
         RemoteKeyboardReceiver.onServiceStarted()
+        LiveClipboardSync.onServiceStarted()
         // Last: what a type left behind when the service last ended, or the process with it (a mute of its own with no such
         // item placed any more, a Focus session past its end), it gives back now.
         for (t in Items.all) Ticker.guarded(t, "settle") { t.settle(Settle.SERVICE_STARTED) }
@@ -620,6 +623,7 @@ class BarController(private val service: AccessibilityService) {
         colors.stop()
         // Before the strip goes, which would ask keep awake for a wake lock in its place.
         RemoteKeyboardReceiver.onServiceStopped()
+        LiveClipboardSync.onServiceStopped()
         awake.stop()
         // Its windows go with it; what it ran was the bar's, and a new bar starts the drift anew.
         holiday.stop()
@@ -1292,6 +1296,14 @@ class BarController(private val service: AccessibilityService) {
 
     fun onKeyEvent(event: KeyEvent): Boolean {
         if (RemoteKeyboardItem.onKeyEvent(event)) return true
+        if (LiveClipboardSync.interceptLocalCtrlV(event)) return true
+        if (LiveClipboardRules.isPlainCtrlC(
+                event.action, event.keyCode, event.repeatCount,
+                event.isCtrlPressed, event.isAltPressed, event.isShiftPressed, event.isMetaPressed,
+            )
+        ) {
+            LiveClipboardSync.onLocalCtrlCObserved()
+        }
         if (!CloudClipboardItem.matchesShortcut(event)) return false
         captureSelectedTextAndPush()
         return true

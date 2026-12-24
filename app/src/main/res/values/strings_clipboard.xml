@@ -184,4 +184,17 @@
     <string name="clipboard_opt_import_agent_json">Import agent.json from clipboard</string>
     <string name="clipboard_status_cleared_identity">Cleared local device credentials</string>
     <string name="clipboard_opt_clear_identity">Clear credentials</string>
+
+    <!-- Live Clipboard Sync -->
+    <string name="clipboard_live_title">Live clipboard sync</string>
+    <string name="clipboard_live_paused_title">Live sync paused</string>
+    <string name="clipboard_live_paused_desc">Copy &amp; paste sync is paused until resumed</string>
+    <string name="clipboard_live_status_peers">Direct P2P preferred · %1$d peers</string>
+    <string name="clipboard_live_pending_files">%1$d file(s) ready — press Ctrl+V to pull</string>
+    <string name="clipboard_live_pulling">Pulling file…</string>
+    <string name="clipboard_live_pause">Pause</string>
+    <string name="clipboard_live_resume">Resume</string>
+    <string name="clipboard_live_cancel">Cancel</string>
+    <string name="clipboard_live_folder_skipped">Folders are skipped in live sync</string>
+    <string name="clipboard_live_file_saved_hint">Saved %1$s to Download/NetTransferClip</string>
 </resources>

@@ -172,8 +172,21 @@ internal data class CloudClipboardErrorReply(
 )
 
 @Serializable
+data class AgentHeartbeatNetInfo(
+    val name: String,
+    val addresses: List<String> = emptyList(),
+)
+
+@Serializable
+data class AgentHeartbeatInventory(
+    val networks: List<AgentHeartbeatNetInfo> = emptyList(),
+)
+
+@Serializable
 data class AgentHeartbeatBody(
     val apiVersion: Int = CloudClipboardProtocol.AGENT_API_VERSION,
+    val liveClipEnabled: Boolean? = null,
+    val inventory: AgentHeartbeatInventory? = null,
 )
 
 @Serializable
@@ -2051,10 +2064,28 @@ object CloudClipboardClient {
         return parseTailnetSummary(resp.bodyText)
     }
 
-    fun heartbeat(identity: NetTransferIdentity): AgentHeartbeatReply {
+    fun heartbeat(
+        identity: NetTransferIdentity,
+        liveClipEnabled: Boolean? = null,
+        tailscaleIp: String? = null,
+    ): AgentHeartbeatReply {
         val cleanUrl = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val cleanTsIp = tailscaleIp?.trim().orEmpty()
+        val inventory = if (cleanTsIp.isNotEmpty()) {
+            AgentHeartbeatInventory(
+                networks = listOf(AgentHeartbeatNetInfo(name = "tailscale0", addresses = listOf(cleanTsIp)))
+            )
+        } else {
+            null
+        }
         val bodyBytes = CloudClipboardProtocol.json
-            .encodeToString(AgentHeartbeatBody(apiVersion = CloudClipboardProtocol.AGENT_API_VERSION))
+            .encodeToString(
+                AgentHeartbeatBody(
+                    apiVersion = CloudClipboardProtocol.AGENT_API_VERSION,
+                    liveClipEnabled = liveClipEnabled,
+                    inventory = inventory,
+                )
+            )
             .toByteArray(StandardCharsets.UTF_8)
         val headers = LinkedHashMap<String, String>()
         headers["Content-Type"] = "application/json; charset=utf-8"
@@ -3287,6 +3318,7 @@ data class VmKeyboardBridgeHealthResponse(
     val identityReady: Boolean = false,
     val selfDeviceId: String = "",
     val selfDisplayName: String = "",
+    val selfTailscaleIp: String = "",
     val vpsUrl: String = "",
 )
 
@@ -3809,6 +3841,817 @@ object VmKeyboardBridgeClient {
         } catch (_: Exception) {
             cachedBridgeHost = null
             null
+        }
+    }
+}
+
+// =============================================================================
+// Live Clipboard (Phase 1 & Phase 2) Protocol Models & Network Client
+// Kept inside CloudClipboardProtocol.kt to satisfy OneWayOutTest.
+// =============================================================================
+
+@Serializable
+data class LiveClipFileMeta(
+    val index: Int = 0,
+    val name: String = "",
+    val size: Long = 0L,
+    val mime: String = "",
+    val sha256: String = "",
+)
+
+@Serializable
+data class LiveClipEvent(
+    val revId: String = "",
+    val seq: Long = 0L,
+    val sourceDeviceId: String = "",
+    val sourceDeviceName: String = "",
+    val kind: String = "",
+    val contentHash: String = "",
+    val text: String = "",
+    val html: String = "",
+    val imageMime: String = "",
+    val imageSize: Long = 0L,
+    val files: List<LiveClipFileMeta> = emptyList(),
+    val blobToken: String = "",
+    val directEndpoints: List<String> = emptyList(),
+    val relayBlobId: String = "",
+    val createdAtMs: Long = 0L,
+)
+
+@Serializable
+data class LiveClipPeer(
+    val deviceId: String = "",
+    val displayName: String = "",
+    val platform: String = "",
+    val publicKey: String = "",
+    val online: Boolean = false,
+    val liveClipEnabled: Boolean = false,
+    val directPort: Int = 0,
+    val tailscaleIp: String = "",
+    val lanAddrs: List<String> = emptyList(),
+    val sourceIp: String = "",
+)
+
+@Serializable
+data class LiveClipAnnounceRequest(
+    val apiVersion: Int = CloudClipboardProtocol.AGENT_API_VERSION,
+    val event: LiveClipEvent,
+)
+
+@Serializable
+data class LiveClipAnnounceResponse(
+    val accepted: Boolean = false,
+    val seq: Long = 0L,
+    val revId: String = "",
+    val peersNotified: Int = 0,
+)
+
+@Serializable
+data class LiveClipPollResponse(
+    val events: List<LiveClipEvent> = emptyList(),
+    val lastSeq: Long = 0L,
+)
+
+@Serializable
+data class LiveClipPeersResponse(
+    val peers: List<LiveClipPeer> = emptyList(),
+)
+
+@Serializable
+data class LiveClipBlobUploadResponse(
+    val blobId: String = "",
+    val size: Long = 0L,
+    val sha256: String = "",
+    val expiresAtMs: Long = 0L,
+)
+
+@Serializable
+data class LiveClipPullProgress(
+    val jobId: String = "",
+    val revId: String = "",
+    val stage: String = "",
+    val fileIndex: Int = 0,
+    val fileCount: Int = 0,
+    val fileName: String = "",
+    val bytesDone: Long = 0L,
+    val totalBytes: Long = 0L,
+    val speedBps: Long = 0L,
+    val percent: Int = 0,
+    val error: String = "",
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
+data class LiveClipMaterializeRequest(
+    val revId: String = "",
+    val autoPaste: Boolean = true,
+)
+
+@Serializable
+data class LiveClipMaterializeResponse(
+    val ok: Boolean = false,
+    val jobId: String = "",
+    val progress: LiveClipPullProgress = LiveClipPullProgress(),
+    val error: String = "",
+)
+
+@Serializable
+data class VmBridgePullRequest(
+    val reqId: String = "",
+    val token: String = "",
+    val index: Int = 0,
+    val name: String = "",
+    val size: Long = 0L,
+    val mime: String = "",
+)
+
+@Serializable
+data class VmBridgePullRequestResponse(
+    val ok: Boolean = false,
+    val request: VmBridgePullRequest? = null,
+)
+
+@Serializable
+data class VmBridgeRegisteredFile(
+    val index: Int,
+    val path: String,
+    val name: String,
+    val size: Long,
+    val mime: String,
+    val requiresPull: Boolean,
+)
+
+@Serializable
+data class VmBridgeRegisterFilesBody(
+    val token: String,
+    val files: List<VmBridgeRegisteredFile>,
+)
+
+@Serializable
+data class VmBridgePeersBody(
+    val peers: List<LiveClipPeer>,
+)
+
+object LiveClipProtocol {
+    const val KIND_TEXT = "text"
+    const val KIND_HTML = "html"
+    const val KIND_IMAGE = "image"
+    const val KIND_FILES = "files"
+
+    const val STAGE_DOWNLOADING = "downloading"
+    const val STAGE_WRITING = "writing"
+    const val STAGE_PASTING = "pasting"
+    const val STAGE_DONE = "done"
+    const val STAGE_CANCELED = "canceled"
+    const val STAGE_ERROR = "error"
+
+    const val MAX_INLINE_BYTES = 64 * 1024
+    const val MAX_TEXT_BYTES = 2 * 1024 * 1024
+    const val MAX_IMAGE_BYTES = 20 * 1024 * 1024
+    const val MAX_FILES = 64
+
+    fun signatureScope(action: String, token: String = ""): String {
+        val act = action.trim()
+        val tok = token.trim()
+        return if (tok.isNotEmpty()) "liveclip:$act:$tok" else "liveclip:$act"
+    }
+
+    fun buildScopedHeaders(
+        identity: NetTransferIdentity,
+        method: String,
+        bodyBytes: ByteArray,
+        scope: String,
+        unixSeconds: Long = System.currentTimeMillis() / 1000L,
+        nonce: String = generateNonce(),
+    ): Map<String, String> {
+        val digest = CloudClipboardProtocol.sha256Base64(bodyBytes)
+        val sig = CloudClipboardProtocol.signDigest(identity, method, digest, unixSeconds, nonce, scope)
+        val headers = LinkedHashMap<String, String>()
+        headers["X-NetTransfer-Device"] = identity.deviceId.trim()
+        headers["X-NetTransfer-Agent-API"] = CloudClipboardProtocol.AGENT_API_VERSION.toString()
+        headers["X-NetTransfer-Timestamp"] = unixSeconds.toString()
+        headers["X-NetTransfer-Nonce"] = nonce
+        headers["X-NetTransfer-Body-Digest"] = digest
+        headers["X-NetTransfer-Signature"] = sig
+        headers["User-Agent"] = "NetTransfer-Agent/${CloudClipboardProtocol.AGENT_API_VERSION}"
+        return headers
+    }
+
+    private fun generateNonce(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+}
+
+object LiveClipClient {
+    private const val STREAM_CHUNK_BYTES = 64 * 1024
+
+    @Volatile
+    private var lastBridgeHost: String? = null
+    @Volatile
+    private var cachedBridgeTailscaleIp: String? = null
+
+    private fun resolveBridgeHost(): String? {
+        val candidates = VmKeyboardBridgeClient.candidateBridgeHosts().toMutableList()
+        lastBridgeHost?.takeIf { it.isNotBlank() && it !in candidates }?.let { candidates.add(0, it) }
+        for (h in candidates) {
+            if (VmKeyboardBridgeClient.isBridgeHealthy(h, VmKeyboardBridgeClient.BRIDGE_PORT)) {
+                lastBridgeHost = h
+                return h
+            }
+        }
+        return null
+    }
+
+    fun bridgeBaseUrl(): String? {
+        val host = resolveBridgeHost() ?: return null
+        return "http://$host:${VmKeyboardBridgeClient.BRIDGE_PORT}"
+    }
+
+    private fun isValidTailscaleIpv4(ip: String): Boolean {
+        val parts = ip.trim().split('.')
+        if (parts.size != 4) return false
+        val nums = parts.map { it.toIntOrNull() ?: return false }
+        if (nums.any { it !in 0..255 }) return false
+        return nums[0] == 100 && nums[1] in 64..127
+    }
+
+    /**
+     * Queries the VM bridge /health endpoint for Googlebook's real Tailscale IPv4
+     * (never returns VM-local 127.0.0.1 or 10.192.190.x addresses).
+     */
+    fun fetchBridgeTailscaleIp(): String? {
+        cachedBridgeTailscaleIp?.takeIf { isValidTailscaleIpv4(it) }?.let { return it }
+        val base = bridgeBaseUrl() ?: return null
+        return runCatching {
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/health",
+                method = "GET",
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 400,
+                readTimeoutMs = 800,
+            )
+            if (resp.statusCode !in 200..299) return null
+            val health = CloudClipboardProtocol.json.decodeFromString<VmKeyboardBridgeHealthResponse>(resp.bodyText)
+            val tsIp = health.selfTailscaleIp.trim()
+            if (isValidTailscaleIpv4(tsIp)) {
+                cachedBridgeTailscaleIp = tsIp
+                tsIp
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    fun fetchBridgeTailscaleEndpoint(): String? {
+        val tsIp = fetchBridgeTailscaleIp() ?: return null
+        return "http://$tsIp:${VmKeyboardBridgeClient.BRIDGE_PORT}"
+    }
+
+    fun fetchPeers(identity: NetTransferIdentity): List<LiveClipPeer> {
+        val base = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val headers = LiveClipProtocol.buildScopedHeaders(identity, "GET", ByteArray(0), "")
+        val resp = CloudClipboardClient.request(
+            url = "$base/api/agent/v1/liveclip/peers",
+            method = "GET",
+            headers = headers,
+        )
+        if (resp.statusCode !in 200..299) {
+            throw AgentHttpException(resp.statusCode, "liveclip peers HTTP ${resp.statusCode}")
+        }
+        return CloudClipboardProtocol.json.decodeFromString<LiveClipPeersResponse>(resp.bodyText).peers
+    }
+
+    fun announceToVps(identity: NetTransferIdentity, event: LiveClipEvent): LiveClipAnnounceResponse {
+        val base = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val body = CloudClipboardProtocol.json.encodeToString(LiveClipAnnounceRequest(event = event))
+            .toByteArray(StandardCharsets.UTF_8)
+        val headers = LinkedHashMap<String, String>()
+        headers["Content-Type"] = "application/json; charset=utf-8"
+        headers.putAll(LiveClipProtocol.buildScopedHeaders(identity, "POST", body, ""))
+        val resp = CloudClipboardClient.request(
+            url = "$base/api/agent/v1/liveclip/announce",
+            method = "POST",
+            headers = headers,
+            body = body,
+        )
+        if (resp.statusCode !in 200..299) {
+            throw AgentHttpException(resp.statusCode, "liveclip announce HTTP ${resp.statusCode}")
+        }
+        return CloudClipboardProtocol.json.decodeFromString<LiveClipAnnounceResponse>(resp.bodyText)
+    }
+
+    fun pollVps(
+        identity: NetTransferIdentity,
+        afterSeq: Long,
+        waitSec: Int = 25,
+        enabled: Boolean = true,
+        directPort: Int = 0,
+    ): LiveClipPollResponse {
+        val base = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val headers = LiveClipProtocol.buildScopedHeaders(identity, "GET", ByteArray(0), "")
+        val en = if (enabled) "1" else "0"
+        val resp = CloudClipboardClient.requestStream(
+            url = "$base/api/agent/v1/liveclip/poll?after=$afterSeq&wait=${waitSec}s&enabled=$en&port=$directPort",
+            method = "GET",
+            headers = headers,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = (waitSec + 10) * 1000,
+        )
+        if (resp.statusCode !in 200..299) {
+            throw AgentHttpException(resp.statusCode, "liveclip poll HTTP ${resp.statusCode}")
+        }
+        return CloudClipboardProtocol.json.decodeFromString<LiveClipPollResponse>(resp.bodyText)
+    }
+
+    fun uploadRelayBlob(identity: NetTransferIdentity, contentType: String, bytes: ByteArray): LiveClipBlobUploadResponse {
+        val base = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val headers = LinkedHashMap<String, String>()
+        headers["Content-Type"] = contentType
+        headers.putAll(
+            LiveClipProtocol.buildScopedHeaders(
+                identity,
+                "POST",
+                bytes,
+                LiveClipProtocol.signatureScope("blob-upload"),
+            )
+        )
+        val resp = CloudClipboardClient.requestStream(
+            url = "$base/api/agent/v1/liveclip/blob",
+            method = "POST",
+            headers = headers,
+            contentLength = bytes.size.toLong(),
+            bodyWriter = { out -> out.write(bytes) },
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 60_000,
+        )
+        if (resp.statusCode !in 200..299) {
+            throw AgentHttpException(resp.statusCode, "liveclip relay blob upload HTTP ${resp.statusCode}")
+        }
+        return CloudClipboardProtocol.json.decodeFromString<LiveClipBlobUploadResponse>(resp.bodyText)
+    }
+
+    fun downloadRelayBlob(identity: NetTransferIdentity, blobId: String, maxBytes: Int): ByteArray {
+        val base = CloudClipboardProtocol.validateVpsUrl(identity.vpsUrl)
+        val headers = LiveClipProtocol.buildScopedHeaders(identity, "GET", ByteArray(0), "")
+        return readHttpBytes(
+            url = "$base/api/agent/v1/liveclip/blob/$blobId",
+            headers = headers,
+            maxBytes = maxBytes,
+            splitTls = true,
+            connectMs = 10_000,
+            readMs = 60_000,
+        ) ?: throw IOException("relay blob download failed: $blobId")
+    }
+
+    fun syncBridgePeers(peers: List<LiveClipPeer>): Boolean {
+        val base = bridgeBaseUrl() ?: return false
+        return runCatching {
+            val body = CloudClipboardProtocol.json.encodeToString(VmBridgePeersBody(peers = peers))
+                .toByteArray(StandardCharsets.UTF_8)
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/clip/peers",
+                method = "POST",
+                headers = mapOf("Content-Type" to "application/json; charset=utf-8"),
+                contentLength = body.size.toLong(),
+                bodyWriter = { it.write(body) },
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 500,
+                readTimeoutMs = 2_000,
+            )
+            resp.statusCode in 200..299
+        }.getOrDefault(false)
+    }
+
+    fun pushDirectAnnounce(
+        identity: NetTransferIdentity,
+        host: String,
+        port: Int,
+        event: LiveClipEvent,
+        viaBridge: Boolean,
+    ): Boolean {
+        return runCatching {
+            val body = CloudClipboardProtocol.json.encodeToString(event).toByteArray(StandardCharsets.UTF_8)
+            val headers = LinkedHashMap<String, String>()
+            headers["Content-Type"] = "application/json; charset=utf-8"
+            headers.putAll(
+                LiveClipProtocol.buildScopedHeaders(
+                    identity,
+                    "POST",
+                    body,
+                    LiveClipProtocol.signatureScope("announce"),
+                )
+            )
+            val url = if (viaBridge) {
+                val base = bridgeBaseUrl() ?: return false
+                "$base/clip/proxy/announce?host=$host&port=$port"
+            } else {
+                "http://$host:$port/api/clip/announce"
+            }
+            val resp = CloudClipboardClient.requestStream(
+                url = url,
+                method = "POST",
+                headers = headers,
+                contentLength = body.size.toLong(),
+                bodyWriter = { it.write(body) },
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 600,
+                readTimeoutMs = 2_500,
+            )
+            resp.statusCode in 200..299
+        }.getOrDefault(false)
+    }
+
+    fun pollBridgeInbound(afterSeq: Long, waitSec: Int = 25): LiveClipPollResponse? {
+        val base = bridgeBaseUrl() ?: return null
+        return runCatching {
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/clip/inbound/poll?after=$afterSeq&wait=$waitSec",
+                method = "GET",
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 500,
+                readTimeoutMs = (waitSec + 5) * 1000,
+            )
+            if (resp.statusCode !in 200..299) null
+            else CloudClipboardProtocol.json.decodeFromString<LiveClipPollResponse>(resp.bodyText)
+        }.getOrNull()
+    }
+
+    fun stageBridgeBlob(token: String, contentType: String, bytes: ByteArray): Boolean {
+        val base = bridgeBaseUrl() ?: return false
+        return runCatching {
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/clip/stage-blob/$token",
+                method = "POST",
+                headers = mapOf("Content-Type" to contentType),
+                contentLength = bytes.size.toLong(),
+                bodyWriter = { it.write(bytes) },
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 800,
+                readTimeoutMs = 15_000,
+            )
+            resp.statusCode in 200..299
+        }.getOrDefault(false)
+    }
+
+    fun registerBridgeFiles(token: String, files: List<VmBridgeRegisteredFile>): Boolean {
+        val base = bridgeBaseUrl() ?: return false
+        return runCatching {
+            val body = CloudClipboardProtocol.json.encodeToString(VmBridgeRegisterFilesBody(token = token, files = files))
+                .toByteArray(StandardCharsets.UTF_8)
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/clip/register-files",
+                method = "POST",
+                headers = mapOf("Content-Type" to "application/json; charset=utf-8"),
+                contentLength = body.size.toLong(),
+                bodyWriter = { it.write(body) },
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 600,
+                readTimeoutMs = 3_000,
+            )
+            resp.statusCode in 200..299
+        }.getOrDefault(false)
+    }
+
+    fun pollBridgePullRequests(waitSec: Int = 25): VmBridgePullRequest? {
+        val base = bridgeBaseUrl() ?: return null
+        return runCatching {
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/clip/pull-requests?wait=$waitSec",
+                method = "GET",
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 500,
+                readTimeoutMs = (waitSec + 5) * 1000,
+            )
+            if (resp.statusCode !in 200..299) null
+            else CloudClipboardProtocol.json.decodeFromString<VmBridgePullRequestResponse>(resp.bodyText).request
+        }.getOrNull()
+    }
+
+    fun fulfillBridgePullRequest(
+        reqId: String,
+        contentType: String,
+        size: Long,
+        streamProvider: () -> InputStream,
+    ): Boolean {
+        val base = bridgeBaseUrl() ?: return false
+        return runCatching {
+            val resp = CloudClipboardClient.requestStream(
+                url = "$base/clip/fulfill/$reqId",
+                method = "POST",
+                headers = mapOf("Content-Type" to contentType.ifBlank { "application/octet-stream" }),
+                contentLength = size,
+                bodyWriter = { out ->
+                    streamProvider().use { input ->
+                        val buf = ByteArray(STREAM_CHUNK_BYTES)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                        }
+                    }
+                },
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 1_000,
+                readTimeoutMs = 10 * 60 * 1000,
+            )
+            resp.statusCode in 200..299
+        }.getOrDefault(false)
+    }
+
+    fun downloadBlobBytes(
+        identity: NetTransferIdentity,
+        endpoint: String,
+        token: String,
+        idx: Int,
+        maxBytes: Int,
+        viaBridge: Boolean,
+    ): ByteArray? {
+        val uri = runCatching { URI(endpoint) }.getOrNull() ?: return null
+        val host = uri.host ?: return null
+        val port = if (uri.port > 0) uri.port else 19878
+        val tokIdx = "$token/$idx"
+        val headers = LiveClipProtocol.buildScopedHeaders(
+            identity,
+            "GET",
+            ByteArray(0),
+            LiveClipProtocol.signatureScope("blob", tokIdx),
+        )
+        val url = if (viaBridge) {
+            val base = bridgeBaseUrl() ?: return null
+            "$base/clip/proxy/blob?host=$host&port=$port&token=$token&idx=$idx"
+        } else {
+            "http://$host:$port/api/clip/blob/$tokIdx"
+        }
+        return runCatching {
+            readHttpBytes(url, headers, maxBytes, splitTls = false, connectMs = 1_000, readMs = 15_000)
+        }.getOrNull()
+    }
+
+    fun streamDownloadFile(
+        identity: NetTransferIdentity,
+        endpoint: String,
+        token: String,
+        idx: Int,
+        targetFile: File,
+        viaBridge: Boolean,
+        onProgress: (Long) -> Unit,
+        isCancelled: () -> Boolean,
+    ): Long {
+        val uri = URI(endpoint)
+        val host = uri.host ?: throw IOException("missing host in $endpoint")
+        val port = if (uri.port > 0) uri.port else 19878
+        val tokIdx = "$token/$idx"
+        val headers = LiveClipProtocol.buildScopedHeaders(
+            identity,
+            "GET",
+            ByteArray(0),
+            LiveClipProtocol.signatureScope("blob", tokIdx),
+        )
+        val targetUrl = if (viaBridge) {
+            val base = bridgeBaseUrl() ?: throw IOException("VM bridge unavailable")
+            URI("$base/clip/proxy/blob?host=$host&port=$port&token=$token&idx=$idx")
+        } else {
+            URI("http://$host:$port/api/clip/blob/$tokIdx")
+        }
+        val reqHost = targetUrl.host ?: throw IOException("invalid url")
+        val reqPort = if (targetUrl.port > 0) targetUrl.port else 80
+        val rawPath = targetUrl.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
+        val reqPath = if (targetUrl.rawQuery.isNullOrEmpty()) rawPath else "$rawPath?${targetUrl.rawQuery}"
+
+        val sock = CloudClipboardClient.createHttpSocket(
+            host = reqHost,
+            port = reqPort,
+            isHttps = false,
+            splitTlsFirstByte = false,
+            connectTimeoutMs = 1_500,
+            readTimeoutMs = 30_000,
+        )
+        val partFile = File(targetFile.parentFile, targetFile.name + ".part")
+        try {
+            sock.use { s ->
+                val out = s.getOutputStream()
+                val req = StringBuilder()
+                req.append("GET ").append(reqPath).append(" HTTP/1.1\r\n")
+                req.append("Host: ").append(reqHost).append(':').append(reqPort).append("\r\n")
+                req.append("Connection: close\r\n")
+                for ((k, v) in headers) req.append(k).append(": ").append(v).append("\r\n")
+                req.append("\r\n")
+                out.write(req.toString().toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+
+                val input = BufferedInputStream(s.getInputStream(), STREAM_CHUNK_BYTES)
+                val statusLine = readSimpleLine(input) ?: throw IOException("empty response")
+                val statusCode = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+                var contentLength = -1L
+                while (true) {
+                    val line = readSimpleLine(input) ?: break
+                    if (line.isEmpty()) break
+                    val colon = line.indexOf(':')
+                    if (colon > 0) {
+                        val k = line.substring(0, colon).trim().lowercase(Locale.ROOT)
+                        val v = line.substring(colon + 1).trim()
+                        if (k == "content-length") contentLength = v.toLongOrNull() ?: -1L
+                    }
+                }
+                if (statusCode !in 200..299) {
+                    throw IOException("HTTP $statusCode fetching blob $tokIdx")
+                }
+
+                targetFile.parentFile?.mkdirs()
+                var total = 0L
+                val buf = ByteArray(STREAM_CHUNK_BYTES)
+                partFile.outputStream().use { fout ->
+                    while (true) {
+                        if (isCancelled()) throw InterruptedIOException("pull canceled")
+                        val toRead = if (contentLength >= 0L) {
+                            minOf(buf.size.toLong(), contentLength - total).toInt()
+                        } else {
+                            buf.size
+                        }
+                        if (toRead <= 0) break
+                        val n = input.read(buf, 0, toRead)
+                        if (n <= 0) break
+                        fout.write(buf, 0, n)
+                        total += n
+                        onProgress(n.toLong())
+                    }
+                }
+                if (isCancelled()) throw InterruptedIOException("pull canceled")
+                if (targetFile.exists()) targetFile.delete()
+                if (!partFile.renameTo(targetFile)) {
+                    throw IOException("failed to finalize downloaded file")
+                }
+                return total
+            }
+        } catch (e: Exception) {
+            runCatching { partFile.delete() }
+            throw e
+        }
+    }
+
+    fun materializeRemotePeer(
+        identity: NetTransferIdentity,
+        host: String,
+        port: Int,
+        req: LiveClipMaterializeRequest,
+        viaBridge: Boolean,
+    ): LiveClipMaterializeResponse? {
+        return runCatching {
+            val body = CloudClipboardProtocol.json.encodeToString(req).toByteArray(StandardCharsets.UTF_8)
+            val headers = LinkedHashMap<String, String>()
+            headers["Content-Type"] = "application/json; charset=utf-8"
+            headers.putAll(
+                LiveClipProtocol.buildScopedHeaders(
+                    identity,
+                    "POST",
+                    body,
+                    LiveClipProtocol.signatureScope("materialize"),
+                )
+            )
+            val url = if (viaBridge) {
+                val base = bridgeBaseUrl() ?: return null
+                "$base/clip/proxy/materialize?host=$host&port=$port"
+            } else {
+                "http://$host:$port/api/clip/materialize"
+            }
+            val resp = CloudClipboardClient.requestStream(
+                url = url,
+                method = "POST",
+                headers = headers,
+                contentLength = body.size.toLong(),
+                bodyWriter = { it.write(body) },
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 1_000,
+                readTimeoutMs = 4_000,
+            )
+            if (resp.statusCode !in 200..299) null
+            else CloudClipboardProtocol.json.decodeFromString<LiveClipMaterializeResponse>(resp.bodyText)
+        }.getOrNull()
+    }
+
+    fun pollRemotePullStatus(
+        identity: NetTransferIdentity,
+        host: String,
+        port: Int,
+        jobId: String,
+        viaBridge: Boolean,
+    ): LiveClipPullProgress? {
+        return runCatching {
+            val headers = LiveClipProtocol.buildScopedHeaders(
+                identity,
+                "GET",
+                ByteArray(0),
+                LiveClipProtocol.signatureScope("pull-status", jobId),
+            )
+            val url = if (viaBridge) {
+                val base = bridgeBaseUrl() ?: return null
+                "$base/clip/proxy/pull-status?host=$host&port=$port&jobId=$jobId"
+            } else {
+                "http://$host:$port/api/clip/pull-status/$jobId"
+            }
+            val resp = CloudClipboardClient.requestStream(
+                url = url,
+                method = "GET",
+                headers = headers,
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 800,
+                readTimeoutMs = 3_000,
+            )
+            if (resp.statusCode !in 200..299) null
+            else CloudClipboardProtocol.json.decodeFromString<LiveClipPullProgress>(resp.bodyText)
+        }.getOrNull()
+    }
+
+    fun cancelRemotePull(
+        identity: NetTransferIdentity,
+        host: String,
+        port: Int,
+        jobId: String,
+        viaBridge: Boolean,
+    ): Boolean {
+        return runCatching {
+            val headers = LiveClipProtocol.buildScopedHeaders(
+                identity,
+                "POST",
+                ByteArray(0),
+                LiveClipProtocol.signatureScope("pull-cancel", jobId),
+            )
+            val url = if (viaBridge) {
+                val base = bridgeBaseUrl() ?: return false
+                "$base/clip/proxy/pull-cancel?host=$host&port=$port&jobId=$jobId"
+            } else {
+                "http://$host:$port/api/clip/pull-cancel/$jobId"
+            }
+            val resp = CloudClipboardClient.requestStream(
+                url = url,
+                method = "POST",
+                headers = headers,
+                contentLength = 0L,
+                splitTlsFirstByte = false,
+                connectTimeoutMs = 800,
+                readTimeoutMs = 3_000,
+            )
+            resp.statusCode in 200..299
+        }.getOrDefault(false)
+    }
+
+    private fun readSimpleLine(input: InputStream): String? {
+        val out = ByteArrayOutputStream(128)
+        var saw = false
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (saw) out.toString(StandardCharsets.ISO_8859_1.name()).trimEnd('\r') else null
+            saw = true
+            if (b == '\n'.code) break
+            out.write(b)
+        }
+        return out.toString(StandardCharsets.ISO_8859_1.name()).trimEnd('\r')
+    }
+
+    private fun readHttpBytes(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Int,
+        splitTls: Boolean,
+        connectMs: Int,
+        readMs: Int,
+    ): ByteArray? {
+        val uri = URI(url)
+        val isHttps = uri.scheme?.lowercase(Locale.ROOT) == "https"
+        val host = uri.host ?: return null
+        val port = if (uri.port > 0) uri.port else if (isHttps) 443 else 80
+        val rawPath = uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
+        val reqPath = if (uri.rawQuery.isNullOrEmpty()) rawPath else "$rawPath?${uri.rawQuery}"
+        val sock = CloudClipboardClient.createHttpSocket(host, port, isHttps, splitTls, connectMs, readMs)
+        sock.use { s ->
+            val out = s.getOutputStream()
+            val req = StringBuilder()
+            req.append("GET ").append(reqPath).append(" HTTP/1.1\r\n")
+            req.append("Host: ").append(host).append(':').append(port).append("\r\n")
+            req.append("Connection: close\r\n")
+            for ((k, v) in headers) req.append(k).append(": ").append(v).append("\r\n")
+            req.append("\r\n")
+            out.write(req.toString().toByteArray(StandardCharsets.UTF_8))
+            out.flush()
+            val input = BufferedInputStream(s.getInputStream(), STREAM_CHUNK_BYTES)
+            val statusLine = readSimpleLine(input) ?: return null
+            val code = statusLine.split(' ').getOrNull(1)?.toIntOrNull() ?: 0
+            while (true) {
+                val line = readSimpleLine(input) ?: break
+                if (line.isEmpty()) break
+            }
+            if (code !in 200..299) return null
+            val baos = ByteArrayOutputStream()
+            val buf = ByteArray(STREAM_CHUNK_BYTES)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                if (baos.size() + n > maxBytes) throw IOException("blob exceeds $maxBytes bytes")
+                baos.write(buf, 0, n)
+            }
+            return baos.toByteArray()
         }
     }
 }

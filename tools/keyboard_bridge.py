@@ -11,6 +11,7 @@ import http.server
 import ipaddress
 import json
 import os
+import queue
 import re
 import secrets
 import socket
@@ -20,7 +21,8 @@ import time
 import urllib.parse
 from typing import Any, Callable
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 import nettransfer_bridge
 
@@ -44,6 +46,17 @@ POOL_MAX_IDLE_SEC = 60.0
 POOL_MAX_PER_TARGET = 4
 CLIENT_IDLE_TIMEOUT_SEC = 60.0
 MAX_BODY_BYTES = 1024 * 1024
+
+LIVECLIP_MAX_EVENTS = 32
+LIVECLIP_EVENT_TTL_SEC = 600.0
+LIVECLIP_MAX_STAGED_BLOBS = 4
+LIVECLIP_MAX_STAGED_BLOB_BYTES = 20 * 1024 * 1024
+LIVECLIP_MAX_REGISTERED_FILES = 6
+LIVECLIP_BLOB_TTL_SEC = 600.0
+LIVECLIP_NONCE_TTL_SEC = 300.0
+LIVECLIP_CLOCK_SKEW_SEC = 300
+LIVECLIP_STREAM_CHUNK = 64 * 1024
+LIVECLIP_ALLOWED_FILE_PREFIXES = ("/storage/emulated/", "/mnt/shared/")
 
 AGENT_API_VERSION = 1
 SIGNATURE_VERSION = "v1"
@@ -531,6 +544,52 @@ class KeyboardBridgeService:
         self.activity_fallback_connect_timeout = ACTIVITY_FALLBACK_CONNECT_TIMEOUT_SEC
         self.activity_wake_min_interval = ACTIVITY_WAKE_MIN_INTERVAL_SEC
         self.activity_fallback_cooldown_sec = ACTIVITY_FALLBACK_COOLDOWN_SEC
+        self.liveclip = LiveClipBridgeState(clock=self._clock)
+        self._self_ts_lock = threading.Lock()
+        self._self_ts_ip = ""
+        self._self_ts_at = 0.0
+
+    def _detect_self_tailscale_ip(self) -> str:
+        now = self._clock()
+        with self._self_ts_lock:
+            if self._self_ts_at > 0.0 and (now - self._self_ts_at) < 30.0:
+                return self._self_ts_ip
+        ip_found = ""
+        try:
+            st = nettransfer_bridge.read_tailscale_status()
+            if isinstance(st, dict):
+                self_node = st.get("self")
+                if isinstance(self_node, dict):
+                    cand = str(self_node.get("ip") or "").strip()
+                    if cand:
+                        ip_found = cand
+                if not ip_found:
+                    for key in ("selfIp", "tailscaleIp"):
+                        cand = str(st.get(key) or "").strip()
+                        if cand:
+                            ip_found = cand
+                            break
+        except Exception:
+            pass
+        if not ip_found:
+            try:
+                import subprocess
+                out = subprocess.check_output(["tailscale", "ip", "-4"], timeout=1.5, text=True)
+                for line in out.splitlines():
+                    cand = line.strip()
+                    try:
+                        addr = ipaddress.ip_address(cand)
+                        if isinstance(addr, ipaddress.IPv4Address) and addr in nettransfer_bridge._TAILSCALE_CGNAT:
+                            ip_found = cand
+                            break
+                    except ValueError:
+                        continue
+            except Exception:
+                pass
+        with self._self_ts_lock:
+            self._self_ts_ip = ip_found
+            self._self_ts_at = now
+        return ip_found
 
     def _require_identity(self) -> dict[str, Any]:
         ident = load_vm_identity(self.identity_paths)
@@ -548,6 +607,7 @@ class KeyboardBridgeService:
             "identityReady": ident is not None,
             "selfDeviceId": ident["deviceId"] if ident else "",
             "selfDisplayName": ident["displayName"] if ident else "",
+            "selfTailscaleIp": self._detect_self_tailscale_ip(),
             "vpsUrl": ident["vpsUrl"] if ident else nettransfer_bridge.DEFAULT_VPS_URL,
         }
 
@@ -1133,6 +1193,334 @@ class KeyboardBridgeService:
         return {"ok": True, "results": results}
 
 
+class LiveClipAuthError(RuntimeError):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+class _ReversePullRequest:
+    def __init__(self, req_id: str, token: str, idx: int, name: str, size: int, mime_type: str):
+        self.req_id = req_id
+        self.token = token
+        self.idx = idx
+        self.name = name
+        self.size = size
+        self.mime_type = mime_type
+        self.queue: queue.Queue[bytes | None] = queue.Queue(maxsize=16)
+        self.ready = threading.Event()
+        self.content_type = mime_type or "application/octet-stream"
+        self.content_length: int | None = size if size > 0 else None
+        self.failed = False
+        self.error = ""
+
+
+class LiveClipBridgeState:
+    """In-memory Ed25519 peer keyring, inbound event ring, blob/file staging, and reverse-pull pipe."""
+
+    def __init__(self, clock: Callable[[], float] | None = None):
+        self._clock = clock or time.monotonic
+        self._lock = threading.Lock()
+        self._event_cond = threading.Condition(self._lock)
+        self._pull_cond = threading.Condition(self._lock)
+
+        self._peers: dict[str, dict[str, Any]] = {}
+        self._nonces: dict[str, float] = {}
+
+        self._next_seq = 0
+        self._events: list[tuple[float, dict[str, Any]]] = []
+
+        self._staged_blobs: dict[str, dict[str, Any]] = {}
+        self._staged_order: list[str] = []
+
+        self._registered_files: dict[str, dict[str, Any]] = {}
+        self._registered_order: list[str] = []
+
+        self._pending_pulls: list[_ReversePullRequest] = []
+        self._active_pulls: dict[str, _ReversePullRequest] = {}
+
+    def replace_peers(self, peers: Any) -> int:
+        if not isinstance(peers, list):
+            raise ValueError("peers must be a list")
+        next_map: dict[str, dict[str, Any]] = {}
+        for item in peers:
+            if not isinstance(item, dict):
+                continue
+            dev_id = str(item.get("deviceId") or "").strip()
+            pub_b64 = str(item.get("publicKey") or "").strip()
+            enabled = bool(item.get("liveClipEnabled", True))
+            if not dev_id or not pub_b64 or not enabled:
+                continue
+            try:
+                pub_bytes = base64.b64decode(pub_b64, validate=True)
+                if len(pub_bytes) != 32:
+                    continue
+                pub_key = Ed25519PublicKey.from_public_bytes(pub_bytes)
+            except Exception:
+                continue
+            next_map[dev_id] = {
+                "deviceId": dev_id,
+                "displayName": str(item.get("displayName") or "").strip(),
+                "publicKey": pub_key,
+                "liveClipEnabled": True,
+            }
+        with self._lock:
+            self._peers = next_map
+        return len(next_map)
+
+    def peer_count(self) -> int:
+        with self._lock:
+            return len(self._peers)
+
+    def _record_nonce_locked(self, dev_id: str, nonce: str, now: float) -> bool:
+        if len(self._nonces) > 512:
+            cutoff = now - LIVECLIP_NONCE_TTL_SEC
+            self._nonces = {k: v for k, v in self._nonces.items() if v >= cutoff}
+        key = f"{dev_id}\x00{nonce}"
+        seen = self._nonces.get(key)
+        if seen is not None and (now - seen) < LIVECLIP_NONCE_TTL_SEC:
+            return False
+        self._nonces[key] = now
+        return True
+
+    def verify_peer_request(self, headers: Any, method: str, scope: str, body_bytes: bytes) -> dict[str, Any]:
+        dev_id = str(headers.get("X-NetTransfer-Device") or "").strip()
+        api_ver = str(headers.get("X-NetTransfer-Agent-API") or "").strip()
+        ts_raw = str(headers.get("X-NetTransfer-Timestamp") or "").strip()
+        nonce = str(headers.get("X-NetTransfer-Nonce") or "").strip()
+        body_digest = str(headers.get("X-NetTransfer-Body-Digest") or "").strip()
+        sig_b64 = str(headers.get("X-NetTransfer-Signature") or "").strip()
+        if not dev_id or api_ver != str(AGENT_API_VERSION) or not ts_raw or not nonce or not body_digest or not sig_b64:
+            raise LiveClipAuthError(401, "missing authentication headers")
+        try:
+            ts = int(ts_raw)
+        except ValueError as exc:
+            raise LiveClipAuthError(401, "invalid timestamp") from exc
+        if abs(int(time.time()) - ts) > LIVECLIP_CLOCK_SKEW_SEC:
+            raise LiveClipAuthError(401, "timestamp skew")
+
+        with self._lock:
+            peer = self._peers.get(dev_id)
+        if peer is None:
+            raise LiveClipAuthError(401, "unknown peer")
+        if not peer.get("liveClipEnabled"):
+            raise LiveClipAuthError(403, "peer disabled")
+
+        got_digest = base64.b64encode(hashlib.sha256(body_bytes).digest()).decode("ascii")
+        if got_digest != body_digest:
+            raise LiveClipAuthError(401, "body digest mismatch")
+
+        upper_method = str(method or "GET").strip().upper()
+        msg = f"v{AGENT_API_VERSION}:{dev_id}:{ts}:{nonce}:{upper_method}:{body_digest}"
+        if scope and scope.strip():
+            msg = f"{msg}:{scope.strip()}"
+        try:
+            sig_bytes = base64.b64decode(sig_b64, validate=True)
+            peer["publicKey"].verify(sig_bytes, msg.encode("utf-8"))
+        except (ValueError, InvalidSignature) as exc:
+            raise LiveClipAuthError(401, "signature verification failed") from exc
+
+        now = self._clock()
+        with self._lock:
+            if not self._record_nonce_locked(dev_id, nonce, now):
+                raise LiveClipAuthError(401, "replay nonce")
+        return peer
+
+    def _prune_events_locked(self, now: float) -> None:
+        cutoff = now - LIVECLIP_EVENT_TTL_SEC
+        self._events = [(t, ev) for t, ev in self._events if t >= cutoff]
+
+    def push_inbound_event(self, event: dict[str, Any], source_peer: dict[str, Any]) -> dict[str, Any]:
+        with self._event_cond:
+            now = self._clock()
+            self._prune_events_locked(now)
+            self._next_seq += 1
+            ev = dict(event)
+            ev["seq"] = self._next_seq
+            ev["sourceDeviceId"] = source_peer["deviceId"]
+            if source_peer.get("displayName"):
+                ev["sourceDeviceName"] = source_peer["displayName"]
+            self._events.append((now, ev))
+            if len(self._events) > LIVECLIP_MAX_EVENTS:
+                self._events = self._events[-LIVECLIP_MAX_EVENTS:]
+            self._event_cond.notify_all()
+            return ev
+
+    def poll_inbound(self, after_seq: int, wait_sec: float) -> dict[str, Any]:
+        wait_sec = max(0.0, min(25.0, float(wait_sec)))
+        deadline = self._clock() + wait_sec
+        with self._event_cond:
+            while True:
+                now = self._clock()
+                self._prune_events_locked(now)
+                if after_seq > self._next_seq:
+                    after_seq = 0
+                out = [ev for _, ev in self._events if int(ev.get("seq") or 0) > after_seq]
+                if out or wait_sec <= 0.0:
+                    return {"events": out, "lastSeq": self._next_seq}
+                remaining = deadline - self._clock()
+                if remaining <= 0.0:
+                    return {"events": [], "lastSeq": self._next_seq}
+                self._event_cond.wait(timeout=remaining)
+
+    def _prune_staged_locked(self, now: float) -> None:
+        cutoff = now - LIVECLIP_BLOB_TTL_SEC
+        keep_order = []
+        for tok in self._staged_order:
+            entry = self._staged_blobs.get(tok)
+            if entry is None:
+                continue
+            if entry["createdAt"] < cutoff:
+                self._staged_blobs.pop(tok, None)
+                continue
+            keep_order.append(tok)
+        self._staged_order = keep_order
+
+    def stage_blob(self, token: str, content_type: str, data: bytes) -> dict[str, Any]:
+        tok = str(token or "").strip()
+        if not tok or "/" in tok:
+            raise ValueError("invalid token")
+        if len(data) > LIVECLIP_MAX_STAGED_BLOB_BYTES:
+            raise ValueError("blob exceeds 20 MiB")
+        sha_hex = hashlib.sha256(data).hexdigest()
+        with self._lock:
+            now = self._clock()
+            self._prune_staged_locked(now)
+            while len(self._staged_blobs) >= LIVECLIP_MAX_STAGED_BLOBS and self._staged_order:
+                old = self._staged_order.pop(0)
+                self._staged_blobs.pop(old, None)
+            self._staged_blobs[tok] = {
+                "data": data,
+                "contentType": content_type or "application/octet-stream",
+                "sha256": sha_hex,
+                "createdAt": now,
+            }
+            if tok in self._staged_order:
+                self._staged_order.remove(tok)
+            self._staged_order.append(tok)
+        return {"ok": True, "token": tok, "size": len(data), "sha256": sha_hex}
+
+    def get_staged_blob(self, token: str) -> dict[str, Any] | None:
+        with self._lock:
+            self._prune_staged_locked(self._clock())
+            entry = self._staged_blobs.get(token)
+            if entry is None:
+                return None
+            if token in self._staged_order:
+                self._staged_order.remove(token)
+                self._staged_order.append(token)
+            return dict(entry)
+
+    def _prune_registered_locked(self, now: float) -> None:
+        cutoff = now - LIVECLIP_BLOB_TTL_SEC
+        keep = []
+        for tok in self._registered_order:
+            entry = self._registered_files.get(tok)
+            if entry is None:
+                continue
+            if entry["createdAt"] < cutoff:
+                self._registered_files.pop(tok, None)
+                continue
+            keep.append(tok)
+        self._registered_order = keep
+
+    def register_files(self, token: str, files: Any) -> int:
+        tok = str(token or "").strip()
+        if not tok or "/" in tok:
+            raise ValueError("invalid token")
+        if not isinstance(files, list) or len(files) == 0:
+            raise ValueError("files must be non-empty list")
+        cleaned: dict[int, dict[str, Any]] = {}
+        for f in files:
+            if not isinstance(f, dict):
+                continue
+            idx = int(f.get("index", -1))
+            if idx < 0:
+                continue
+            cleaned[idx] = {
+                "index": idx,
+                "path": str(f.get("path") or "").strip(),
+                "name": str(f.get("name") or "").strip(),
+                "size": int(f.get("size") or 0),
+                "mime": str(f.get("mime") or "application/octet-stream").strip() or "application/octet-stream",
+                "requiresPull": bool(f.get("requiresPull", False)),
+            }
+        if not cleaned:
+            raise ValueError("no valid files registered")
+        with self._lock:
+            now = self._clock()
+            self._prune_registered_locked(now)
+            while len(self._registered_files) >= LIVECLIP_MAX_REGISTERED_FILES and self._registered_order:
+                old = self._registered_order.pop(0)
+                self._registered_files.pop(old, None)
+            self._registered_files[tok] = {"files": cleaned, "createdAt": now}
+            if tok in self._registered_order:
+                self._registered_order.remove(tok)
+            self._registered_order.append(tok)
+        return len(cleaned)
+
+    def get_registered_file(self, token: str, idx: int) -> dict[str, Any] | None:
+        with self._lock:
+            self._prune_registered_locked(self._clock())
+            entry = self._registered_files.get(token)
+            if entry is None:
+                return None
+            rec = entry["files"].get(idx)
+            return dict(rec) if rec is not None else None
+
+    def open_reverse_pull(self, token: str, rec: dict[str, Any]) -> _ReversePullRequest:
+        req = _ReversePullRequest(
+            req_id=secrets.token_hex(12),
+            token=token,
+            idx=int(rec["index"]),
+            name=str(rec.get("name") or ""),
+            size=int(rec.get("size") or 0),
+            mime_type=str(rec.get("mime") or "application/octet-stream"),
+        )
+        with self._pull_cond:
+            self._active_pulls[req.req_id] = req
+            self._pending_pulls.append(req)
+            self._pull_cond.notify_all()
+        return req
+
+    def next_pull_request(self, wait_sec: float) -> dict[str, Any] | None:
+        wait_sec = max(0.0, min(25.0, float(wait_sec)))
+        deadline = self._clock() + wait_sec
+        with self._pull_cond:
+            while True:
+                if self._pending_pulls:
+                    req = self._pending_pulls.pop(0)
+                    return {
+                        "reqId": req.req_id,
+                        "token": req.token,
+                        "index": req.idx,
+                        "name": req.name,
+                        "size": req.size,
+                        "mime": req.mime_type,
+                    }
+                if wait_sec <= 0.0:
+                    return None
+                remaining = deadline - self._clock()
+                if remaining <= 0.0:
+                    return None
+                self._pull_cond.wait(timeout=remaining)
+
+    def get_active_pull(self, req_id: str) -> _ReversePullRequest | None:
+        with self._lock:
+            return self._active_pulls.get(req_id)
+
+    def close_reverse_pull(self, req_id: str) -> None:
+        with self._lock:
+            req = self._active_pulls.pop(req_id, None)
+            if req is not None:
+                req.failed = True
+                try:
+                    req.queue.put_nowait(None)
+                except queue.Full:
+                    pass
+                req.ready.set()
+
+
 class ThreadingKeyboardBridgeServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -1200,10 +1588,204 @@ def make_handler_class(
             self.send_header("Connection", "keep-alive")
             self.end_headers()
 
+        def _forward_auth_headers(self) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for key in (
+                "X-NetTransfer-Device",
+                "X-NetTransfer-Agent-API",
+                "X-NetTransfer-Timestamp",
+                "X-NetTransfer-Nonce",
+                "X-NetTransfer-Body-Digest",
+                "X-NetTransfer-Signature",
+                "User-Agent",
+                "Content-Type",
+            ):
+                val = self.headers.get(key)
+                if val:
+                    out[key] = val
+            return out
+
+        def _send_raw(self, code: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.close_connection = True
+            self.end_headers()
+            if body:
+                self.wfile.write(body)
+
+        def _is_safe_registered_path(self, path_str: str) -> bool:
+            if not path_str:
+                return False
+            try:
+                real = os.path.realpath(path_str)
+            except OSError:
+                return False
+            if not os.path.isfile(real):
+                return False
+            return any(real.startswith(prefix) for prefix in LIVECLIP_ALLOWED_FILE_PREFIXES)
+
+        def _proxy_simple(self, method: str, host: str, port: int, target_path: str, body: bytes | None, timeout: float = 5.0) -> None:
+            hdrs = self._forward_auth_headers()
+            if body is not None:
+                hdrs["Content-Length"] = str(len(body))
+            hdrs["Connection"] = "close"
+            conn = http.client.HTTPConnection(host, port, timeout=timeout)
+            try:
+                conn.request(method, target_path, body=body, headers=hdrs)
+                resp = conn.getresponse()
+                data = resp.read(MAX_BODY_BYTES)
+                ct = resp.getheader("Content-Type") or "application/json; charset=utf-8"
+                self._send_raw(resp.status, data, ct)
+            except Exception as exc:
+                self._send_json(502, {"ok": False, "error": str(exc) or exc.__class__.__name__})
+            finally:
+                TargetConnectionPool._close_quietly(conn)
+
+        def _handle_proxy_blob(self, qs: dict[str, list[str]]) -> None:
+            try:
+                host, port = validate_target_host_port((qs.get("host") or [""])[0], (qs.get("port") or [DEFAULT_TARGET_PORT])[0])
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            token = (qs.get("token") or [""])[0].strip()
+            idx = (qs.get("idx") or ["0"])[0].strip()
+            if not token or "/" in token or not idx.isdigit():
+                self._send_json(400, {"ok": False, "error": "invalid token or idx"})
+                return
+            hdrs = self._forward_auth_headers()
+            hdrs["Connection"] = "close"
+            conn = http.client.HTTPConnection(host, port, timeout=10.0)
+            try:
+                conn.request("GET", f"/api/clip/blob/{token}/{idx}", headers=hdrs)
+                resp = conn.getresponse()
+                ct = resp.getheader("Content-Type") or "application/octet-stream"
+                cl = resp.getheader("Content-Length")
+                sha_hdr = resp.getheader("X-NetTransfer-SHA256")
+                self.send_response(resp.status)
+                self.send_header("Content-Type", ct)
+                self.send_header("Cache-Control", "no-store")
+                if cl and cl.isdigit():
+                    self.send_header("Content-Length", cl)
+                if sha_hdr:
+                    self.send_header("X-NetTransfer-SHA256", sha_hdr)
+                self.send_header("Connection", "close")
+                self.close_connection = True
+                self.end_headers()
+                if conn.sock is not None:
+                    conn.sock.settimeout(None)
+                while True:
+                    chunk = resp.read(LIVECLIP_STREAM_CHUNK)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:
+                if not getattr(self, "_headers_sent_flag", False):
+                    try:
+                        self._send_json(502, {"ok": False, "error": str(exc)})
+                    except Exception:
+                        pass
+            finally:
+                TargetConnectionPool._close_quietly(conn)
+
+        def _handle_peer_clip_blob(self, token: str, idx_str: str) -> None:
+            if not token or "/" in token or not idx_str.isdigit():
+                self._send_json(404, {"ok": False, "error": "not found"})
+                return
+            idx = int(idx_str)
+            scope = f"liveclip:blob:{token}/{idx_str}"
+            try:
+                service.liveclip.verify_peer_request(self.headers, "GET", scope, b"")
+            except LiveClipAuthError as exc:
+                self._send_json(exc.status, {"ok": False, "error": str(exc)})
+                return
+
+            if idx == 0:
+                staged = service.liveclip.get_staged_blob(token)
+                if staged is not None:
+                    data = staged["data"]
+                    self.send_response(200)
+                    self.send_header("Content-Type", staged["contentType"])
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("X-NetTransfer-SHA256", staged["sha256"])
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
+            rec = service.liveclip.get_registered_file(token, idx)
+            if rec is None:
+                self._send_json(404, {"ok": False, "error": "blob not found"})
+                return
+
+            if not rec.get("requiresPull") and self._is_safe_registered_path(rec.get("path", "")):
+                real = os.path.realpath(rec["path"])
+                size = os.path.getsize(real)
+                self.send_response(200)
+                self.send_header("Content-Type", rec["mime"])
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.close_connection = True
+                self.end_headers()
+                with open(real, "rb") as f:
+                    while True:
+                        chunk = f.read(LIVECLIP_STREAM_CHUNK)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                return
+
+            # Reverse-pull pipe for Android-private content:// URIs.
+            pull_req = service.liveclip.open_reverse_pull(token, rec)
+            try:
+                if not pull_req.ready.wait(timeout=15.0) or pull_req.failed:
+                    self._send_json(502, {"ok": False, "error": pull_req.error or "reverse pull timed out"})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", pull_req.content_type)
+                if pull_req.content_length is not None and pull_req.content_length >= 0:
+                    self.send_header("Content-Length", str(pull_req.content_length))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.close_connection = True
+                self.end_headers()
+                while True:
+                    try:
+                        chunk = pull_req.queue.get(timeout=30.0)
+                    except queue.Empty:
+                        break
+                    if chunk is None:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            finally:
+                service.liveclip.close_reverse_pull(pull_req.req_id)
+
         def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            # Peer-facing Ed25519-authenticated blob endpoint (reachable over Tailscale).
+            if path.startswith("/api/clip/blob/"):
+                parts = path[len("/api/clip/blob/"):].split("/")
+                if len(parts) == 2:
+                    self._handle_peer_clip_blob(parts[0], parts[1])
+                else:
+                    self._send_json(404, {"ok": False, "error": "not found"})
+                return
+
             if not self._authorize():
                 return
-            path = urllib.parse.urlparse(self.path).path
             if path == "/health":
                 self._send_json(200, service.health())
                 return
@@ -1217,12 +1799,200 @@ def make_handler_class(
                 except Exception as exc:
                     self._send_json(500, {"ok": False, "error": str(exc)})
                 return
+            if path == "/clip/proxy/blob":
+                self._handle_proxy_blob(qs)
+                return
+            if path == "/clip/proxy/pull-status":
+                try:
+                    host, port = validate_target_host_port((qs.get("host") or [""])[0], (qs.get("port") or [DEFAULT_TARGET_PORT])[0])
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                job_id = (qs.get("jobId") or [""])[0].strip()
+                if not job_id or "/" in job_id:
+                    self._send_json(400, {"ok": False, "error": "invalid jobId"})
+                    return
+                self._proxy_simple("GET", host, port, f"/api/clip/pull-status/{job_id}", None, timeout=3.0)
+                return
+            if path == "/clip/inbound/poll":
+                try:
+                    after_seq = int((qs.get("after") or ["0"])[0])
+                    wait_sec = float((qs.get("wait") or ["0"])[0])
+                except ValueError:
+                    self._send_json(400, {"ok": False, "error": "invalid poll params"})
+                    return
+                self._send_json(200, service.liveclip.poll_inbound(after_seq, wait_sec))
+                return
+            if path == "/clip/pull-requests":
+                try:
+                    wait_sec = float((qs.get("wait") or ["0"])[0])
+                except ValueError:
+                    wait_sec = 0.0
+                req = service.liveclip.next_pull_request(wait_sec)
+                self._send_json(200, {"ok": True, "request": req})
+                return
             self._send_json(404, {"ok": False, "error": "not found"})
 
         def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            qs = urllib.parse.parse_qs(parsed.query)
+
+            # Peer-facing Ed25519-authenticated announce endpoint (reachable over Tailscale).
+            if path == "/api/clip/announce":
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                except ValueError:
+                    self._send_json(400, {"ok": False, "error": "invalid Content-Length"})
+                    return
+                if length <= 0 or length > 512 * 1024:
+                    self._send_json(400, {"ok": False, "error": "invalid body length"})
+                    return
+                raw = self.rfile.read(length)
+                try:
+                    peer = service.liveclip.verify_peer_request(self.headers, "POST", "liveclip:announce", raw)
+                except LiveClipAuthError as exc:
+                    self._send_json(exc.status, {"ok": False, "error": str(exc)})
+                    return
+                try:
+                    ev = json.loads(raw.decode("utf-8"))
+                    if not isinstance(ev, dict):
+                        raise ValueError("event must be JSON object")
+                except Exception as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                saved = service.liveclip.push_inbound_event(ev, peer)
+                self._send_json(200, {"ok": True, "revId": saved.get("revId", ""), "seq": saved.get("seq", 0)})
+                return
+
             if not self._authorize():
                 return
-            path = urllib.parse.urlparse(self.path).path
+
+            if path == "/clip/proxy/announce":
+                try:
+                    host, port = validate_target_host_port((qs.get("host") or [""])[0], (qs.get("port") or [DEFAULT_TARGET_PORT])[0])
+                    length = int(self.headers.get("Content-Length") or "0")
+                    if length <= 0 or length > 512 * 1024:
+                        raise ValueError("invalid body length")
+                    raw = self.rfile.read(length)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                self._proxy_simple("POST", host, port, "/api/clip/announce", raw, timeout=2.5)
+                return
+
+            if path == "/clip/proxy/materialize":
+                try:
+                    host, port = validate_target_host_port((qs.get("host") or [""])[0], (qs.get("port") or [DEFAULT_TARGET_PORT])[0])
+                    length = int(self.headers.get("Content-Length") or "0")
+                    raw = self.rfile.read(length) if 0 < length <= 64 * 1024 else b""
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                self._proxy_simple("POST", host, port, "/api/clip/materialize", raw, timeout=4.0)
+                return
+
+            if path == "/clip/proxy/pull-cancel":
+                try:
+                    host, port = validate_target_host_port((qs.get("host") or [""])[0], (qs.get("port") or [DEFAULT_TARGET_PORT])[0])
+                    job_id = (qs.get("jobId") or [""])[0].strip()
+                    if not job_id or "/" in job_id:
+                        raise ValueError("invalid jobId")
+                    length = int(self.headers.get("Content-Length") or "0")
+                    raw = self.rfile.read(length) if 0 < length <= 16 * 1024 else b""
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                self._proxy_simple("POST", host, port, f"/api/clip/pull-cancel/{job_id}", raw, timeout=3.0)
+                return
+
+            if path.startswith("/clip/stage-blob/"):
+                token = path[len("/clip/stage-blob/"):].strip()
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                except ValueError:
+                    self._send_json(400, {"ok": False, "error": "invalid Content-Length"})
+                    return
+                if length <= 0 or length > LIVECLIP_MAX_STAGED_BLOB_BYTES:
+                    self._send_json(413, {"ok": False, "error": "blob size out of range"})
+                    return
+                chunks: list[bytes] = []
+                remaining = length
+                while remaining > 0:
+                    part = self.rfile.read(min(LIVECLIP_STREAM_CHUNK, remaining))
+                    if not part:
+                        break
+                    chunks.append(part)
+                    remaining -= len(part)
+                data = b"".join(chunks)
+                try:
+                    res = service.liveclip.stage_blob(token, self.headers.get("Content-Type") or "application/octet-stream", data)
+                    self._send_json(200, res)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+
+            if path.startswith("/clip/fulfill/"):
+                req_id = path[len("/clip/fulfill/"):].strip()
+                pull_req = service.liveclip.get_active_pull(req_id)
+                if pull_req is None:
+                    self._send_json(404, {"ok": False, "error": "pull request not found"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                except ValueError:
+                    pull_req.failed = True
+                    pull_req.error = "invalid Content-Length"
+                    pull_req.ready.set()
+                    self._send_json(400, {"ok": False, "error": "invalid Content-Length"})
+                    return
+                ct = self.headers.get("Content-Type")
+                if ct:
+                    pull_req.content_type = ct
+                if length >= 0:
+                    pull_req.content_length = length
+                pull_req.ready.set()
+                remaining = length
+                while remaining > 0:
+                    part = self.rfile.read(min(LIVECLIP_STREAM_CHUNK, remaining))
+                    if not part:
+                        break
+                    remaining -= len(part)
+                    try:
+                        pull_req.queue.put(part, timeout=30.0)
+                    except queue.Full:
+                        pull_req.failed = True
+                        break
+                try:
+                    pull_req.queue.put(None, timeout=5.0)
+                except queue.Full:
+                    pass
+                self._send_json(200, {"ok": True})
+                return
+
+            if path == "/clip/peers":
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                    if length <= 0 or length > 2 * 1024 * 1024:
+                        raise ValueError("invalid body length")
+                    raw = self.rfile.read(length)
+                    obj = json.loads(raw.decode("utf-8"))
+                    peers = obj.get("peers") if isinstance(obj, dict) else obj
+                    count = service.liveclip.replace_peers(peers)
+                    self._send_json(200, {"ok": True, "count": count})
+                except Exception as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/clip/register-files":
+                try:
+                    req = self._read_json_body()
+                    count = service.liveclip.register_files(req.get("token"), req.get("files"))
+                    self._send_json(200, {"ok": True, "count": count})
+                except Exception as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+
             if path not in ("/keyboard/ping", "/keyboard/forward", "/keyboard/relay", "/keyboard/activity"):
                 self._send_json(404, {"ok": False, "error": "not found"})
                 return

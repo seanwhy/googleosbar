@@ -1339,6 +1339,7 @@ object CloudClipboardItem : ItemType(
                 CloudClipboardStore.saveIdentity(enrolled)
                 identityState.value = enrolled
                 RemoteKeyboardReceiver.onIdentityUpdated()
+                LiveClipboardSync.onIdentityUpdated()
                 enrolled
             }
             syncingState.value = false
@@ -1616,6 +1617,11 @@ object CloudClipboardItem : ItemType(
         }
 
         val hasFileAccess = hasAllFilesAccess()
+        val liveEnabled by LiveClipboardSync.enabledState.collectAsState()
+        val livePaused by LiveClipboardSync.pausedState.collectAsState()
+        val livePeers by LiveClipboardSync.peerCountState.collectAsState()
+        val livePending by LiveClipboardSync.pendingRemoteFileState.collectAsState()
+        val livePull by LiveClipboardSync.pullProgressState.collectAsState()
 
         MenuScaffold(
             icon = "brand:cloud_clipboard",
@@ -1631,26 +1637,61 @@ object CloudClipboardItem : ItemType(
                     refreshFromCloud(quiet = false)
                 }
             },
-            banner = if (!hasFileAccess) {
-                {
-                    InlineBanner(
-                        title = stringResource(R.string.clipboard_menu_perm_label),
-                        subtitle = stringResource(R.string.clipboard_menu_perm_sub),
-                        tone = PopupTone.WARN,
-                        icon = Sym.LOCK_OPEN,
-                        action = {
-                            FilledTonalButton(
-                                onClick = {
-                                    host.close()
-                                    requestFileAccessPermission()
-                                },
-                            ) {
-                                Text(stringResource(R.string.clipboard_opt_file_access_enable), maxLines = 1)
-                            }
-                        },
-                    )
+            banner = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (livePull != null) {
+                        val p = livePull!!
+                        InlineBanner(
+                            title = if (p.fileName.isNotBlank()) p.fileName else stringResource(R.string.clipboard_live_pulling),
+                            subtitle = if (p.stage == LiveClipProtocol.STAGE_ERROR) p.error else "${p.percent}% · ${p.speedBps / (1024 * 1024)} MB/s",
+                            tone = if (p.stage == LiveClipProtocol.STAGE_ERROR) PopupTone.WARN else PopupTone.ACTIVE,
+                            icon = Sym.DOWNLOADING,
+                            action = {
+                                TextButton(onClick = { LiveClipboardSync.cancelActivePull() }) {
+                                    Text(stringResource(R.string.clipboard_live_cancel), maxLines = 1)
+                                }
+                            },
+                        )
+                    } else if (liveEnabled) {
+                        InlineBanner(
+                            title = if (livePaused) stringResource(R.string.clipboard_live_paused_title) else stringResource(R.string.clipboard_live_title),
+                            subtitle = when {
+                                livePaused -> stringResource(R.string.clipboard_live_paused_desc)
+                                livePending != null -> stringResource(R.string.clipboard_live_pending_files, livePending!!.files.size)
+                                else -> stringResource(R.string.clipboard_live_status_peers, livePeers)
+                            },
+                            tone = if (livePaused) PopupTone.WARN else PopupTone.ACTIVE,
+                            icon = Sym.SYNC,
+                            action = {
+                                TextButton(onClick = { LiveClipboardSync.setPaused(!livePaused) }) {
+                                    Text(
+                                        stringResource(if (livePaused) R.string.clipboard_live_resume else R.string.clipboard_live_pause),
+                                        maxLines = 1,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    if (!hasFileAccess) {
+                        InlineBanner(
+                            title = stringResource(R.string.clipboard_menu_perm_label),
+                            subtitle = stringResource(R.string.clipboard_menu_perm_sub),
+                            tone = PopupTone.WARN,
+                            icon = Sym.LOCK_OPEN,
+                            action = {
+                                FilledTonalButton(
+                                    onClick = {
+                                        host.close()
+                                        requestFileAccessPermission()
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.clipboard_opt_file_access_enable), maxLines = 1)
+                                }
+                            },
+                        )
+                    }
                 }
-            } else null,
+            },
             footer = {
                 CompactFooterBar {
                     FooterAction(Sym.REFRESH, stringResource(R.string.clipboard_menu_refresh_from_server), enabled = !syncing) {
@@ -2257,6 +2298,7 @@ object CloudClipboardItem : ItemType(
                                 val imported = CloudClipboardStore.importIdentityJson(raw)
                                 identityState.value = imported
                                 RemoteKeyboardReceiver.onIdentityUpdated()
+                                LiveClipboardSync.onIdentityUpdated()
                                 statusMessageState.value = Env.strOr(
                                     R.string.clipboard_status_imported_identity,
                                     "Imported device credentials: ${imported.displayName} (${imported.deviceId})",
@@ -2288,6 +2330,7 @@ object CloudClipboardItem : ItemType(
                             identityState.value = cleared
                             CloudClipboardStore.saveIdentity(cleared, clearExternalOnUnregister = true)
                             RemoteKeyboardReceiver.onIdentityUpdated()
+                            LiveClipboardSync.onIdentityUpdated()
                             statusMessageState.value = Env.strOr(
                                 R.string.clipboard_status_cleared_identity,
                                 "Cleared local device credentials",
