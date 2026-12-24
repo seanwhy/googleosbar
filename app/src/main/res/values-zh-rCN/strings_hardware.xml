@@ -253,9 +253,9 @@
     <string name="hardware_viz_anchor_bl">左下角</string>
     <string name="hardware_viz_anchor_tr">右上角</string>
     <string name="hardware_viz_size_title">悬浮窗尺寸</string>
-    <string name="hardware_viz_size_small">小</string>
-    <string name="hardware_viz_size_medium">中</string>
-    <string name="hardware_viz_size_large">大</string>
+    <string name="hardware_viz_size_small">紧凑 (196 dp)</string>
+    <string name="hardware_viz_size_medium">标准 (256 dp)</string>
+    <string name="hardware_viz_size_large">宽大 (340 dp)</string>
     <string name="hardware_viz_opacity_title">悬浮窗透明度</string>
     <string name="hardware_viz_badge_passthrough">直通模式</string>
     <string name="hardware_viz_act_drag3">三指拖移</string>
