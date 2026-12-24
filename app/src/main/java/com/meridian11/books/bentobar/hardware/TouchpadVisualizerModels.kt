@@ -321,6 +321,7 @@ class TouchpadVisualizerEngine {
     }
 
     private fun applyFrame(frame: TouchTraceEvent.Frame, nowMs: Long) {
+        val hadActiveInput = contacts.isNotEmpty() || buttonPressed
         contacts = frame.contacts
         engineState = frame.engineState
         buttonPressed = frame.buttonPressed
@@ -376,7 +377,7 @@ class TouchpadVisualizerEngine {
         if (isMulti) {
             multiSessionActive = true
         }
-        if (frame.contacts.isNotEmpty() || frame.buttonPressed) {
+        if (frame.contacts.isNotEmpty() || frame.buttonPressed || hadActiveInput) {
             lastActivityMs = nowMs
         }
     }
