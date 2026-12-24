@@ -27,6 +27,7 @@ import com.meridian11.books.bentobar.data.HolidayChoices
 import com.meridian11.books.bentobar.data.MeetingChoices
 import com.meridian11.books.bentobar.data.Online
 import com.meridian11.books.bentobar.data.Store
+import com.meridian11.books.bentobar.data.TouchpadVisualizerChoices
 import com.meridian11.books.bentobar.net.Http
 import com.meridian11.books.bentobar.util.Now
 
@@ -84,6 +85,8 @@ object Env {
         HolidayChoices.writer = Background.executor("choices")
         HolidayChoices.onChange = { before, after -> HolidayRun.follow(before, after) }
         HolidayRun.resume()
+        TouchpadVisualizerChoices.init(app.noBackupFilesDir)
+        TouchpadVisualizerChoices.writer = Background.executor("choices")
         wireOnline()
         FlightItem.sweepAtStart()
         NowPlaying.init(app)

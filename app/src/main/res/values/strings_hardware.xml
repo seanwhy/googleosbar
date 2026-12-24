@@ -232,4 +232,44 @@
     <string name="hardware_switcher_desk_fmt">Desk %1$s</string>
     <string name="hardware_switcher_desk_count_fmt">%1$d apps</string>
     <string name="hardware_switcher_badge_fs">Full</string>
+
+    <string name="hardware_act_prev_tab">Prev tab</string>
+    <string name="hardware_act_next_tab">Next tab</string>
+
+    <string name="hardware_viz_enabled">Touchpad visualizer overlay</string>
+    <string name="hardware_viz_enabled_help">Show a click-through semi-transparent overlay displaying live touchpad contacts and trails. Uses zero resources when off.</string>
+    <string name="hardware_viz_debug">Debug telemetry overlay</string>
+    <string name="hardware_viz_debug_help">Display engine state, movement distance, palm/remote edge zones, and suppression flashes.</string>
+    <string name="hardware_viz_popup_toggle">Visualizer</string>
+    <string name="hardware_viz_popup_debug">Debug HUD</string>
+    <string name="hardware_viz_mode_title">Show condition</string>
+    <string name="hardware_viz_mode_help">Auto-hide after lifting fingers, show only on multi-finger input, or stay softly visible.</string>
+    <string name="hardware_viz_mode_auto_all">Any touch</string>
+    <string name="hardware_viz_mode_auto_multi">Multi-finger</string>
+    <string name="hardware_viz_mode_always_on">Always on</string>
+    <string name="hardware_viz_anchor_title">Overlay corner</string>
+    <string name="hardware_viz_anchor_br">Bottom right</string>
+    <string name="hardware_viz_anchor_bc">Bottom center</string>
+    <string name="hardware_viz_anchor_bl">Bottom left</string>
+    <string name="hardware_viz_anchor_tr">Top right</string>
+    <string name="hardware_viz_size_title">Overlay size</string>
+    <string name="hardware_viz_size_small">Small</string>
+    <string name="hardware_viz_size_medium">Medium</string>
+    <string name="hardware_viz_size_large">Large</string>
+    <string name="hardware_viz_opacity_title">Overlay opacity</string>
+    <string name="hardware_viz_badge_passthrough">Passthrough</string>
+    <string name="hardware_viz_act_drag3">3-finger drag</string>
+    <string name="hardware_viz_kind_tiptap">TipTap</string>
+    <string name="hardware_viz_kind_tap3">3F tap</string>
+    <string name="hardware_viz_kind_tap4">4F tap</string>
+    <string name="hardware_viz_kind_swipe3">3F swipe</string>
+    <string name="hardware_viz_kind_swipe4">4F swipe</string>
+    <string name="hardware_viz_kind_swipe5">5F swipe</string>
+    <string name="hardware_viz_kind_pinch_in">Pinch in</string>
+    <string name="hardware_viz_kind_pinch_out">Spread</string>
+    <string name="hardware_viz_kind_switcher">Switcher</string>
+    <string name="hardware_viz_sup_dwt">DWT</string>
+    <string name="hardware_viz_sup_edge">EDGE</string>
+    <string name="hardware_viz_sup_palm">PALM</string>
+    <string name="hardware_viz_sup_nav">NAV</string>
 </resources>

@@ -232,4 +232,44 @@
     <string name="hardware_switcher_desk_fmt">桌面 %1$s</string>
     <string name="hardware_switcher_desk_count_fmt">%1$d 个窗口</string>
     <string name="hardware_switcher_badge_fs">全屏</string>
+
+    <string name="hardware_act_prev_tab">上一标签页</string>
+    <string name="hardware_act_next_tab">下一标签页</string>
+
+    <string name="hardware_viz_enabled">触控板手势轨迹悬浮窗</string>
+    <string name="hardware_viz_enabled_help">在屏幕显示鼠标可穿透的半透悬浮窗，实时呈现触点与轨迹；关闭时零资源占用。</string>
+    <string name="hardware_viz_debug">调试信息叠加层</string>
+    <string name="hardware_viz_debug_help">叠加显示手势引擎状态机、位移距离、防误触/掌托边界及拦截警示。</string>
+    <string name="hardware_viz_popup_toggle">轨迹悬浮窗</string>
+    <string name="hardware_viz_popup_debug">调试叠加层</string>
+    <string name="hardware_viz_mode_title">显隐时机</string>
+    <string name="hardware_viz_mode_help">支持任意触控即现、仅多指浮现，或低透明度常驻待机。</string>
+    <string name="hardware_viz_mode_auto_all">任意触控</string>
+    <string name="hardware_viz_mode_auto_multi">仅多指</string>
+    <string name="hardware_viz_mode_always_on">常驻显示</string>
+    <string name="hardware_viz_anchor_title">停靠位置</string>
+    <string name="hardware_viz_anchor_br">右下角</string>
+    <string name="hardware_viz_anchor_bc">底部居中</string>
+    <string name="hardware_viz_anchor_bl">左下角</string>
+    <string name="hardware_viz_anchor_tr">右上角</string>
+    <string name="hardware_viz_size_title">悬浮窗尺寸</string>
+    <string name="hardware_viz_size_small">小</string>
+    <string name="hardware_viz_size_medium">中</string>
+    <string name="hardware_viz_size_large">大</string>
+    <string name="hardware_viz_opacity_title">悬浮窗透明度</string>
+    <string name="hardware_viz_badge_passthrough">直通模式</string>
+    <string name="hardware_viz_act_drag3">三指拖移</string>
+    <string name="hardware_viz_kind_tiptap">TipTap</string>
+    <string name="hardware_viz_kind_tap3">三指轻点</string>
+    <string name="hardware_viz_kind_tap4">四指轻点</string>
+    <string name="hardware_viz_kind_swipe3">三指滑动</string>
+    <string name="hardware_viz_kind_swipe4">四指滑动</string>
+    <string name="hardware_viz_kind_swipe5">五指滑动</string>
+    <string name="hardware_viz_kind_pinch_in">捏合</string>
+    <string name="hardware_viz_kind_pinch_out">张开</string>
+    <string name="hardware_viz_kind_switcher">切换器</string>
+    <string name="hardware_viz_sup_dwt">打字拦截</string>
+    <string name="hardware_viz_sup_edge">边缘拦截</string>
+    <string name="hardware_viz_sup_palm">掌托拦截</string>
+    <string name="hardware_viz_sup_nav">导航拦截</string>
 </resources>

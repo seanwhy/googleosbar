@@ -285,6 +285,8 @@ class BarController(private val service: AccessibilityService) {
     private val holiday = HolidayLayer(service, main, scope)
     /** Alt+Tab-style centered switcher HUD driven by `gb_touchpad_ctl watch` (lives across fullscreen hides). */
     private val spaceSwitcher = SpaceSwitcherHud(service, main)
+    /** Click-through floating touchpad visualizer driven on-demand by `gb_touchpad_ctl trace` (lives across fullscreen hides). */
+    private val touchpadVisualizer = TouchpadVisualizerHud(service, main, scope)
     /** What the last look found for them; the strip's own facts are filled in each time they are told ([tellHoliday]). */
     private var holidayFacts = HolidayRules.LayerFacts(stripOnView = false, appUnderBar = false, keyboardUp = false,
         panelOver = false, presenting = false, motionOff = false, inSeason = false)
@@ -527,6 +529,7 @@ class BarController(private val service: AccessibilityService) {
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 menus.closeMenu(now = true)
                 spaceSwitcher.dismiss(now = true)
+                touchpadVisualizer.onScreenOrLockChanged(isInteractive = false, isLocked = km.isKeyguardLocked)
                 main.removeCallbacks(wakeRescan)
                 clearRefusedRetry()
             }
@@ -536,12 +539,14 @@ class BarController(private val service: AccessibilityService) {
                 restartPolling(2_000L)
                 scheduleWakeRescans()
                 spaceSwitcher.nudgeReconnect()
+                touchpadVisualizer.onScreenOrLockChanged(isInteractive = true, isLocked = km.isKeyguardLocked)
                 // The chip's next change is timed on a clock that stops while the device sleeps: catch up.
                 Chips.update(service)
             }
             if (i.action == Intent.ACTION_USER_PRESENT) {
                 ensurePolling(2_000L)
                 scheduleWakeRescans()
+                touchpadVisualizer.onScreenOrLockChanged(isInteractive = pm.isInteractive, isLocked = false)
                 if (com.meridian11.books.bentobar.items.AiUsageTerminal.hasAiUsageItems(Store.config.value.items)) {
                     main.postDelayed({
                         if (started) {
@@ -577,6 +582,8 @@ class BarController(private val service: AccessibilityService) {
         colors.start()
         holiday.start()
         spaceSwitcher.start()
+        touchpadVisualizer.start()
+        touchpadVisualizer.onScreenOrLockChanged(isInteractive = pm.isInteractive, isLocked = km.isKeyguardLocked)
         scope.launch { Store.config.collect { onConfig() } }
         awake.start()
         scan()
@@ -628,6 +635,7 @@ class BarController(private val service: AccessibilityService) {
         // Its windows go with it; what it ran was the bar's, and a new bar starts the drift anew.
         holiday.stop()
         spaceSwitcher.stop()
+        touchpadVisualizer.stop()
         DisplaysItem.follow(false)
         leaveScreen()
         // Nothing is revealed once this controller is gone: the ticker outlives it, in the process.
@@ -784,6 +792,7 @@ class BarController(private val service: AccessibilityService) {
         val step = BarRules.afterConfig(diff)
         Log.i(tag, "configuration changed 0x${Integer.toHexString(diff)}: ${step.name.lowercase()}")
         if (step == BarRules.AfterConfig.RESET) { menus.closeMenu(now = true); menus.hideTip() }
+        touchpadVisualizer.onConfigChanged()
         if ((diff and ActivityInfo.CONFIG_LOCALE) != 0 || step == BarRules.AfterConfig.RESET) {
             Notify.channels(service)
             Chips.update(service)
@@ -892,6 +901,7 @@ class BarController(private val service: AccessibilityService) {
         val cfg = Store.config.value
         val interactive = pm.isInteractive
         val locked = km.isKeyguardLocked
+        touchpadVisualizer.onScreenOrLockChanged(isInteractive = interactive, isLocked = locked)
         val d = BarRules.decide(BarFacts(listed, s, prev, cfg.enabled, interactive, locked, neighbours)) { isScreenshotPreview(windows[listed.indexOf(it)]) }
         d.status?.let { BarStatus.current.value = it }
         neighbours = d.neighbours

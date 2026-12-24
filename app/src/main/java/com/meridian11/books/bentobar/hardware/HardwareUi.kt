@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.meridian11.books.bentobar.R
+import com.meridian11.books.bentobar.data.TouchpadVisualizerChoices
 import com.meridian11.books.bentobar.items.MenuHost
 import com.meridian11.books.bentobar.ui.Bento
 import com.meridian11.books.bentobar.ui.BentoButton
@@ -525,6 +526,100 @@ private fun TouchpadTabContent(tp: TouchpadState, enabled: Boolean) {
     RowLine()
     ActionRow(R.string.hardware_tp_pinch_out, actionChoices, cfg.pinchOut) {
         if (enabled) HardwareController.setTouchpadAction("pinch_out", it)
+    }
+
+    RowLine()
+
+    val viz by TouchpadVisualizerChoices.state.collectAsState()
+    SwitchSetting(
+        name = stringResource(R.string.hardware_viz_enabled),
+        checked = viz.enabled,
+        help = stringResource(R.string.hardware_viz_enabled_help),
+        enabled = enabled,
+        onChange = { on -> TouchpadVisualizerChoices.update { it.copy(enabled = on) } },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_viz_debug),
+        checked = viz.debugOverlay,
+        help = stringResource(R.string.hardware_viz_debug_help),
+        enabled = enabled && viz.enabled,
+        onChange = { on -> TouchpadVisualizerChoices.update { it.copy(debugOverlay = on) } },
+    )
+
+    RowLine()
+
+    val showModeChoices = listOf(
+        TouchpadVisualizerChoices.ShowMode.AUTO_ALL to stringResource(R.string.hardware_viz_mode_auto_all),
+        TouchpadVisualizerChoices.ShowMode.AUTO_MULTI to stringResource(R.string.hardware_viz_mode_auto_multi),
+        TouchpadVisualizerChoices.ShowMode.ALWAYS_ON to stringResource(R.string.hardware_viz_mode_always_on),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_viz_mode_title),
+        choices = showModeChoices,
+        selected = viz.showMode,
+        help = stringResource(R.string.hardware_viz_mode_help),
+        onSelect = { m -> TouchpadVisualizerChoices.update { it.copy(showMode = m) } },
+    )
+
+    RowLine()
+
+    val anchorChoices = listOf(
+        TouchpadVisualizerChoices.Anchor.BOTTOM_RIGHT to stringResource(R.string.hardware_viz_anchor_br),
+        TouchpadVisualizerChoices.Anchor.BOTTOM_CENTER to stringResource(R.string.hardware_viz_anchor_bc),
+        TouchpadVisualizerChoices.Anchor.BOTTOM_LEFT to stringResource(R.string.hardware_viz_anchor_bl),
+        TouchpadVisualizerChoices.Anchor.TOP_RIGHT to stringResource(R.string.hardware_viz_anchor_tr),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_viz_anchor_title),
+        choices = anchorChoices,
+        selected = viz.anchor,
+        onSelect = { a -> TouchpadVisualizerChoices.update { it.copy(anchor = a) } },
+    )
+
+    RowLine()
+
+    val sizeChoices = listOf(
+        TouchpadVisualizerChoices.SizePreset.SMALL to stringResource(R.string.hardware_viz_size_small),
+        TouchpadVisualizerChoices.SizePreset.MEDIUM to stringResource(R.string.hardware_viz_size_medium),
+        TouchpadVisualizerChoices.SizePreset.LARGE to stringResource(R.string.hardware_viz_size_large),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_viz_size_title),
+        choices = sizeChoices,
+        selected = viz.sizePreset,
+        onSelect = { s -> TouchpadVisualizerChoices.update { it.copy(sizePreset = s) } },
+    )
+
+    RowLine()
+
+    var opacityDraft by remember(viz.opacityPct) {
+        mutableFloatStateOf((viz.opacityPct / 5f).roundToInt().coerceIn(6, 20).toFloat())
+    }
+    val opacityVal = opacityDraft.roundToInt().coerceIn(6, 20) * 5
+    val opacityLabel = stringResource(R.string.hardware_pct_fmt, opacityVal)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_viz_opacity_title),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = opacityDraft.coerceIn(6f, 20f),
+                onValue = { opacityDraft = it },
+                onDone = {
+                    val snapped = opacityDraft.roundToInt().coerceIn(6, 20) * 5
+                    TouchpadVisualizerChoices.update { it.copy(opacityPct = snapped) }
+                },
+                range = 6..20,
+                label = stringResource(R.string.hardware_viz_opacity_title),
+                said = opacityLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(opacityLabel, stringResource(R.string.hardware_pct_fmt, 100))
+        }
     }
 }
 
@@ -1273,6 +1368,7 @@ internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
                 }
 
                 // Card 3: Touchpad gestures
+                val viz by TouchpadVisualizerChoices.state.collectAsState()
                 BentoGroup(title = stringResource(R.string.hardware_group_touchpad)) {
                     BentoGridRow(
                         gap = 6.dp,
@@ -1292,6 +1388,27 @@ internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
                                 checked = snap.touchpad.config.tiptapEnabled,
                                 enabled = tpReady,
                                 onClick = { HardwareController.setTouchpadTipTapEnabled(!snap.touchpad.config.tiptapEnabled) },
+                            )
+                        },
+                    )
+                    BentoGridRow(
+                        gap = 6.dp,
+                        first = {
+                            ToggleTile(
+                                icon = Sym.VISIBILITY,
+                                title = stringResource(R.string.hardware_viz_popup_toggle),
+                                checked = viz.enabled,
+                                enabled = tpReady,
+                                onClick = { TouchpadVisualizerChoices.update { it.copy(enabled = !it.enabled) } },
+                            )
+                        },
+                        second = {
+                            ToggleTile(
+                                icon = Sym.BUG_REPORT,
+                                title = stringResource(R.string.hardware_viz_popup_debug),
+                                checked = viz.debugOverlay,
+                                enabled = tpReady && viz.enabled,
+                                onClick = { TouchpadVisualizerChoices.update { it.copy(debugOverlay = !it.debugOverlay) } },
                             )
                         },
                     )
