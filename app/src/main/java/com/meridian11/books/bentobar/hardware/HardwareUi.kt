@@ -64,6 +64,7 @@ import com.meridian11.books.bentobar.ui.SmallIconButton
 import com.meridian11.books.bentobar.ui.Space
 import com.meridian11.books.bentobar.ui.SwitchRow
 import com.meridian11.books.bentobar.ui.SwitchSetting
+import com.meridian11.books.bentobar.ui.TextSetting
 import com.meridian11.books.bentobar.ui.ToggleTile
 import com.meridian11.books.bentobar.ui.WideSettingRow
 import com.meridian11.books.bentobar.ui.tabular
@@ -135,6 +136,7 @@ fun HardwareSettingsSection() {
             SegmentPart(stringResource(R.string.hardware_tab_awake)),
             SegmentPart(stringResource(R.string.hardware_tab_lightbar)),
             SegmentPart(stringResource(R.string.hardware_tab_power)),
+            SegmentPart(stringResource(R.string.hardware_tab_ethernet)),
         )
         Box(Modifier.fillMaxWidth().padding(vertical = Space.s)) {
             Segment(
@@ -161,11 +163,15 @@ fun HardwareSettingsSection() {
                 demoRunning = snap.demoRunning,
                 enabled = snap.suGranted && snap.lightbar.installed,
             )
-            else -> PowerTabContent(
+            3 -> PowerTabContent(
                 power = snap.power,
                 topCpu = snap.topCpu,
                 topMem = snap.topMem,
                 enabled = snap.suGranted && snap.power.installed,
+            )
+            else -> EthernetTabContent(
+                eth = snap.ethernet,
+                enabled = snap.suGranted && snap.ethernet.installed,
             )
         }
     }
@@ -1312,6 +1318,7 @@ internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
         val awakeReady = snap.suGranted && snap.awake.installed
         val lbReady = snap.suGranted && snap.lightbar.installed
         val tpReady = snap.suGranted && snap.touchpad.installed
+        val ethReady = snap.suGranted && snap.ethernet.installed
 
         BentoSplitPane(
             leftWeight = 1.0f,
@@ -1465,6 +1472,59 @@ internal fun HardwarePopupMenu(host: MenuHost, itemId: String = "") {
 
                 // Card 4: Quick Ops (isolated leaf subscriptions)
                 HardwareQuickOpsCard(suGranted = snap.suGranted, host = host)
+
+                // Card 5: USB Ethernet (shown when gb_ethernet module is installed)
+                if (snap.ethernet.installed) {
+                    val eth = snap.ethernet
+                    BentoGroup(title = stringResource(R.string.hardware_group_ethernet)) {
+                        val ethModes = listOf(EthernetMode.AUTO, EthernetMode.STATIC, EthernetMode.DHCP, EthernetMode.OFF)
+                        ModePillRow(
+                            labels = listOf(
+                                stringResource(R.string.hardware_eth_mode_auto_short),
+                                stringResource(R.string.hardware_eth_mode_static_short),
+                                stringResource(R.string.hardware_eth_mode_dhcp_short),
+                                stringResource(R.string.hardware_off_short),
+                            ),
+                            selected = ethModes.indexOf(eth.mode).coerceAtLeast(0),
+                            enabled = ethReady,
+                            onSelect = { HardwareController.setEthernetMode(ethModes[it]) },
+                        )
+                        val ethSummary = when {
+                            !eth.present -> stringResource(R.string.hardware_eth_unplugged)
+                            !eth.carrier -> stringResource(R.string.hardware_eth_no_carrier)
+                            eth.activeIp.isNotEmpty() -> {
+                                val srcLabel = if (eth.activeSource == "dhcp") {
+                                    stringResource(R.string.hardware_eth_src_dhcp)
+                                } else {
+                                    stringResource(R.string.hardware_eth_src_static)
+                                }
+                                stringResource(R.string.hardware_eth_kv_fmt, eth.activeIp, eth.speedMbps, srcLabel)
+                            }
+                            else -> stringResource(R.string.hardware_eth_waiting_dhcp)
+                        }
+                        KeyValueRow(eth.iface, ethSummary)
+                        BentoGridRow(
+                            gap = 6.dp,
+                            first = {
+                                ToggleTile(
+                                    icon = Sym.LAN,
+                                    title = stringResource(R.string.hardware_eth_vm_nat_short),
+                                    checked = eth.vmNat,
+                                    enabled = ethReady,
+                                    onClick = { HardwareController.setEthernetVmNat(!eth.vmNat) },
+                                )
+                            },
+                            second = {
+                                QuickActionTile(
+                                    icon = Sym.REFRESH,
+                                    title = stringResource(R.string.hardware_eth_reapply),
+                                    enabled = ethReady,
+                                    onClick = { HardwareController.reapplyEthernet() },
+                                )
+                            },
+                        )
+                    }
+                }
             },
         )
     }
@@ -1496,6 +1556,143 @@ private fun HardwareQuickOpsCard(suGranted: Boolean, host: MenuHost) {
             },
         )
     }
+}
+
+@Composable
+private fun EthernetTabContent(eth: EthernetState, enabled: Boolean) {
+    val adapterTitle = eth.usbName.ifEmpty { stringResource(R.string.hardware_eth_status_title) }
+    val statusHelp = when {
+        !eth.installed -> stringResource(R.string.hardware_module_not_installed)
+        !eth.present -> stringResource(R.string.hardware_eth_unplugged)
+        !eth.carrier -> stringResource(R.string.hardware_eth_no_carrier)
+        eth.activeIp.isNotEmpty() -> {
+            val srcLabel = if (eth.activeSource == "dhcp") {
+                stringResource(R.string.hardware_eth_src_dhcp)
+            } else {
+                stringResource(R.string.hardware_eth_src_static)
+            }
+            val duplexLabel = eth.duplex.ifEmpty { "full" }
+            stringResource(
+                R.string.hardware_eth_telemetry,
+                eth.iface,
+                eth.speedMbps,
+                duplexLabel,
+                "${eth.activeIp}/${eth.activePrefix}",
+                srcLabel,
+            )
+        }
+        else -> stringResource(R.string.hardware_eth_waiting_dhcp)
+    }
+
+    SettingRow(
+        name = adapterTitle,
+        help = statusHelp,
+        helpWarn = eth.installed && (!eth.running || (eth.present && !eth.carrier)),
+    ) {
+        BentoButton(
+            text = stringResource(R.string.hardware_eth_reapply),
+            onClick = { HardwareController.reapplyEthernet() },
+            kind = ButtonKind.TONAL,
+            enabled = enabled,
+        )
+    }
+
+    RowLine()
+
+    val modeChoices = listOf(
+        EthernetMode.AUTO to stringResource(R.string.hardware_eth_mode_auto),
+        EthernetMode.STATIC to stringResource(R.string.hardware_eth_mode_static),
+        EthernetMode.DHCP to stringResource(R.string.hardware_eth_mode_dhcp),
+        EthernetMode.OFF to stringResource(R.string.hardware_eth_mode_off),
+    )
+    ChoiceSetting(
+        name = stringResource(R.string.hardware_eth_mode_title),
+        choices = modeChoices,
+        selected = eth.mode,
+        help = stringResource(R.string.hardware_eth_mode_help),
+        onSelect = { if (enabled) HardwareController.setEthernetMode(it) },
+    )
+
+    RowLine()
+
+    TextSetting(
+        name = stringResource(R.string.hardware_eth_cidr_title),
+        value = "${eth.staticIp}/${eth.prefixLen}",
+        help = stringResource(R.string.hardware_eth_cidr_help),
+        placeholder = "192.168.1.235/24",
+        maxLength = 32,
+        onChange = { if (enabled) HardwareController.setEthernetCidr(it) },
+    )
+
+    RowLine()
+
+    TextSetting(
+        name = stringResource(R.string.hardware_eth_gateway_title),
+        value = eth.gateway,
+        help = stringResource(R.string.hardware_eth_gateway_help),
+        placeholder = "192.168.1.1",
+        maxLength = 32,
+        onChange = { if (enabled) HardwareController.setEthernetGateway(it) },
+    )
+
+    RowLine()
+
+    var timeoutDraft by remember(eth.dhcpTimeoutSec) {
+        mutableFloatStateOf(eth.dhcpTimeoutSec.coerceIn(3, 20).toFloat())
+    }
+    val timeoutSec = timeoutDraft.roundToInt().coerceIn(3, 20)
+    val timeoutLabel = stringResource(R.string.hardware_sec_fmt, timeoutSec)
+    WideSettingRow(
+        name = stringResource(R.string.hardware_eth_timeout_title),
+        help = stringResource(R.string.hardware_eth_timeout_help),
+        top = false,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BentoSlider(
+                value = timeoutDraft.coerceIn(3f, 20f),
+                onValue = { timeoutDraft = it },
+                onDone = {
+                    if (enabled) HardwareController.setEthernetDhcpTimeoutSec(timeoutDraft.roundToInt().coerceIn(3, 20))
+                },
+                range = 3..20,
+                label = stringResource(R.string.hardware_eth_timeout_title),
+                said = timeoutLabel,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(Space.s))
+            SliderValue(timeoutLabel, stringResource(R.string.hardware_sec_fmt, 20))
+        }
+    }
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_eth_bypass_vpn),
+        checked = eth.bypassVpn,
+        help = stringResource(R.string.hardware_eth_bypass_vpn_help),
+        enabled = enabled,
+        onChange = { HardwareController.setEthernetBypassVpn(it) },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_eth_vm_nat),
+        checked = eth.vmNat,
+        help = stringResource(R.string.hardware_eth_vm_nat_help),
+        enabled = enabled,
+        onChange = { HardwareController.setEthernetVmNat(it) },
+    )
+
+    RowLine()
+
+    SwitchSetting(
+        name = stringResource(R.string.hardware_eth_default_route),
+        checked = eth.useDefaultRoute,
+        help = stringResource(R.string.hardware_eth_default_route_help),
+        enabled = enabled,
+        onChange = { HardwareController.setEthernetUseDefaultRoute(it) },
+    )
 }
 
 @Composable

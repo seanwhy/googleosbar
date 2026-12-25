@@ -126,6 +126,9 @@ object HardwareController {
     private fun effectivePowerCli(): String =
         _snapshot.value.power.cliPath.ifEmpty { HardwareCommands.POWER_PRIMARY }
 
+    private fun effectiveEthCli(): String =
+        _snapshot.value.ethernet.cliPath.ifEmpty { HardwareCommands.ETH_PRIMARY }
+
     // --- Touchpad controls ---
 
     private fun setTpBool(
@@ -413,6 +416,99 @@ object HardwareController {
                 snap.copy(power = snap.power.copy(kbdBrightness = clamped))
             },
             extraRefreshType = "keylight",
+        )
+    }
+
+    // --- USB Ethernet controls ---
+
+    fun setEthernetMode(mode: EthernetMode) {
+        val cmd = HardwareParser.buildEthernetModeCmd(effectiveEthCli(), mode)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(mode = mode))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun setEthernetCidr(raw: String) {
+        val fallbackPrefix = _snapshot.value.ethernet.prefixLen.coerceIn(8, 30)
+        val parsed = HardwareParser.parseCidrOrIp(raw, fallbackPrefix) ?: return
+        val cmd = HardwareParser.buildEthernetSetCidrCmd(effectiveEthCli(), raw, fallbackPrefix)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(staticIp = parsed.first, prefixLen = parsed.second))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun setEthernetGateway(raw: String) {
+        val clean = raw.trim().let { if (it.equals("none", ignoreCase = true)) "" else it }
+        if (clean.isNotEmpty() && !HardwareParser.isValidIpv4(clean)) return
+        val cmd = HardwareParser.buildEthernetSetGatewayCmd(effectiveEthCli(), raw)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(gateway = clean))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun setEthernetDhcpTimeoutSec(sec: Int) {
+        val clamped = sec.coerceIn(3, 30)
+        val cmd = HardwareParser.buildEthernetSetKeyCmd(effectiveEthCli(), "dhcp_timeout_sec", clamped)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(dhcpTimeoutSec = clamped))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun setEthernetUseDefaultRoute(on: Boolean) {
+        val cmd = HardwareParser.buildEthernetSetKeyCmd(effectiveEthCli(), "use_default_route", if (on) 1 else 0)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(useDefaultRoute = on))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun setEthernetBypassVpn(on: Boolean) {
+        val cmd = HardwareParser.buildEthernetSetKeyCmd(effectiveEthCli(), "bypass_vpn", if (on) 1 else 0)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(bypassVpn = on))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun setEthernetVmNat(on: Boolean) {
+        val cmd = HardwareParser.buildEthernetSetKeyCmd(effectiveEthCli(), "vm_nat", if (on) 1 else 0)
+        executeValidated(
+            cmd = cmd,
+            optimistic = { snap ->
+                snap.copy(ethernet = snap.ethernet.copy(vmNat = on))
+            },
+            extraRefreshType = "network",
+        )
+    }
+
+    fun reapplyEthernet() {
+        val cmd = HardwareParser.buildEthernetReapplyCmd(effectiveEthCli())
+        executeValidated(
+            cmd = cmd,
+            optimistic = { it },
+            extraRefreshType = "network",
         )
     }
 

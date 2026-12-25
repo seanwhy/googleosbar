@@ -343,4 +343,139 @@ class HardwareRulesTest {
         throttle.reset()
         assertTrue(throttle.shouldPoke(6_500L))
     }
+
+    @Test
+    fun parseProbeOutputReadsFiveModulesIncludingEthernet() {
+        val sample = """
+            ===META===
+            su_ok=1
+            tp_cli=/system/bin/gb_touchpad_ctl
+            awake_cli=/system/bin/gb_awake
+            lightbar_cli=/system/bin/gb_lightbar
+            power_cli=/system/bin/gb_power
+            eth_cli=/system/bin/gb_eth
+            tp_running=1
+            awake_running=1
+            lightbar_running=1
+            power_running=1
+            eth_running=1
+            ===ETH_CFG===
+            mode=auto
+            iface=eth0
+            static_ip=192.168.1.235
+            prefix_len=24
+            gateway=192.168.1.1
+            dns=223.5.5.5
+            dhcp_timeout_sec=7
+            use_default_route=0
+            bypass_vpn=1
+            vm_nat=1
+            ===ETH_STATE===
+            iface=eth0
+            present=1
+            carrier=1
+            speed_mbps=1000
+            duplex=full
+            mac=00:e0:4c:25:00:41
+            usb_name=USB 10/100/1000 LAN
+            usb_vidpid=0bda:8153
+            active_source=static
+            active_ip=192.168.1.235
+            active_prefix=24
+            active_subnet=192.168.1.0/24
+            route_active=1
+            vm_nat_active=1
+        """.trimIndent()
+
+        val snap = HardwareParser.parseProbeOutput(sample, nowMs = 999L)
+        assertEquals(5, snap.installedCount)
+        assertEquals(5, snap.runningCount)
+        assertTrue(snap.ethernet.installed)
+        assertTrue(snap.ethernet.running)
+        assertEquals(EthernetMode.AUTO, snap.ethernet.mode)
+        assertEquals("192.168.1.235", snap.ethernet.staticIp)
+        assertEquals(24, snap.ethernet.prefixLen)
+        assertEquals("192.168.1.1", snap.ethernet.gateway)
+        assertEquals(7, snap.ethernet.dhcpTimeoutSec)
+        assertFalse(snap.ethernet.useDefaultRoute)
+        assertTrue(snap.ethernet.bypassVpn)
+        assertTrue(snap.ethernet.vmNat)
+        assertTrue(snap.ethernet.present)
+        assertTrue(snap.ethernet.carrier)
+        assertEquals(1000, snap.ethernet.speedMbps)
+        assertEquals("full", snap.ethernet.duplex)
+        assertEquals("static", snap.ethernet.activeSource)
+        assertEquals("192.168.1.235", snap.ethernet.activeIp)
+        assertTrue(snap.ethernet.routeActive)
+        assertTrue(snap.ethernet.vmNatActive)
+    }
+
+    @Test
+    fun ethernetValidatorsAndCommandBuildersEnforceSafety() {
+        assertTrue(HardwareParser.isValidIpv4("192.168.1.235"))
+        assertTrue(HardwareParser.isValidIpv4("10.0.0.1"))
+        assertFalse(HardwareParser.isValidIpv4("127.0.0.1"))
+        assertFalse(HardwareParser.isValidIpv4("0.0.0.0"))
+        assertFalse(HardwareParser.isValidIpv4("256.1.1.1"))
+        assertFalse(HardwareParser.isValidIpv4("192.168.01.1"))
+        assertFalse(HardwareParser.isValidIpv4("192.168.1.235;id"))
+
+        assertEquals("192.168.1.235" to 24, HardwareParser.parseCidrOrIp("192.168.1.235/24"))
+        assertEquals("192.168.1.200" to 24, HardwareParser.parseCidrOrIp("192.168.1.200", 24))
+        assertNull(HardwareParser.parseCidrOrIp("192.168.1.235/32"))
+        assertNull(HardwareParser.parseCidrOrIp("bad/24"))
+
+        val eth = HardwareCommands.ETH_PRIMARY
+        assertEquals("$eth static", HardwareParser.buildEthernetModeCmd(eth, EthernetMode.STATIC))
+        assertNull(HardwareParser.buildEthernetModeCmd("/tmp/evil", EthernetMode.STATIC))
+        assertEquals("$eth set cidr 192.168.1.235/24", HardwareParser.buildEthernetSetCidrCmd(eth, "192.168.1.235/24"))
+        assertNull(HardwareParser.buildEthernetSetCidrCmd(eth, "192.168.1.235;rm -rf /"))
+        assertEquals("$eth set gateway none", HardwareParser.buildEthernetSetGatewayCmd(eth, ""))
+        assertEquals("$eth set gateway 192.168.1.1", HardwareParser.buildEthernetSetGatewayCmd(eth, "192.168.1.1"))
+        assertNull(HardwareParser.buildEthernetSetGatewayCmd(eth, "192.168.1.1 && id"))
+        assertEquals("$eth set dhcp_timeout_sec 8", HardwareParser.buildEthernetSetKeyCmd(eth, "dhcp_timeout_sec", 8))
+        assertNull(HardwareParser.buildEthernetSetKeyCmd(eth, "dhcp_timeout_sec", 2))
+        assertEquals("$eth set vm_nat 1", HardwareParser.buildEthernetSetKeyCmd(eth, "vm_nat", 1))
+        assertNull(HardwareParser.buildEthernetSetKeyCmd(eth, "unknown", 1))
+        assertEquals("$eth reapply", HardwareParser.buildEthernetReapplyCmd(eth))
+    }
+
+    @Test
+    fun ethernetControllerDispatchesValidatedCommands() {
+        val calls = mutableListOf<String>()
+        HardwareController.setRunnerForTest(object : ShellRunner {
+            override fun run(script: String, timeoutMs: Long): ShellResult {
+                calls.add(script)
+                return if (script.contains("===META===")) {
+                    ShellResult(0, "===META===\nsu_ok=1\neth_cli=${HardwareCommands.ETH_PRIMARY}\neth_running=1\n===ETH_CFG===\nmode=static\nstatic_ip=192.168.1.235\nprefix_len=24\n", "")
+                } else {
+                    ShellResult(0, "OK", "")
+                }
+            }
+        })
+        HardwareController.setStateForTest(
+            HardwareSnapshot(
+                checked = true,
+                suGranted = true,
+                ethernet = EthernetState(installed = true, running = true, cliPath = HardwareCommands.ETH_PRIMARY),
+            ),
+        )
+        val eth = HardwareCommands.ETH_PRIMARY
+        HardwareController.setEthernetMode(EthernetMode.STATIC)
+        assertTrue(calls.contains("$eth static"))
+        HardwareController.setEthernetCidr("192.168.1.236/24")
+        assertTrue(calls.contains("$eth set cidr 192.168.1.236/24"))
+        HardwareController.setEthernetGateway("192.168.1.1")
+        assertTrue(calls.contains("$eth set gateway 192.168.1.1"))
+        HardwareController.setEthernetDhcpTimeoutSec(10)
+        assertTrue(calls.contains("$eth set dhcp_timeout_sec 10"))
+        HardwareController.setEthernetBypassVpn(false)
+        assertTrue(calls.contains("$eth set bypass_vpn 0"))
+        HardwareController.setEthernetVmNat(true)
+        assertTrue(calls.contains("$eth set vm_nat 1"))
+        HardwareController.setEthernetUseDefaultRoute(false)
+        assertTrue(calls.contains("$eth set use_default_route 0"))
+        HardwareController.reapplyEthernet()
+        assertTrue(calls.contains("$eth reapply"))
+    }
 }

@@ -88,6 +88,9 @@ object HardwareCommands {
     const val POWER_PRIMARY = "/system/bin/gb_power"
     const val POWER_FALLBACK = "/data/adb/modules/gb_power/system/bin/gb_power"
 
+    const val ETH_PRIMARY = "/system/bin/gb_eth"
+    const val ETH_FALLBACK = "/data/adb/modules/gb_ethernet/system/bin/gb_eth"
+
     const val KBD_GRAB_PRIMARY = "/system/bin/gb_kbd_grab"
     const val KBD_GRAB_FALLBACK = "/data/adb/modules/gb_touchpad/system/bin/gb_kbd_grab"
 
@@ -114,6 +117,10 @@ object HardwareCommands {
         if [ -x "$POWER_PRIMARY" ]; then PW_CLI="$POWER_PRIMARY"
         elif [ -x "$POWER_FALLBACK" ]; then PW_CLI="$POWER_FALLBACK"
         fi
+        ETH_CLI=""
+        if [ -x "$ETH_PRIMARY" ]; then ETH_CLI="$ETH_PRIMARY"
+        elif [ -x "$ETH_FALLBACK" ]; then ETH_CLI="$ETH_FALLBACK"
+        fi
         KG_CLI=""
         if [ -x "$KBD_GRAB_PRIMARY" ]; then KG_CLI="$KBD_GRAB_PRIMARY"
         elif [ -x "$KBD_GRAB_FALLBACK" ]; then KG_CLI="$KBD_GRAB_FALLBACK"
@@ -122,6 +129,7 @@ object HardwareCommands {
         echo "awake_cli=${'$'}AWAKE_CLI"
         echo "lightbar_cli=${'$'}LB_CLI"
         echo "power_cli=${'$'}PW_CLI"
+        echo "eth_cli=${'$'}ETH_CLI"
         echo "kbd_grab_cli=${'$'}KG_CLI"
         TP_RUN=0
         if [ -n "${'$'}TP_CLI" ] && "${'$'}TP_CLI" ping 2>/dev/null | grep -q "PONG"; then TP_RUN=1; fi
@@ -144,6 +152,12 @@ object HardwareCommands {
             if [ -n "${'$'}PPID_D" ] && kill -0 "${'$'}PPID_D" 2>/dev/null; then PW_RUN=1; fi
         fi
         echo "power_running=${'$'}PW_RUN"
+        ETH_RUN=0
+        if [ -f /data/adb/gb_ethernet/daemon.pid ]; then
+            EPID=${'$'}(cat /data/adb/gb_ethernet/daemon.pid 2>/dev/null)
+            if [ -n "${'$'}EPID" ] && kill -0 "${'$'}EPID" 2>/dev/null; then ETH_RUN=1; fi
+        fi
+        echo "eth_running=${'$'}ETH_RUN"
         echo "===TP_CFG==="
         if [ "${'$'}TP_RUN" = "1" ]; then
             "${'$'}TP_CLI" get 2>/dev/null || cat /data/adb/gb_touchpad/config.conf 2>/dev/null
@@ -179,6 +193,10 @@ object HardwareCommands {
         if [ -r /sys/class/leds/chromeos::kbd_backlight/brightness ]; then
             echo "kbd_brightness=${'$'}(cat /sys/class/leds/chromeos::kbd_backlight/brightness 2>/dev/null)"
         fi
+        echo "===ETH_CFG==="
+        [ -f /data/adb/gb_ethernet/config.conf ] && cat /data/adb/gb_ethernet/config.conf 2>/dev/null
+        echo "===ETH_STATE==="
+        [ -f /data/adb/gb_ethernet/state.env ] && cat /data/adb/gb_ethernet/state.env 2>/dev/null
         exit 0
     """.trimIndent()
 }

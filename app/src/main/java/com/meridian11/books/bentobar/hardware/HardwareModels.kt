@@ -70,6 +70,18 @@ enum class PerfProfile(val cli: String) {
     }
 }
 
+enum class EthernetMode(val cli: String) {
+    AUTO("auto"),
+    STATIC("static"),
+    DHCP("dhcp"),
+    OFF("off");
+
+    companion object {
+        fun fromCli(raw: String?): EthernetMode =
+            entries.firstOrNull { it.cli.equals(raw?.trim(), ignoreCase = true) } ?: AUTO
+    }
+}
+
 enum class TouchpadAction(val cli: String) {
     NONE("none"),
     BACK("back"),
@@ -219,6 +231,36 @@ data class PowerState(
 )
 
 @Immutable
+data class EthernetState(
+    val installed: Boolean = false,
+    val running: Boolean = false,
+    val cliPath: String = "",
+    val mode: EthernetMode = EthernetMode.AUTO,
+    val iface: String = "eth0",
+    val staticIp: String = "192.168.1.235",
+    val prefixLen: Int = 24,
+    val gateway: String = "192.168.1.1",
+    val dns: String = "223.5.5.5",
+    val dhcpTimeoutSec: Int = 5,
+    val useDefaultRoute: Boolean = false,
+    val bypassVpn: Boolean = true,
+    val vmNat: Boolean = true,
+    val present: Boolean = false,
+    val carrier: Boolean = false,
+    val speedMbps: Int = 0,
+    val duplex: String = "",
+    val mac: String = "",
+    val usbName: String = "",
+    val usbVidPid: String = "",
+    val activeSource: String = "none",
+    val activeIp: String = "",
+    val activePrefix: Int = 0,
+    val activeSubnet: String = "",
+    val routeActive: Boolean = false,
+    val vmNatActive: Boolean = false,
+)
+
+@Immutable
 data class TopProcess(
     val pid: Int,
     val name: String,
@@ -240,6 +282,7 @@ data class HardwareSnapshot(
     val awake: AwakeState = AwakeState(),
     val lightbar: LightbarState = LightbarState(),
     val power: PowerState = PowerState(),
+    val ethernet: EthernetState = EthernetState(),
     val kbdGrabCli: String = "",
     val topCpu: List<TopProcess> = emptyList(),
     val topMem: List<TopProcess> = emptyList(),
@@ -247,13 +290,13 @@ data class HardwareSnapshot(
     val lastUpdatedMs: Long = 0L,
 ) {
     val anyInstalled: Boolean
-        get() = touchpad.installed || awake.installed || lightbar.installed || power.installed
+        get() = touchpad.installed || awake.installed || lightbar.installed || power.installed || ethernet.installed
 
     val runningCount: Int
-        get() = listOf(touchpad.running, awake.running, lightbar.running, power.running).count { it }
+        get() = listOf(touchpad.running, awake.running, lightbar.running, power.running, ethernet.running).count { it }
 
     val installedCount: Int
-        get() = listOf(touchpad.installed, awake.installed, lightbar.installed, power.installed).count { it }
+        get() = listOf(touchpad.installed, awake.installed, lightbar.installed, power.installed, ethernet.installed).count { it }
 }
 
 /**
@@ -290,9 +333,19 @@ object HardwareParser {
         HardwareCommands.POWER_PRIMARY,
         HardwareCommands.POWER_FALLBACK,
     )
+    private val ALLOWED_ETH_PATHS = setOf(
+        HardwareCommands.ETH_PRIMARY,
+        HardwareCommands.ETH_FALLBACK,
+    )
     private val ALLOWED_KBD_GRAB_PATHS = setOf(
         HardwareCommands.KBD_GRAB_PRIMARY,
         HardwareCommands.KBD_GRAB_FALLBACK,
+    )
+    private val ALLOWED_ETH_KEYS = setOf(
+        "dhcp_timeout_sec",
+        "use_default_route",
+        "bypass_vpn",
+        "vm_nat",
     )
 
     private val ALLOWED_TP_BOOL_KEYS = setOf(
@@ -432,6 +485,7 @@ object HardwareParser {
         val awakeCli = meta["awake_cli"].orEmpty().takeIf { it in ALLOWED_AWAKE_PATHS }.orEmpty()
         val lbCli = meta["lightbar_cli"].orEmpty().takeIf { it in ALLOWED_LIGHTBAR_PATHS }.orEmpty()
         val powerCli = meta["power_cli"].orEmpty().takeIf { it in ALLOWED_POWER_PATHS }.orEmpty()
+        val ethCli = meta["eth_cli"].orEmpty().takeIf { it in ALLOWED_ETH_PATHS }.orEmpty()
         val kbdGrabCli = meta["kbd_grab_cli"].orEmpty().takeIf { it in ALLOWED_KBD_GRAB_PATHS }.orEmpty()
 
         val tpCfgMap = parseKv(sections["TP_CFG"].orEmpty())
@@ -473,6 +527,9 @@ object HardwareParser {
 
         val pwCfg = parseKv(sections["POWER_CFG"].orEmpty())
         val pwState = parseKv(sections["POWER_STATE"].orEmpty())
+
+        val ethCfg = parseKv(sections["ETH_CFG"].orEmpty())
+        val ethState = parseKv(sections["ETH_STATE"].orEmpty())
 
         return HardwareSnapshot(
             checked = true,
@@ -561,6 +618,38 @@ object HardwareParser {
                 gpuBusyPct = parseInt(pwState["gpu_busy_pct"], 0).coerceIn(0, 100),
                 kbdBrightness = parseInt(pwState["kbd_brightness"], 0).coerceIn(0, 100),
                 kbdMaxBrightness = parseInt(pwState["kbd_max_brightness"], 100).coerceIn(1, 255),
+            ),
+            ethernet = EthernetState(
+                installed = ethCli.isNotEmpty(),
+                running = parseBool(meta["eth_running"], false),
+                cliPath = ethCli,
+                mode = EthernetMode.fromCli(ethCfg["mode"] ?: ethState["mode"]),
+                iface = ethState["iface"].orEmpty().ifEmpty { ethCfg["iface"].orEmpty() }.ifEmpty { "eth0" },
+                staticIp = ethCfg["static_ip"]?.trim()?.takeIf { isValidIpv4(it) } ?: "192.168.1.235",
+                prefixLen = parseInt(ethCfg["prefix_len"], 24).coerceIn(8, 30),
+                gateway = ethCfg["gateway"]?.trim().orEmpty().let { raw ->
+                    if (raw == "none") "" else if (raw.isEmpty()) "192.168.1.1" else raw.takeIf { isValidIpv4(it) }.orEmpty()
+                },
+                dns = ethCfg["dns"]?.trim().orEmpty().let { raw ->
+                    if (raw == "none") "" else if (raw.isEmpty()) "223.5.5.5" else raw.takeIf { isValidIpv4(it) }.orEmpty()
+                },
+                dhcpTimeoutSec = parseInt(ethCfg["dhcp_timeout_sec"], 5).coerceIn(3, 30),
+                useDefaultRoute = parseBool(ethCfg["use_default_route"], false),
+                bypassVpn = parseBool(ethCfg["bypass_vpn"], true),
+                vmNat = parseBool(ethCfg["vm_nat"], true),
+                present = parseBool(ethState["present"], false),
+                carrier = parseBool(ethState["carrier"], false),
+                speedMbps = parseInt(ethState["speed_mbps"], 0).coerceAtLeast(0),
+                duplex = ethState["duplex"].orEmpty(),
+                mac = ethState["mac"].orEmpty(),
+                usbName = ethState["usb_name"].orEmpty(),
+                usbVidPid = ethState["usb_vidpid"].orEmpty(),
+                activeSource = ethState["active_source"].orEmpty().ifEmpty { "none" },
+                activeIp = ethState["active_ip"].orEmpty(),
+                activePrefix = parseInt(ethState["active_prefix"], 0).coerceIn(0, 30),
+                activeSubnet = ethState["active_subnet"].orEmpty(),
+                routeActive = parseBool(ethState["route_active"], false),
+                vmNatActive = parseBool(ethState["vm_nat_active"], false),
             ),
         )
     }
@@ -702,5 +791,80 @@ object HardwareParser {
     fun buildPowerHealCmd(cliPath: String): String? {
         if (cliPath !in ALLOWED_POWER_PATHS) return null
         return "$cliPath heal-bentobar"
+    }
+
+    /** Pure-Kotlin strict IPv4 validator (avoids `java.net.*` per OneWayOutTest). */
+    fun isValidIpv4(raw: String): Boolean {
+        val s = raw.trim()
+        if (s.isEmpty()) return false
+        val parts = s.split('.')
+        if (parts.size != 4) return false
+        val octets = IntArray(4)
+        for (i in 0..3) {
+            val p = parts[i]
+            if (p.isEmpty() || p.length > 3) return false
+            if (p.length > 1 && p[0] == '0') return false
+            var v = 0
+            for (ch in p) {
+                if (ch !in '0'..'9') return false
+                v = v * 10 + (ch - '0')
+            }
+            if (v !in 0..255) return false
+            octets[i] = v
+        }
+        if (octets[0] !in 1..223 || octets[0] == 127) return false
+        return true
+    }
+
+    fun parseCidrOrIp(raw: String, fallbackPrefix: Int = 24): Pair<String, Int>? {
+        val s = raw.trim()
+        if (s.isEmpty()) return null
+        val slash = s.indexOf('/')
+        return if (slash < 0) {
+            if (isValidIpv4(s) && fallbackPrefix in 8..30) s to fallbackPrefix else null
+        } else {
+            val ip = s.substring(0, slash).trim()
+            val pfxStr = s.substring(slash + 1).trim()
+            val pfx = pfxStr.toIntOrNull() ?: return null
+            if (isValidIpv4(ip) && pfx in 8..30) ip to pfx else null
+        }
+    }
+
+    fun buildEthernetModeCmd(cliPath: String, mode: EthernetMode): String? {
+        if (cliPath !in ALLOWED_ETH_PATHS) return null
+        return "$cliPath ${mode.cli}"
+    }
+
+    fun buildEthernetSetCidrCmd(cliPath: String, raw: String, fallbackPrefix: Int = 24): String? {
+        if (cliPath !in ALLOWED_ETH_PATHS) return null
+        val (ip, pfx) = parseCidrOrIp(raw, fallbackPrefix) ?: return null
+        return "$cliPath set cidr $ip/$pfx"
+    }
+
+    fun buildEthernetSetGatewayCmd(cliPath: String, raw: String): String? {
+        if (cliPath !in ALLOWED_ETH_PATHS) return null
+        val clean = raw.trim()
+        if (clean.isEmpty() || clean.equals("none", ignoreCase = true)) {
+            return "$cliPath set gateway none"
+        }
+        if (!isValidIpv4(clean)) return null
+        return "$cliPath set gateway $clean"
+    }
+
+    fun buildEthernetSetKeyCmd(cliPath: String, key: String, value: Int): String? {
+        if (cliPath !in ALLOWED_ETH_PATHS) return null
+        val cleanKey = key.trim()
+        if (cleanKey !in ALLOWED_ETH_KEYS) return null
+        val valid = when (cleanKey) {
+            "dhcp_timeout_sec" -> value in 3..30
+            "use_default_route", "bypass_vpn", "vm_nat" -> value in 0..1
+            else -> false
+        }
+        return if (valid) "$cliPath set $cleanKey $value" else null
+    }
+
+    fun buildEthernetReapplyCmd(cliPath: String): String? {
+        if (cliPath !in ALLOWED_ETH_PATHS) return null
+        return "$cliPath reapply"
     }
 }
