@@ -162,6 +162,9 @@ class BarService : AccessibilityService() {
             return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         }
 
+        fun activeWindowPackageName(): String? =
+            runCatching { current?.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+
         fun pasteIntoFocus(text: CharSequence) {
             if (!pasteClipboardIntoFocus()) {
                 insertTextAtFocus(text)

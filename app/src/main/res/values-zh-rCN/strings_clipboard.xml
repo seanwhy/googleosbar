@@ -195,4 +195,10 @@
     <string name="clipboard_live_cancel">取消</string>
     <string name="clipboard_live_folder_skipped">实时同步暂不支持文件夹</string>
     <string name="clipboard_live_file_saved_hint">已保存到 Download/NetTransferClip：%1$s</string>
+    <string name="clipboard_live_file_saved_multi_hint">已保存 %1$d 个文件到 %2$s</string>
+    <string name="clipboard_live_open_folder">打开目录</string>
+    <string name="clipboard_live_saved_dir_hint">已保存到 %1$s</string>
+    <string name="clipboard_live_notif_title">已接收文件：%1$s</string>
+    <string name="clipboard_live_notif_title_multi">已接收 %1$d 个文件</string>
+    <string name="clipboard_live_notif_body">已保存到 %1$s · 点击打开目录</string>
 </resources>

@@ -1437,12 +1437,19 @@ object CloudClipboardItem : ItemType(
             else -> Env.strOr(R.string.clipboard_state_unregistered, "Device not registered")
         }
 
+        val livePull = LiveClipboardSync.pullProgressState.value
+        val pillText = when (livePull?.stage) {
+            LiveClipProtocol.STAGE_DOWNLOADING -> "${livePull.percent}%"
+            LiveClipProtocol.STAGE_DONE -> "100%"
+            else -> null
+        }
+
         return ItemState(
             icon = iconSym,
             filled = id.isRegistered || entries.isNotEmpty(),
-            text = null,
-            active = id.isRegistered || entries.isNotEmpty(),
-            tone = if (error != null) Tone.WARN else Tone.NORMAL,
+            text = pillText,
+            active = id.isRegistered || entries.isNotEmpty() || pillText != null,
+            tone = if (error != null || livePull?.stage == LiveClipProtocol.STAGE_ERROR) Tone.WARN else Tone.NORMAL,
             desc = Env.strOr(R.string.clipboard_state_desc, "Cloud clipboard: $statusSummary", statusSummary),
             tooltip = Env.strOr(
                 R.string.clipboard_state_tooltip,
@@ -1450,7 +1457,7 @@ object CloudClipboardItem : ItemType(
                 statusSummary,
                 shortcutText,
             ),
-            textLimit = 0,
+            textLimit = if (pillText != null) 4 else 0,
             widthKey = null,
         )
     }
@@ -1622,6 +1629,7 @@ object CloudClipboardItem : ItemType(
         val livePeers by LiveClipboardSync.peerCountState.collectAsState()
         val livePending by LiveClipboardSync.pendingRemoteFileState.collectAsState()
         val livePull by LiveClipboardSync.pullProgressState.collectAsState()
+        val liveReceived by LiveClipboardSync.lastReceivedFilesState.collectAsState()
 
         MenuScaffold(
             icon = "brand:cloud_clipboard",
@@ -1639,7 +1647,24 @@ object CloudClipboardItem : ItemType(
             },
             banner = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (livePull != null) {
+                    if (livePull != null && livePull!!.stage == LiveClipProtocol.STAGE_DONE) {
+                        val p = livePull!!
+                        val dirLabel = liveReceived?.displayDir ?: "Download/NetTransferClip"
+                        InlineBanner(
+                            title = if (p.fileName.isNotBlank()) p.fileName else stringResource(R.string.clipboard_live_pulling),
+                            subtitle = stringResource(R.string.clipboard_live_saved_dir_hint, dirLabel),
+                            tone = PopupTone.ACTIVE,
+                            icon = Sym.CHECK_CIRCLE,
+                            action = {
+                                TextButton(onClick = {
+                                    host.close()
+                                    LiveClipboardSync.openDownloadFolder()
+                                }) {
+                                    Text(stringResource(R.string.clipboard_live_open_folder), maxLines = 1)
+                                }
+                            },
+                        )
+                    } else if (livePull != null) {
                         val p = livePull!!
                         InlineBanner(
                             title = if (p.fileName.isNotBlank()) p.fileName else stringResource(R.string.clipboard_live_pulling),
@@ -1668,6 +1693,29 @@ object CloudClipboardItem : ItemType(
                                         stringResource(if (livePaused) R.string.clipboard_live_resume else R.string.clipboard_live_pause),
                                         maxLines = 1,
                                     )
+                                }
+                            },
+                        )
+                    }
+                    if (livePull == null && liveReceived != null) {
+                        val rec = liveReceived!!
+                        val firstLabel = rec.files.firstOrNull()?.name.orEmpty()
+                        InlineBanner(
+                            title = if (rec.files.size == 1) firstLabel else stringResource(R.string.clipboard_live_notif_title_multi, rec.files.size),
+                            subtitle = stringResource(R.string.clipboard_live_saved_dir_hint, rec.displayDir),
+                            tone = PopupTone.ACTIVE,
+                            icon = Sym.CHECK_CIRCLE,
+                            action = {
+                                Row {
+                                    TextButton(onClick = {
+                                        host.close()
+                                        LiveClipboardSync.openDownloadFolder()
+                                    }) {
+                                        Text(stringResource(R.string.clipboard_live_open_folder), maxLines = 1)
+                                    }
+                                    TextButton(onClick = { LiveClipboardSync.dismissLastReceivedFiles() }) {
+                                        Text(stringResource(R.string.clipboard_live_cancel), maxLines = 1)
+                                    }
                                 }
                             },
                         )

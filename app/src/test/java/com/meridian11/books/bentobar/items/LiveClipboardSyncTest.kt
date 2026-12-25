@@ -18,6 +18,14 @@ class LiveClipboardSyncTest {
         assertEquals(h1, h2)
         assertTrue(h1 != h3)
 
+        val hWin = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_TEXT, text = "a\r\nb\rc")
+        val hUnix = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_TEXT, text = "a\nb\nc")
+        assertEquals(hUnix, hWin)
+
+        val htmlWin = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_HTML, text = "a\r\nb", html = "<p>a\r\nb</p>")
+        val htmlUnix = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_HTML, text = "a\nb", html = "<p>a\nb</p>")
+        assertEquals(htmlUnix, htmlWin)
+
         val f1 = LiveClipboardRules.canonicalHash(
             LiveClipProtocol.KIND_FILES,
             files = listOf(LiveClipboardRules.FileHashRef("a.pdf", 10, "/x/a.pdf")),
@@ -39,6 +47,28 @@ class LiveClipboardSyncTest {
     }
 
     @Test
+    fun echoGuardSuppressesPersistentDuplicatesAndHtmlDowngrade() {
+        val guard = LiveClipboardRules.EchoGuard()
+        val htmlHash = LiveClipboardRules.canonicalHash(
+            LiveClipProtocol.KIND_HTML,
+            text = "hello\nworld",
+            html = "<p>hello\nworld</p>",
+        )
+        val plainHash = LiveClipboardRules.canonicalHash(
+            LiveClipProtocol.KIND_TEXT,
+            text = "hello\r\nworld",
+        )
+        guard.markAppliedSnapshot(LiveClipProtocol.KIND_HTML, htmlHash, plainText = "hello\nworld", nowMs = 1_000L)
+        assertTrue(guard.isCurrentContent(htmlHash))
+        assertFalse(guard.isCurrentContent(plainHash))
+        assertTrue(guard.shouldSuppressLocal(LiveClipProtocol.KIND_HTML, htmlHash, nowMs = 60_000L))
+        assertTrue(guard.shouldSuppressLocal(LiveClipProtocol.KIND_TEXT, plainHash, nowMs = 60_000L))
+
+        val otherHash = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_TEXT, text = "different")
+        assertFalse(guard.shouldSuppressLocal(LiveClipProtocol.KIND_TEXT, otherHash, nowMs = 60_000L))
+    }
+
+    @Test
     fun ctrlVAndCtrlCMatching() {
         assertTrue(
             LiveClipboardRules.isPlainCtrlV(
@@ -50,6 +80,36 @@ class LiveClipboardSyncTest {
             LiveClipboardRules.isPlainCtrlV(
                 KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_V, 0,
                 ctrl = true, alt = false, shift = true, meta = false,
+            )
+        )
+        assertTrue(
+            LiveClipboardRules.isPlainMetaV(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_V, 0,
+                ctrl = false, alt = false, shift = false, meta = true,
+            )
+        )
+        assertTrue(LiveClipboardRules.isDarwinTarget("darwin", "", null))
+        assertTrue(LiveClipboardRules.isDarwinTarget("", "macOS", null))
+        assertFalse(LiveClipboardRules.isDarwinTarget("windows", "win32", null))
+        assertTrue(
+            LiveClipboardRules.isRemotePasteShortcut(
+                targetIsDarwin = true,
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_V, 0,
+                ctrl = false, alt = false, shift = false, meta = true,
+            )
+        )
+        assertFalse(
+            LiveClipboardRules.isRemotePasteShortcut(
+                targetIsDarwin = false,
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_V, 0,
+                ctrl = false, alt = false, shift = false, meta = true,
+            )
+        )
+        assertTrue(
+            LiveClipboardRules.isRemotePasteShortcut(
+                targetIsDarwin = false,
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_V, 0,
+                ctrl = true, alt = false, shift = false, meta = false,
             )
         )
         assertTrue(
@@ -89,6 +149,54 @@ class LiveClipboardSyncTest {
         } finally {
             base.deleteRecursively()
         }
+    }
+
+    @Test
+    fun pruneCacheDirHandlesFlatFilesAndProtectedNames() {
+        val base = Files.createTempDirectory("liveclip-flat-test").toFile()
+        try {
+            val exp = File(base, "expired.bin").apply { writeBytes(ByteArray(20)); setLastModified(90_000L) }
+            val legacyDir = File(base, "rev-legacy").apply { mkdirs() }
+            File(legacyDir, "old.bin").writeBytes(ByteArray(100))
+            legacyDir.setLastModified(99_200L)
+            val prot = File(base, "big.exe").apply { writeBytes(ByteArray(100)); setLastModified(95_000L) }
+            val fresh = File(base, "fresh.pdf").apply { writeBytes(ByteArray(40)); setLastModified(99_900L) }
+
+            LiveClipboardRules.pruneCacheDir(
+                baseDir = base,
+                maxBytes = 150L,
+                maxAgeMs = 2_000L,
+                nowMs = 100_000L,
+                protectedNames = setOf("big.exe"),
+            )
+            assertFalse(exp.exists())
+            assertFalse(legacyDir.exists())
+            assertTrue(prot.exists())
+            assertTrue(fresh.exists())
+
+            val alt = LiveClipboardRules.uniqueFileInDir(base, "fresh.pdf")
+            assertEquals("fresh (2).pdf", alt.name)
+            assertEquals(base.absolutePath, alt.parentFile?.absolutePath)
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rustdeskSentinelAndDocumentsUiHelpers() {
+        assertTrue(LiveClipboardRules.isTransientSentinelFile(".rustdesk_94adcdc8-1067-474b-81fe-e5d07a71d971", 0L))
+        assertTrue(LiveClipboardRules.isTransientSentinelFile(" .RUSTDESK_abc ", 0L))
+        assertFalse(LiveClipboardRules.isTransientSentinelFile(".rustdesk_abc", 10L))
+        assertFalse(LiveClipboardRules.isTransientSentinelFile("report.xml", 0L))
+
+        assertTrue(LiveClipboardRules.isDocumentsUiPackage("com.google.android.documentsui"))
+        assertTrue(LiveClipboardRules.isDocumentsUiPackage("com.android.documentsui"))
+        assertFalse(LiveClipboardRules.isDocumentsUiPackage("com.android.chrome"))
+        assertFalse(LiveClipboardRules.isDocumentsUiPackage(null))
+
+        assertTrue(LiveClipboardRules.isMediaStoreUriString("content://media/external/file/38525"))
+        assertFalse(LiveClipboardRules.isMediaStoreUriString("content://com.meridian11.books.bentobar.liveclip/live_clip_downloads/a.xml"))
+        assertFalse(LiveClipboardRules.isMediaStoreUriString(null))
     }
 
     @Test

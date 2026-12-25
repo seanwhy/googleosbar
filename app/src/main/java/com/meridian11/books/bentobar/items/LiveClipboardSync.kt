@@ -1,14 +1,23 @@
 package com.meridian11.books.bentobar.items
 
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.view.KeyEvent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -16,6 +25,7 @@ import androidx.core.content.FileProvider
 import com.meridian11.books.bentobar.R
 import com.meridian11.books.bentobar.bar.BarService
 import com.meridian11.books.bentobar.hardware.HardwareController
+import com.meridian11.books.bentobar.util.Sym
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.encodeToString
 import java.io.ByteArrayOutputStream
@@ -26,7 +36,9 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -48,6 +60,8 @@ object LiveClipboardRules {
         val path: String,
     )
 
+    fun normalizeLineEndings(s: String): String = s.replace("\r\n", "\n").replace("\r", "\n")
+
     fun canonicalHash(
         kind: String,
         text: String = "",
@@ -59,11 +73,11 @@ object LiveClipboardRules {
         md.update(kind.toByteArray(StandardCharsets.UTF_8))
         md.update(0)
         when (kind) {
-            LiveClipProtocol.KIND_TEXT -> md.update(text.toByteArray(StandardCharsets.UTF_8))
+            LiveClipProtocol.KIND_TEXT -> md.update(normalizeLineEndings(text).toByteArray(StandardCharsets.UTF_8))
             LiveClipProtocol.KIND_HTML -> {
-                md.update(html.toByteArray(StandardCharsets.UTF_8))
+                md.update(normalizeLineEndings(html).toByteArray(StandardCharsets.UTF_8))
                 md.update(0)
-                md.update(text.toByteArray(StandardCharsets.UTF_8))
+                md.update(normalizeLineEndings(text).toByteArray(StandardCharsets.UTF_8))
             }
             LiveClipProtocol.KIND_IMAGE -> if (imageBytes != null) md.update(imageBytes)
             LiveClipProtocol.KIND_FILES -> {
@@ -76,7 +90,7 @@ object LiveClipboardRules {
                     md.update(1)
                 }
             }
-            else -> md.update(text.toByteArray(StandardCharsets.UTF_8))
+            else -> md.update(normalizeLineEndings(text).toByteArray(StandardCharsets.UTF_8))
         }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
@@ -93,6 +107,48 @@ object LiveClipboardRules {
         repeatCount == 0 &&
         keyCode == KeyEvent.KEYCODE_V &&
         ctrl && !alt && !shift && !meta
+
+    fun isPlainMetaV(
+        action: Int,
+        keyCode: Int,
+        repeatCount: Int,
+        ctrl: Boolean,
+        alt: Boolean,
+        shift: Boolean,
+        meta: Boolean,
+    ): Boolean = action == KeyEvent.ACTION_DOWN &&
+        repeatCount == 0 &&
+        keyCode == KeyEvent.KEYCODE_V &&
+        meta && !ctrl && !alt && !shift
+
+    fun isDarwinTarget(vararg osHints: String?): Boolean =
+        osHints.any { raw ->
+            val h = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            h.contains("darwin") || h.contains("mac")
+        }
+
+    fun isRemotePasteShortcut(
+        targetIsDarwin: Boolean,
+        action: Int,
+        keyCode: Int,
+        repeatCount: Int,
+        ctrl: Boolean,
+        alt: Boolean,
+        shift: Boolean,
+        meta: Boolean,
+    ): Boolean = isPlainCtrlV(action, keyCode, repeatCount, ctrl, alt, shift, meta) ||
+        (targetIsDarwin && isPlainMetaV(action, keyCode, repeatCount, ctrl, alt, shift, meta))
+
+    fun isTransientSentinelFile(name: String, size: Long): Boolean =
+        size == 0L && name.trim().lowercase(Locale.ROOT).startsWith(".rustdesk_")
+
+    fun isDocumentsUiPackage(pkg: String?): Boolean {
+        val norm = pkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return norm == "com.google.android.documentsui" || norm == "com.android.documentsui"
+    }
+
+    fun isMediaStoreUriString(uriString: String?): Boolean =
+        uriString?.startsWith("content://media/") == true
 
     fun isPlainCtrlC(
         action: Int,
@@ -137,33 +193,44 @@ object LiveClipboardRules {
         maxAgeMs: Long = CACHE_MAX_AGE_MS,
         protectedRev: String? = null,
         nowMs: Long = System.currentTimeMillis(),
+        protectedNames: Set<String> = emptySet(),
     ) {
-        val entries = baseDir.listFiles()?.filter { it.isDirectory } ?: return
+        val entries = baseDir.listFiles() ?: return
         val safeProt = protectedRev?.let { sanitizeRevId(it) }
-        data class DirMeta(val dir: File, val modMs: Long, val size: Long)
+        data class EntryMeta(val file: File, val modMs: Long, val size: Long)
 
-        fun dirSize(d: File): Long {
+        fun entrySize(f: File): Long {
+            if (!f.isDirectory) return f.length()
             var total = 0L
-            d.walkTopDown().filter { it.isFile }.forEach { total += it.length() }
+            f.walkTopDown().filter { it.isFile }.forEach { total += it.length() }
             return total
         }
 
-        val metas = entries.map { DirMeta(it, it.lastModified(), dirSize(it)) }
+        val metas = entries.map { EntryMeta(it, it.lastModified(), entrySize(it)) }
             .sortedBy { it.modMs }
         var total = metas.sumOf { it.size }
         val cutoff = nowMs - maxAgeMs
 
+        fun isProtected(name: String): Boolean =
+            (safeProt != null && name == safeProt) || name in protectedNames
+
+        fun removeEntry(f: File) {
+            runCatching {
+                if (f.isDirectory) f.deleteRecursively() else f.delete()
+            }
+        }
+
         for (m in metas) {
-            if (m.dir.name == safeProt) continue
+            if (isProtected(m.file.name)) continue
             if (m.modMs < cutoff) {
-                runCatching { m.dir.deleteRecursively() }
+                removeEntry(m.file)
                 total -= m.size
             }
         }
         for (m in metas) {
             if (total <= maxBytes) break
-            if (m.dir.name == safeProt || !m.dir.exists()) continue
-            runCatching { m.dir.deleteRecursively() }
+            if (isProtected(m.file.name) || !m.file.exists()) continue
+            removeEntry(m.file)
             total -= m.size
         }
     }
@@ -171,6 +238,9 @@ object LiveClipboardRules {
     class EchoGuard {
         private var lastAppliedHash = ""
         private var lastAppliedAtMs = 0L
+        private var lastKnownKind = ""
+        private var lastKnownHash = ""
+        private var lastKnownPlainHash = ""
         private val seenOrder = ArrayDeque<String>()
         private val seenSet = HashSet<String>()
 
@@ -181,10 +251,56 @@ object LiveClipboardRules {
         }
 
         @Synchronized
+        fun markObserved(kind: String, hash: String, plainText: String = "") {
+            val normKind = kind.trim().lowercase(Locale.ROOT)
+            val plainHash = when (normKind) {
+                LiveClipProtocol.KIND_TEXT -> hash
+                LiveClipProtocol.KIND_HTML -> if (plainText.isNotEmpty()) {
+                    canonicalHash(LiveClipProtocol.KIND_TEXT, text = plainText)
+                } else ""
+                else -> ""
+            }
+            lastKnownKind = normKind
+            lastKnownHash = hash
+            lastKnownPlainHash = plainHash
+        }
+
+        @Synchronized
+        fun markAppliedSnapshot(
+            kind: String,
+            hash: String,
+            plainText: String = "",
+            nowMs: Long = System.currentTimeMillis(),
+        ) {
+            markApplied(hash, nowMs)
+            markObserved(kind, hash, plainText)
+        }
+
+        @Synchronized
         fun isEcho(hash: String, nowMs: Long = System.currentTimeMillis()): Boolean {
             if (hash.isEmpty() || hash != lastAppliedHash) return false
             return (nowMs - lastAppliedAtMs) < ECHO_WINDOW_MS
         }
+
+        @Synchronized
+        fun shouldSuppressLocal(kind: String, hash: String, nowMs: Long = System.currentTimeMillis()): Boolean {
+            if (hash.isEmpty()) return false
+            val normKind = kind.trim().lowercase(Locale.ROOT)
+            if (isEcho(hash, nowMs)) return true
+            if (lastKnownHash.isNotEmpty() && hash == lastKnownHash) return true
+            if (normKind == LiveClipProtocol.KIND_TEXT &&
+                lastKnownKind == LiveClipProtocol.KIND_HTML &&
+                lastKnownPlainHash.isNotEmpty() &&
+                hash == lastKnownPlainHash
+            ) {
+                return true
+            }
+            return false
+        }
+
+        @Synchronized
+        fun isCurrentContent(hash: String): Boolean =
+            hash.isNotEmpty() && hash == lastKnownHash
 
         @Synchronized
         fun markRevSeen(revId: String): Boolean {
@@ -211,6 +327,14 @@ object LiveClipboardSync {
     private const val KEY_PAUSED = "paused"
     private const val PEER_REFRESH_MS = 30_000L
     private const val SHARED_DOWNLOAD_DIR = "/storage/emulated/10/Download/NetTransferClip"
+    private const val NOTIF_ID_RECEIVED_FILES = 40
+    private const val DONE_BANNER_MS = 5_000L
+
+    data class ReceivedFilesNotice(
+        val files: List<File>,
+        val displayDir: String,
+        val receivedAtMs: Long,
+    )
 
     private data class RegisteredLocalFile(
         val index: Int,
@@ -227,6 +351,7 @@ object LiveClipboardSync {
     val lastErrorState = MutableStateFlow<String?>(null)
     val pendingRemoteFileState = MutableStateFlow<LiveClipEvent?>(null)
     val pullProgressState = MutableStateFlow<LiveClipPullProgress?>(null)
+    val lastReceivedFilesState = MutableStateFlow<ReceivedFilesNotice?>(null)
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val ioPool = Executors.newCachedThreadPool { r ->
@@ -245,7 +370,72 @@ object LiveClipboardSync {
     @Volatile private var lastAnnouncedLocalFileEvent: LiveClipEvent? = null
     @Volatile private var lastRemoteTargetPull: Triple<String, Int, String>? = null // (host, port, jobId)
     @Volatile private var appopsAttempted = false
-    @Volatile private var protectedCacheRev: String? = null
+    @Volatile private var protectedFileNames: Set<String> = emptySet()
+    @Volatile private var syntheticPasteUntilMs = 0L
+
+    fun dismissLastReceivedFiles() {
+        lastReceivedFilesState.value = null
+    }
+
+    fun buildOpenDownloadFolderIntent(): Intent {
+        val uri = DocumentsContract.buildDocumentUri(
+            "com.android.externalstorage.documents",
+            "primary:Download/NetTransferClip",
+        )
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun openDownloadFolder() {
+        val primary = buildOpenDownloadFolderIntent()
+        val launched = runCatching {
+            Env.app.startActivity(primary)
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            runCatching {
+                val fallback = Intent("android.intent.action.VIEW_DOWNLOADS").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                Env.app.startActivity(fallback)
+            }
+        }
+    }
+
+    private fun postSavedFilesNotification(savedFiles: List<File>, displayDir: String) {
+        if (savedFiles.isEmpty()) return
+        runCatching {
+            Notify.channels(Env.app)
+            if (!Notify.allowed(Env.app)) return
+            val title = if (savedFiles.size == 1) {
+                Env.strOr(R.string.clipboard_live_notif_title, "Received ${savedFiles[0].name}", savedFiles[0].name)
+            } else {
+                Env.strOr(R.string.clipboard_live_notif_title_multi, "Received ${savedFiles.size} files", savedFiles.size)
+            }
+            val body = Env.strOr(
+                R.string.clipboard_live_notif_body,
+                "Saved to $displayDir · Tap to open folder",
+                displayDir,
+            )
+            val pi = PendingIntent.getActivity(
+                Env.app,
+                NOTIF_ID_RECEIVED_FILES,
+                buildOpenDownloadFolderIntent(),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = Notification.Builder(Env.app, Notify.LIVE)
+                .setSmallIcon(Glyphs.icon(Sym.DOWNLOADING))
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            Env.app.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID_RECEIVED_FILES, notif)
+        }
+    }
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (!isSyncActive()) return@OnPrimaryClipChangedListener
@@ -500,9 +690,6 @@ object LiveClipboardSync {
         val label = clip.description?.label?.toString().orEmpty()
         if (label == "NetTransferLiveClip") return
 
-        // Any local copy supersedes pending remote files.
-        pendingRemoteFileState.value = null
-
         val snap = CloudClipboardItem.parseClipDataSnapshot(clip, updateState = false)
 
         // 1. Check image URI before generic file fallback (so screenshots/images sync eagerly!).
@@ -574,7 +761,9 @@ object LiveClipboardSync {
     private fun announceLocalTextOrHtml(identity: NetTransferIdentity, text: String, html: String) {
         val kind = if (html.isNotEmpty()) LiveClipProtocol.KIND_HTML else LiveClipProtocol.KIND_TEXT
         val hash = LiveClipboardRules.canonicalHash(kind, text = text, html = html)
-        if (echo.isEcho(hash)) return
+        if (echo.shouldSuppressLocal(kind, hash)) return
+        pendingRemoteFileState.value = null
+        echo.markObserved(kind, hash, text)
         val revId = randomHex(12)
         val inlineOk = text.toByteArray(StandardCharsets.UTF_8).size <= LiveClipProtocol.MAX_INLINE_BYTES &&
             html.toByteArray(StandardCharsets.UTF_8).size <= LiveClipProtocol.MAX_INLINE_BYTES
@@ -615,7 +804,9 @@ object LiveClipboardSync {
 
     private fun announceLocalImage(identity: NetTransferIdentity, pngBytes: ByteArray) {
         val hash = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_IMAGE, imageBytes = pngBytes)
-        if (echo.isEcho(hash)) return
+        if (echo.shouldSuppressLocal(LiveClipProtocol.KIND_IMAGE, hash)) return
+        pendingRemoteFileState.value = null
+        echo.markObserved(LiveClipProtocol.KIND_IMAGE, hash)
         val revId = randomHex(12)
         val tok = randomHex(16)
         LiveClipClient.stageBridgeBlob(tok, "image/png", pngBytes)
@@ -642,7 +833,11 @@ object LiveClipboardSync {
     }
 
     private fun announceLocalFiles(identity: NetTransferIdentity, files: List<CloudClipboardFiles.ClipboardFileSource>) {
-        val hashRefs = files.map {
+        val realFiles = files.filterNot {
+            LiveClipboardRules.isTransientSentinelFile(it.displayName, it.size)
+        }
+        if (realFiles.isEmpty()) return
+        val hashRefs = realFiles.map {
             LiveClipboardRules.FileHashRef(
                 name = CloudClipboardProtocol.normalizeFileNameOrNull(it.displayName) ?: "clipboard.bin",
                 size = it.size,
@@ -650,15 +845,15 @@ object LiveClipboardSync {
             )
         }
         val hash = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_FILES, files = hashRefs)
-        if (echo.isEcho(hash)) return
+        if (echo.shouldSuppressLocal(LiveClipProtocol.KIND_FILES, hash)) return
 
         val revId = randomHex(12)
         val tok = randomHex(16)
-        val metas = ArrayList<LiveClipFileMeta>(files.size)
-        val bridgeFiles = ArrayList<VmBridgeRegisteredFile>(files.size)
-        val localRecords = ArrayList<RegisteredLocalFile>(files.size)
+        val metas = ArrayList<LiveClipFileMeta>(realFiles.size)
+        val bridgeFiles = ArrayList<VmBridgeRegisteredFile>(realFiles.size)
+        val localRecords = ArrayList<RegisteredLocalFile>(realFiles.size)
 
-        for ((idx, src) in files.withIndex()) {
+        for ((idx, src) in realFiles.withIndex()) {
             val safeName = CloudClipboardProtocol.normalizeFileNameOrNull(src.displayName) ?: continue
             val ext = safeName.substringAfterLast('.', "").lowercase(Locale.ROOT)
             val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
@@ -678,6 +873,8 @@ object LiveClipboardSync {
             localRecords.add(RegisteredLocalFile(idx, src, mime, !isShared))
         }
         if (metas.isEmpty()) return
+        pendingRemoteFileState.value = null
+        echo.markObserved(LiveClipProtocol.KIND_FILES, hash)
 
         registeredLocalFiles[tok] = localRecords
         while (registeredLocalFiles.size > 6) {
@@ -731,6 +928,9 @@ object LiveClipboardSync {
         lastErrorState.value = null
 
         if (ev.kind == LiveClipProtocol.KIND_FILES) {
+            if (ev.files.isEmpty() || ev.files.all { LiveClipboardRules.isTransientSentinelFile(it.name, it.size) }) {
+                return
+            }
             // Metadata only — NEVER download bytes until Ctrl+V!
             pendingRemoteFileState.value = ev
             return
@@ -747,7 +947,9 @@ object LiveClipboardSync {
                     String(raw, StandardCharsets.UTF_8)
                 }
                 val hash = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_TEXT, text = text)
-                echo.markApplied(hash)
+                val alreadySame = echo.isCurrentContent(hash)
+                echo.markAppliedSnapshot(LiveClipProtocol.KIND_TEXT, hash, text)
+                if (alreadySame) return
                 mainHandler.post {
                     val cm = Env.app.getSystemService(ClipboardManager::class.java) ?: return@post
                     cm.setPrimaryClip(ClipData.newPlainText("NetTransferLiveClip", text))
@@ -764,7 +966,9 @@ object LiveClipboardSync {
                     (obj["text"].orEmpty()) to (obj["html"].orEmpty())
                 }
                 val hash = LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_HTML, text = text, html = html)
-                echo.markApplied(hash)
+                val alreadySame = echo.isCurrentContent(hash)
+                echo.markAppliedSnapshot(LiveClipProtocol.KIND_HTML, hash, text)
+                if (alreadySame) return
                 mainHandler.post {
                     val cm = Env.app.getSystemService(ClipboardManager::class.java) ?: return@post
                     cm.setPrimaryClip(ClipData.newHtmlText("NetTransferLiveClip", text, html))
@@ -777,11 +981,16 @@ object LiveClipboardSync {
                     lastErrorState.value = "image hash mismatch"
                     return
                 }
+                val alreadySame = echo.isCurrentContent(gotHash)
+                if (alreadySame) {
+                    echo.markAppliedSnapshot(LiveClipProtocol.KIND_IMAGE, gotHash)
+                    return
+                }
                 val dir = File(Env.app.cacheDir, "live_clip").apply { mkdirs() }
                 val outFile = File(dir, "${LiveClipboardRules.sanitizeRevId(ev.revId)}.png")
                 outFile.writeBytes(raw)
                 val uri = FileProvider.getUriForFile(Env.app, "${Env.app.packageName}.liveclip", outFile)
-                echo.markApplied(gotHash)
+                echo.markAppliedSnapshot(LiveClipProtocol.KIND_IMAGE, gotHash)
                 mainHandler.post {
                     val cm = Env.app.getSystemService(ClipboardManager::class.java) ?: return@post
                     cm.setPrimaryClip(ClipData.newUri(Env.app.contentResolver, "NetTransferLiveClip", uri))
@@ -821,6 +1030,7 @@ object LiveClipboardSync {
 
     fun interceptLocalCtrlV(event: KeyEvent): Boolean {
         if (!isSyncActive()) return false
+        if (SystemClock.uptimeMillis() < syntheticPasteUntilMs) return false
         val pending = pendingRemoteFileState.value ?: return false
         if (!LiveClipboardRules.isPlainCtrlV(
                 event.action, event.keyCode, event.repeatCount,
@@ -844,6 +1054,40 @@ object LiveClipboardSync {
         return File(Env.app.cacheDir, "live_clip_files").apply { mkdirs() }
     }
 
+    private fun scanFilesForMediaStoreUris(files: List<File>, mimes: List<String>): List<Uri?> {
+        if (files.isEmpty()) return emptyList()
+        val result = ConcurrentHashMap<String, Uri>()
+        val latch = CountDownLatch(files.size)
+        val paths = files.map { it.absolutePath }.toTypedArray()
+        runCatching {
+            MediaScannerConnection.scanFile(Env.app, paths, mimes.toTypedArray()) { path, uri ->
+                if (path != null && uri != null && LiveClipboardRules.isMediaStoreUriString(uri.toString())) {
+                    result[path] = uri
+                }
+                latch.countDown()
+            }
+            latch.await(3_000L, TimeUnit.MILLISECONDS)
+        }
+        val extFilesUri = MediaStore.Files.getContentUri("external")
+        return files.map { file ->
+            val scanned = result[file.absolutePath]
+            if (scanned != null) return@map scanned
+            runCatching {
+                Env.app.contentResolver.query(
+                    extFilesUri,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    "${MediaStore.MediaColumns.DATA}=?",
+                    arrayOf(file.absolutePath),
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        ContentUris.withAppendedId(extFilesUri, cursor.getLong(0))
+                    } else null
+                }
+            }.getOrNull()
+        }
+    }
+
     private fun startLocalPull(ev: LiveClipEvent) {
         val identity = runCatching { CloudClipboardStore.loadIdentity() }.getOrDefault(NetTransferIdentity())
         if (!identity.isRegistered) return
@@ -854,17 +1098,18 @@ object LiveClipboardSync {
 
         ioPool.execute {
             val baseDir = localFileDownloadBaseDir()
-            val revDir = File(baseDir, LiveClipboardRules.sanitizeRevId(ev.revId)).apply { mkdirs() }
             val eps = candidateEndpointsFor(ev)
             val savedFiles = ArrayList<File>(ev.files.size)
+            val savedMimes = ArrayList<String>(ev.files.size)
             var bytesDone = 0L
             var lastTickMs = 0L
+            var lastBarRefreshMs = 0L
             var showHud = totalBytes >= LiveClipboardRules.HUD_INSTANT_SIZE_BYTES
 
             try {
                 for ((idx, meta) in ev.files.withIndex()) {
                     if (localPullCancel.get()) throw InterruptedIOException("canceled")
-                    val target = LiveClipboardRules.uniqueFileInDir(revDir, meta.name)
+                    val target = LiveClipboardRules.uniqueFileInDir(baseDir, meta.name)
                     var pulled = -1L
                     var lastErr: Exception? = null
                     for (ep in eps) {
@@ -900,6 +1145,10 @@ object LiveClipboardSync {
                                                 percent = pct,
                                                 updatedAtMs = now,
                                             )
+                                            if (now - lastBarRefreshMs >= 250L) {
+                                                lastBarRefreshMs = now
+                                                Ticker.refresh(CloudClipboardItem.type)
+                                            }
                                         }
                                     },
                                     isCancelled = { localPullCancel.get() },
@@ -917,46 +1166,112 @@ object LiveClipboardSync {
                         throw lastErr ?: java.io.IOException("Source device unreachable")
                     }
                     savedFiles.add(target)
+                    savedMimes.add(meta.mime.ifBlank { "*/*" })
                 }
 
-                protectedCacheRev = ev.revId
+                protectedFileNames = savedFiles.map { it.name }.toSet()
                 ioPool.execute {
-                    LiveClipboardRules.pruneCacheDir(baseDir, protectedRev = protectedCacheRev)
+                    LiveClipboardRules.pruneCacheDir(baseDir, protectedNames = protectedFileNames)
                 }
+                val mediaUris = scanFilesForMediaStoreUris(savedFiles, savedMimes)
+                val allMediaStore = mediaUris.size == savedFiles.size &&
+                    mediaUris.all { it != null && LiveClipboardRules.isMediaStoreUriString(it.toString()) }
 
-                val uris = savedFiles.map {
+                val displayDir = if (baseDir.absolutePath.startsWith("/storage/emulated/")) {
+                    "Download/NetTransferClip"
+                } else {
+                    baseDir.name
+                }
+                val fileProviderUris = savedFiles.map {
                     FileProvider.getUriForFile(Env.app, "${Env.app.packageName}.liveclip", it)
                 }
                 val hashRefs = savedFiles.map {
                     LiveClipboardRules.FileHashRef(name = it.name, size = it.length(), path = it.absolutePath)
                 }
-                echo.markApplied(LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_FILES, files = hashRefs))
+                val nowDone = System.currentTimeMillis()
+                echo.markAppliedSnapshot(
+                    LiveClipProtocol.KIND_FILES,
+                    LiveClipboardRules.canonicalHash(LiveClipProtocol.KIND_FILES, files = hashRefs),
+                )
                 pendingRemoteFileState.value = null
-                pullProgressState.value = null
+                lastReceivedFilesState.value = ReceivedFilesNotice(savedFiles.toList(), displayDir, nowDone)
+                pullProgressState.value = LiveClipPullProgress(
+                    jobId = jobId,
+                    revId = ev.revId,
+                    stage = LiveClipProtocol.STAGE_DONE,
+                    fileIndex = maxOf(0, savedFiles.size - 1),
+                    fileCount = savedFiles.size,
+                    fileName = savedFiles.firstOrNull()?.name.orEmpty(),
+                    bytesDone = totalBytes,
+                    totalBytes = totalBytes,
+                    percent = 100,
+                    updatedAtMs = nowDone,
+                )
+                Ticker.refresh(CloudClipboardItem.type)
+                mainHandler.postDelayed({
+                    if (pullProgressState.value?.jobId == jobId) {
+                        pullProgressState.value = null
+                        Ticker.refresh(CloudClipboardItem.type)
+                    }
+                }, DONE_BANNER_MS)
 
                 mainHandler.post {
                     val cm = Env.app.getSystemService(ClipboardManager::class.java)
-                    if (cm != null && uris.isNotEmpty()) {
+                    var pastedByA11y = false
+                    var clipboardHasMediaStoreUris = false
+                    if (cm != null && savedFiles.isNotEmpty()) {
                         val firstMime = ev.files.firstOrNull()?.mime?.ifBlank { "*/*" } ?: "*/*"
-                        val clip = ClipData("NetTransferLiveClip", arrayOf(firstMime), ClipData.Item(uris[0]))
-                        for (i in 1 until uris.size) clip.addItem(ClipData.Item(uris[i]))
-                        cm.setPrimaryClip(clip)
-                        BarService.pasteClipboardIntoFocus()
+                        if (allMediaStore) {
+                            val ok = runCatching {
+                                val nonNullMedia = mediaUris.filterNotNull()
+                                val mediaClip = ClipData("NetTransferLiveClip", arrayOf(firstMime), ClipData.Item(nonNullMedia[0]))
+                                for (i in 1 until nonNullMedia.size) mediaClip.addItem(ClipData.Item(nonNullMedia[i]))
+                                cm.setPrimaryClip(mediaClip)
+                                true
+                            }.getOrDefault(false)
+                            clipboardHasMediaStoreUris = ok
+                        }
+                        if (!clipboardHasMediaStoreUris && fileProviderUris.isNotEmpty()) {
+                            val clip = ClipData("NetTransferLiveClip", arrayOf(firstMime), ClipData.Item(fileProviderUris[0]))
+                            for (i in 1 until fileProviderUris.size) clip.addItem(ClipData.Item(fileProviderUris[i]))
+                            cm.setPrimaryClip(clip)
+                        }
+                        pastedByA11y = BarService.pasteClipboardIntoFocus()
                     }
-                    val firstLabel = savedFiles.firstOrNull()?.name.orEmpty()
-                    toastOnMain(
+                    val inDocsUi = LiveClipboardRules.isDocumentsUiPackage(BarService.activeWindowPackageName())
+                    if (!pastedByA11y && HardwareController.snapshot.value.suGranted && (!inDocsUi || clipboardHasMediaStoreUris)) {
+                        syntheticPasteUntilMs = SystemClock.uptimeMillis() + 800L
+                        ioPool.execute {
+                            sleepQuietly(80L)
+                            runCatching {
+                                Runtime.getRuntime().exec(arrayOf("su", "-c", "input keycombination 113 50")).waitFor()
+                            }
+                        }
+                    }
+                    postSavedFilesNotification(savedFiles, displayDir)
+                    val msg = if (savedFiles.size == 1) {
+                        val firstLabel = savedFiles[0].name
                         Env.strOr(
                             R.string.clipboard_live_file_saved_hint,
-                            "Saved $firstLabel to Download/NetTransferClip",
+                            "Saved $firstLabel to $displayDir",
                             firstLabel,
                         )
-                    )
+                    } else {
+                        Env.strOr(
+                            R.string.clipboard_live_file_saved_multi_hint,
+                            "Saved ${savedFiles.size} files to $displayDir",
+                            savedFiles.size,
+                            displayDir,
+                        )
+                    }
+                    runCatching { Toast.makeText(Env.app, msg, Toast.LENGTH_LONG).show() }
                 }
             } catch (_: InterruptedIOException) {
-                runCatching { revDir.deleteRecursively() }
+                savedFiles.forEach { f -> runCatching { f.delete() } }
                 pullProgressState.value = null
+                Ticker.refresh(CloudClipboardItem.type)
             } catch (e: Exception) {
-                runCatching { revDir.deleteRecursively() }
+                savedFiles.forEach { f -> runCatching { f.delete() } }
                 lastErrorState.value = e.message
                 pullProgressState.value = LiveClipPullProgress(
                     jobId = jobId,
@@ -965,7 +1280,13 @@ object LiveClipboardSync {
                     error = e.message.orEmpty(),
                     updatedAtMs = System.currentTimeMillis(),
                 )
-                mainHandler.postDelayed({ pullProgressState.value = null }, 2_500L)
+                Ticker.refresh(CloudClipboardItem.type)
+                mainHandler.postDelayed({
+                    if (pullProgressState.value?.jobId == jobId) {
+                        pullProgressState.value = null
+                        Ticker.refresh(CloudClipboardItem.type)
+                    }
+                }, 2_500L)
             }
         }
     }
@@ -974,7 +1295,15 @@ object LiveClipboardSync {
 
     fun interceptRemoteCtrlV(session: RemoteKeyboardItem.ActiveSession, event: KeyEvent): Boolean {
         if (!isSyncActive()) return false
-        if (!LiveClipboardRules.isPlainCtrlV(
+        val targetId = session.target.id
+        val peer = peers[targetId]
+        val targetIsDarwin = LiveClipboardRules.isDarwinTarget(
+            session.target.os,
+            session.target.platform,
+            peer?.platform,
+        )
+        if (!LiveClipboardRules.isRemotePasteShortcut(
+                targetIsDarwin,
                 event.action, event.keyCode, event.repeatCount,
                 event.isCtrlPressed, event.isAltPressed, event.isShiftPressed, event.isMetaPressed,
             )
@@ -982,11 +1311,9 @@ object LiveClipboardSync {
             return false
         }
         val fileEv = lastAnnouncedLocalFileEvent ?: pendingRemoteFileState.value ?: return false
-        val targetId = session.target.id
         val doneSet = materializedTargetsForRev[fileEv.revId]
         if (doneSet != null && targetId in doneSet) return false
 
-        val peer = peers[targetId]
         val host = session.verifiedTailscaleBridge?.targetEndpoint?.host
             ?: session.verifiedDirectEndpoint?.host
             ?: peer?.tailscaleIp?.takeIf { it.isNotBlank() }
